@@ -1,0 +1,50 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native (generated via Continuous Native Generation)
+/ios
+/android
+.kotlin/
+*.orig.*
+
+# Signing material & build outputs
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+
+# Metro
+.metro-health-check*
+
+# Test output
+coverage/
+
+# Debug logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# TypeScript
+*.tsbuildinfo

@@ -1,0 +1,32 @@
+import { QueryClient } from '@tanstack/react-query';
+import { ApiError } from './client';
+
+export const queryKeys = {
+  stores: ['stores'] as const,
+  catalog: (storeCode: string) => ['catalog', storeCode] as const,
+  quote: (payload: string) => ['quote', payload] as const,
+  me: ['me'] as const,
+  orders: ['orders'] as const,
+  order: (id: number) => ['order', id] as const,
+  favorites: ['favorites'] as const,
+  addresses: ['addresses'] as const,
+};
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        gcTime: 10 * 60_000,
+        retry: (count, error) => {
+          if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+          return count < 2;
+        },
+        refetchOnWindowFocus: false,
+      },
+      mutations: { retry: false },
+    },
+  });
+}
+
+export const queryClient = createQueryClient();

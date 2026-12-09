@@ -1,0 +1,211 @@
+import type { CatalogResponse, CustomerOrder, MenuItem, QuoteResponse, StoreBranch } from '@/api/types';
+
+export const store: StoreBranch = {
+  id: 1,
+  code: 'ANN',
+  name: 'Sandos Anna Nagar',
+  address: '2nd Avenue, Anna Nagar, Chennai',
+  deliveryEnabled: true,
+  pickupEnabled: true,
+  deliveryFee: 30,
+  freeDeliveryAbove: 299,
+  packagingFee: 10,
+  minDeliveryOrder: 99,
+  estimatedDeliveryMins: 30,
+  isAcceptingOnlineOrders: true,
+};
+
+const base = (over: Partial<MenuItem> & Pick<MenuItem, 'id' | 'categoryId' | 'name'>): MenuItem => ({
+  description: 'House-made, grilled to order in the Sandos kitchen.',
+  price: 149,
+  discountPercent: 0,
+  isVeg: true,
+  isAvailable: true,
+  isBestseller: false,
+  spiceLevel: null,
+  prepTimeMins: 10,
+  stockCount: null,
+  imageUrl: null,
+  ratingAvg: null,
+  ratingCount: 0,
+  availableFromHour: null,
+  availableToHour: null,
+  modifierGroups: [],
+  ...over,
+});
+
+export const paneer = base({
+  id: 101,
+  categoryId: 10,
+  name: 'Paneer Tikka Sando',
+  price: 189,
+  isBestseller: true,
+  spiceLevel: 'SPICY',
+  ratingAvg: 4.6,
+  ratingCount: 1280,
+  stockCount: 3,
+  modifierGroups: [
+    {
+      id: 1,
+      name: 'Bread',
+      isRequired: true,
+      minSelect: 1,
+      maxSelect: 1,
+      options: [
+        { id: 11, name: 'Sourdough', priceDelta: 0, isAvailable: true },
+        { id: 12, name: 'Multigrain', priceDelta: 20, isAvailable: true },
+      ],
+    },
+    {
+      id: 2,
+      name: 'Add-ons',
+      isRequired: false,
+      minSelect: 0,
+      maxSelect: 2,
+      options: [
+        { id: 21, name: 'Extra Cheese', priceDelta: 30, isAvailable: true },
+        { id: 22, name: 'Jalapeño', priceDelta: 15, isAvailable: true },
+      ],
+    },
+  ],
+});
+
+export const chicken = base({
+  id: 102,
+  categoryId: 10,
+  name: 'Peri Peri Chicken Sando',
+  price: 229,
+  discountPercent: 10,
+  isVeg: false,
+  ratingAvg: 4.4,
+  ratingCount: 640,
+});
+
+export const fries = base({ id: 201, categoryId: 20, name: 'Masala Fries', price: 99, stockCount: 40 });
+export const soldOutNachos = base({ id: 202, categoryId: 20, name: 'Loaded Nachos', price: 159, isAvailable: false });
+export const coffee = base({ id: 301, categoryId: 30, name: 'Cold Coffee', price: 129 });
+export const brownie = base({ id: 401, categoryId: 40, name: 'Sizzling Brownie', price: 179 });
+
+export const catalog: CatalogResponse = {
+  store,
+  categories: [
+    { id: 10, name: 'Signature Sandos', displayOrder: 1 },
+    { id: 20, name: 'Sides', displayOrder: 2 },
+    { id: 30, name: 'Beverages', displayOrder: 3 },
+    { id: 40, name: 'Desserts', displayOrder: 4, availableFromHour: 17, availableToHour: 23 },
+  ],
+  items: [paneer, chicken, fries, soldOutNachos, coffee, brownie],
+  offers: [
+    {
+      id: 1,
+      code: 'APPFIRST',
+      title: 'First app order',
+      description: 'Only on the Sandos app',
+      channel: 'APP',
+      discountType: 'PERCENT',
+      discountValue: 40,
+      minOrderAmount: 199,
+      maxDiscount: 100,
+      isActive: true,
+    },
+    {
+      id: 2,
+      code: 'FLAT75',
+      title: 'Flat ₹75 off',
+      description: 'Everywhere Sandos',
+      channel: 'ALL',
+      discountType: 'FLAT',
+      discountValue: 75,
+      minOrderAmount: 499,
+      isActive: true,
+    },
+    {
+      id: 3,
+      code: 'OLDPROMO',
+      title: 'Expired',
+      description: 'Inactive',
+      channel: 'APP',
+      discountType: 'FLAT',
+      discountValue: 50,
+      minOrderAmount: 0,
+      isActive: false,
+    },
+    {
+      id: 4,
+      code: 'COUNTER10',
+      title: 'Walk-in only',
+      description: 'POS only',
+      channel: 'POS' as unknown as 'ALL',
+      discountType: 'PERCENT',
+      discountValue: 10,
+      minOrderAmount: 0,
+      isActive: true,
+    },
+  ],
+  catalogVersion: 42,
+  serverDateIst: '2026-12-09',
+  serverTimeIst: '14:00:00',
+};
+
+export const quote: QuoteResponse = {
+  subtotal: 378,
+  comboDiscount: 0,
+  offerDiscount: 100,
+  loyaltyDiscount: 20,
+  deliveryFee: 0,
+  packagingFee: 10,
+  taxableAmount: 268,
+  cgst: 6.7,
+  sgst: 6.7,
+  grandTotal: 281.4,
+  freeDeliveryGap: 0,
+  directSavingsVsAggregator: 86,
+  appliedOfferCode: 'APPFIRST',
+  offerEligibility: [
+    { code: 'APPFIRST', eligible: true, reason: null, estimatedDiscount: 100 },
+    { code: 'FLAT75', eligible: false, reason: 'Add ₹121 more to unlock', estimatedDiscount: 0 },
+  ],
+};
+
+export function makeOrder(over: Partial<CustomerOrder> = {}): CustomerOrder {
+  return {
+    id: 9001,
+    clientOrderId: '00000000-0000-4000-8000-00000000abcd',
+    tokenNumber: 'S-001',
+    invoiceNumber: 'SND/ANN/2026-27/000123',
+    orderChannel: 'APP',
+    fulfillmentType: 'DELIVERY',
+    status: 'NEW',
+    paymentMethod: 'COD',
+    paymentStatus: 'UNPAID',
+    subtotal: 378,
+    comboDiscount: 0,
+    offerDiscount: 0,
+    loyaltyDiscount: 0,
+    deliveryFee: 30,
+    packagingFee: 10,
+    cgst: 10.45,
+    sgst: 10.45,
+    grandTotal: 438.9,
+    items: [
+      {
+        menuItemId: 101,
+        name: 'Paneer Tikka Sando',
+        quantity: 2,
+        unitPrice: 189,
+        lineTotal: 378,
+        isVeg: true,
+        modifiers: [{ groupName: 'Bread', optionName: 'Sourdough', priceDelta: 0 }],
+        isCombo: false,
+        itemTag: 'For Mom',
+      },
+    ],
+    deliveryAddress: null,
+    deliveryInstructions: null,
+    scheduledFor: null,
+    hasReview: false,
+    createdAtIst: '2026-12-09T19:42:10',
+    updatedAtIst: '2026-12-09T19:42:10',
+    ...over,
+  };
+}

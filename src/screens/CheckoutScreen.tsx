@@ -1,0 +1,557 @@
+import { useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  Banknote,
+  Bike,
+  ChevronRight,
+  CreditCard,
+  Gift,
+  MapPin,
+  Pencil,
+  Plus,
+  ShoppingBag,
+  Smartphone,
+  Store,
+  Tag as TagIcon,
+  TicketPercent,
+  X,
+} from 'lucide-react-native';
+import { ApiError } from '@/api/client';
+import { placeOrder } from '@/api/endpoints';
+import type { PaymentMethod, PlaceOrderBody } from '@/api/types';
+import { remainingFor, toOrderLines, type CartLine } from '@/domain/cart';
+import { buildBillRows, freeDeliveryProgress } from '@/domain/quote';
+import { SCHEDULE_CHOICES, scheduleLabel, scheduledForValue, type ScheduleChoice } from '@/domain/schedule';
+import { upsertOrderCache, useAddresses, useIsAuthed } from '@/hooks/useAccount';
+import { useMenu } from '@/hooks/useCatalog';
+import { useCartActions } from '@/hooks/useCartActions';
+import { useQuote } from '@/hooks/useQuote';
+import { haptics } from '@/lib/haptics';
+import { formatINR, formatToken } from '@/lib/format';
+import { startOnlinePayment } from '@/lib/payments';
+import { useCart } from '@/store/cart';
+import { usePrefs } from '@/store/prefs';
+import { useSession } from '@/store/session';
+import { toast } from '@/store/toast';
+import { useColors } from '@/theme/ThemeProvider';
+import { radius, space } from '@/theme/tokens';
+import { BillBreakdown } from '@/components/cart/BillBreakdown';
+import { CouponWalletSheet } from '@/components/cart/CouponWalletSheet';
+import { FreeDeliveryBar } from '@/components/cart/FreeDeliveryBar';
+import { SavingsCard } from '@/components/cart/SavingsCard';
+import { addressIcon } from '@/components/menu/LocationSheet';
+import { KOT_PRESETS } from '@/components/menu/CustomizeSheet';
+import {
+  Button,
+  Card,
+  Chip,
+  Divider,
+  EmptyState,
+  ScreenHeader,
+  Segmented,
+  Sheet,
+  Shimmer,
+  Stepper,
+  Tap,
+  TextField,
+  Txt,
+  VegMark,
+} from '@/components/ui';
+
+const PAYMENTS: { method: PaymentMethod; label: string; hint: string; icon: typeof Banknote }[] = [
+  { method: 'COD', label: 'Cash on Delivery', hint: 'Pay the rider in cash or UPI', icon: Banknote },
+  { method: 'PAY_AT_PICKUP', label: 'Pay at Pickup', hint: 'Pay at the counter when you collect', icon: Store },
+  { method: 'ONLINE_UPI', label: 'UPI', hint: 'GPay, PhonePe, Paytm & more', icon: Smartphone },
+  { method: 'ONLINE_CARD', label: 'Credit / Debit Card', hint: 'Visa, Mastercard, RuPay', icon: CreditCard },
+];
+
+function CartLineRow({
+  line,
+  canIncrement,
+  onIncrement,
+  onDecrement,
+  onEditTag,
+}: {
+  line: CartLine;
+  canIncrement: boolean;
+  onIncrement: () => void;
+  onDecrement: () => void;
+  onEditTag: () => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.line} testID={`line-${line.key}`}>
+      <View style={{ paddingTop: 3 }}>
+        <VegMark isVeg={line.isVeg} size={12} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt variant="bodyStrong" numberOfLines={2}>
+          {line.name}
+        </Txt>
+        {line.modifierLabels.length ? (
+          <Txt variant="caption" tone="muted" numberOfLines={2}>
+            {line.modifierLabels.join(' · ')}
+          </Txt>
+        ) : null}
+        <Tap onPress={onEditTag} haptic="select" style={styles.tagBtn} testID={`tag-${line.key}`}>
+          <TagIcon size={12} color={c.accent} />
+          <Txt variant="caption" tone="accent">
+            {line.itemTag ? `“${line.itemTag}”` : 'Tag for kitchen'}
+          </Txt>
+        </Tap>
+      </View>
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        <Stepper
+          compact
+          name={line.name}
+          quantity={line.quantity}
+          canIncrement={canIncrement}
+          onAdd={onIncrement}
+          onIncrement={onIncrement}
+          onDecrement={onDecrement}
+        />
+        <Txt variant="bodyStrong" tabular>
+          {formatINR(line.unitPrice * line.quantity)}
+        </Txt>
+      </View>
+    </View>
+  );
+}
+
+export function CheckoutScreen() {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const qc = useQueryClient();
+  const authed = useIsAuthed();
+  const customer = useSession((s) => s.customer);
+  const menu = useMenu();
+  const { capOf, increment } = useCartActions();
+  const cart = useCart();
+  const { fulfillment, setFulfillment, addressId, setAddressId } = usePrefs();
+  const quote = useQuote();
+  const addresses = useAddresses();
+
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [addressOpen, setAddressOpen] = useState(false);
+  const [tagKey, setTagKey] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
+  const [schedule, setSchedule] = useState<ScheduleChoice>('ASAP');
+  const [instructions, setInstructions] = useState('');
+  const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const submitting = useRef(false);
+
+  const store = menu.store;
+  const q = quote.data;
+  const selectedAddress = useMemo(() => {
+    const list = addresses.data ?? [];
+    return list.find((a) => a.id === addressId) ?? list.find((a) => a.isDefault) ?? list[0];
+  }, [addresses.data, addressId]);
+
+  const paymentOptions = PAYMENTS.filter((p) =>
+    fulfillment === 'DELIVERY' ? p.method !== 'PAY_AT_PICKUP' : p.method !== 'COD',
+  );
+  const paymentMethod: PaymentMethod =
+    payment && paymentOptions.some((p) => p.method === payment) ? payment : fulfillment === 'DELIVERY' ? 'COD' : 'PAY_AT_PICKUP';
+
+  const order = useMutation({
+    mutationFn: (body: PlaceOrderBody) => placeOrder(body),
+    onSuccess: async ({ order: placed }) => {
+      haptics.success();
+      upsertOrderCache(qc, placed);
+      void qc.invalidateQueries({ queryKey: ['orders'] });
+      void useSession.getState().refreshProfile();
+      cart.clear();
+      if (placed.paymentMethod === 'ONLINE_UPI' || placed.paymentMethod === 'ONLINE_CARD') {
+        await startOnlinePayment(placed);
+      }
+      toast(`Order ${formatToken(placed.tokenNumber)} sent to the kitchen`, 'success');
+      router.replace({ pathname: '/tracker/[id]', params: { id: String(placed.id) } });
+    },
+    onError: (e) => {
+      haptics.error();
+      toast(e instanceof ApiError ? e.detail : 'Could not place your order', 'error');
+    },
+    onSettled: () => {
+      submitting.current = false;
+    },
+  });
+
+  if (cart.lines.length === 0) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.canvas }}>
+        <ScreenHeader title="Your cart" />
+        <EmptyState
+          icon={<ShoppingBag size={28} color={c.accent} />}
+          title="Your cart is empty"
+          body="Fresh from the Sandos kitchen — add something delicious."
+          actionLabel="Browse the menu"
+          onAction={() => router.replace('/')}
+        />
+      </View>
+    );
+  }
+
+  const progress = q ? freeDeliveryProgress(q, store) : null;
+  const bill = q ? buildBillRows(q, fulfillment, store) : null;
+  const points = customer?.loyaltyPoints ?? 0;
+  const belowMin = fulfillment === 'DELIVERY' && !!store && !!q && q.subtotal < store.minDeliveryOrder;
+  const needsAddress = fulfillment === 'DELIVERY' && authed && !selectedAddress;
+  const closed = !!store && !store.isAcceptingOnlineOrders;
+
+  let blocker: string | null = null;
+  if (closed) blocker = 'Kitchen is not accepting online orders';
+  else if (belowMin && store) blocker = `Minimum ${formatINR(store.minDeliveryOrder)} for delivery`;
+  else if (needsAddress) blocker = 'Add a delivery address';
+  else if (!q) blocker = quote.isError ? 'Could not price your cart' : 'Calculating…';
+
+  const submit = () => {
+    if (!authed) {
+      router.push({ pathname: '/auth', params: { reason: 'checkout' } });
+      return;
+    }
+    if (submitting.current || order.isPending || blocker || !store) return;
+    submitting.current = true;
+    // Same id is reused on retries until the cart changes => idempotent placement.
+    const clientOrderId = cart.ensureClientOrderId();
+    order.mutate({
+      clientOrderId,
+      storeCode: store.code,
+      fulfillmentType: fulfillment,
+      paymentMethod,
+      items: toOrderLines(cart.lines),
+      offerCode: q?.appliedOfferCode ?? cart.offerCode,
+      redeemPoints: cart.redeemPoints ? points : 0,
+      addressId: fulfillment === 'DELIVERY' ? selectedAddress?.id ?? null : null,
+      scheduledFor: scheduledForValue(schedule),
+      deliveryInstructions: fulfillment === 'DELIVERY' && instructions.trim() ? instructions.trim() : null,
+    });
+  };
+
+  const appliedEligibility = q?.offerEligibility.find((e) => e.code.toUpperCase() === (q.appliedOfferCode ?? '').toUpperCase());
+  const requestedButRejected =
+    !!cart.offerCode && !!q && (q.appliedOfferCode ?? '').toUpperCase() !== cart.offerCode.toUpperCase();
+  const rejectionReason = requestedButRejected
+    ? q?.offerEligibility.find((e) => e.code.toUpperCase() === cart.offerCode)?.reason ?? 'This code is not valid for this cart'
+    : null;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.canvas }} testID="checkout-screen">
+      <ScreenHeader title="Your cart" subtitle={store ? `${store.name} · direct from the kitchen` : undefined} />
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <Segmented
+          testID="checkout-fulfillment"
+          value={fulfillment}
+          onChange={setFulfillment}
+          options={[
+            { value: 'DELIVERY', label: 'Delivery', icon: (a) => <Bike size={16} color={a ? c.accent : c.inkMuted} /> },
+            { value: 'SELF_PICKUP', label: 'Self-Pickup', icon: (a) => <Store size={16} color={a ? c.accent : c.inkMuted} /> },
+          ]}
+        />
+
+        {fulfillment === 'DELIVERY' && progress ? <FreeDeliveryBar progress={progress} /> : null}
+
+        <Card style={{ gap: space.md }}>
+          {cart.lines.map((l, i) => (
+            <View key={l.key} style={{ gap: space.md }}>
+              {i > 0 ? <Divider /> : null}
+              <CartLineRow
+                line={l}
+                canIncrement={remainingFor(cart.lines, l, capOf) > 0}
+                onIncrement={() => increment(l.key, l.name)}
+                onDecrement={() => cart.decrement(l.key)}
+                onEditTag={() => {
+                  setTagKey(l.key);
+                  setTagDraft(l.itemTag ?? '');
+                }}
+              />
+            </View>
+          ))}
+          <Divider dashed />
+          <Tap onPress={() => router.back()} style={styles.addMore} haptic="tap">
+            <Plus size={16} color={c.accent} />
+            <Txt variant="bodyStrong" tone="accent">
+              Add more items
+            </Txt>
+          </Tap>
+        </Card>
+
+        {q ? <SavingsCard quote={q} /> : <Shimmer height={64} radius={radius.lg} />}
+
+        <Tap testID="open-wallet" onPress={() => setWalletOpen(true)} scaleTo={0.99} style={[styles.rowCard, { backgroundColor: c.card, borderColor: c.hairline }]}>
+          <TicketPercent size={20} color={c.accent} />
+          <View style={{ flex: 1 }}>
+            {q?.appliedOfferCode ? (
+              <>
+                <Txt variant="bodyStrong" testID="applied-offer">
+                  {q.appliedOfferCode} applied
+                </Txt>
+                <Txt variant="caption" tone="veg" tabular>
+                  You save {formatINR(q.offerDiscount || appliedEligibility?.estimatedDiscount || 0)}
+                </Txt>
+              </>
+            ) : (
+              <>
+                <Txt variant="bodyStrong">Apply coupon</Txt>
+                <Txt variant="caption" tone={rejectionReason ? 'amber' : 'muted'}>
+                  {rejectionReason ?? 'App-exclusive offers & promo codes'}
+                </Txt>
+              </>
+            )}
+          </View>
+          {cart.offerCode ? (
+            <Tap accessibilityLabel="Remove coupon" onPress={() => cart.setOfferCode(null)} style={styles.iconBtn}>
+              <X size={18} color={c.inkMuted} />
+            </Tap>
+          ) : (
+            <ChevronRight size={18} color={c.inkSubtle} />
+          )}
+        </Tap>
+
+        {authed && points > 0 ? (
+          <View style={[styles.rowCard, { backgroundColor: c.card, borderColor: c.hairline }]}>
+            <Gift size={20} color={c.amber} />
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">Use Sandos Rewards</Txt>
+              <Txt variant="caption" tone="muted" tabular>
+                {points} points available
+                {q?.loyaltyDiscount ? ` · saving ${formatINR(q.loyaltyDiscount)}` : ''}
+              </Txt>
+            </View>
+            <Switch
+              testID="redeem-toggle"
+              value={cart.redeemPoints}
+              onValueChange={(v) => {
+                haptics.select();
+                cart.setRedeemPoints(v);
+              }}
+              trackColor={{ true: c.accent, false: c.hairline }}
+              thumbColor={c.card}
+            />
+          </View>
+        ) : null}
+
+        {fulfillment === 'DELIVERY' ? (
+          <Card style={{ gap: space.sm }}>
+            <Txt variant="subheading">Deliver to</Txt>
+            {!authed ? (
+              <Txt variant="caption" tone="muted">
+                Sign in at the next step to pick a saved address.
+              </Txt>
+            ) : selectedAddress ? (
+              <Tap testID="change-address" onPress={() => setAddressOpen(true)} style={styles.addr} scaleTo={0.99}>
+                {addressIcon(selectedAddress.label, c.accent)}
+                <View style={{ flex: 1 }}>
+                  <Txt variant="bodyStrong">
+                    {selectedAddress.label} · {selectedAddress.recipientName}
+                  </Txt>
+                  <Txt variant="caption" tone="muted" numberOfLines={2}>
+                    {[selectedAddress.addressLine1, selectedAddress.addressLine2, selectedAddress.landmark, selectedAddress.city, selectedAddress.pincode]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </Txt>
+                </View>
+                <Txt variant="label" tone="accent" style={{ fontSize: 13 }}>
+                  CHANGE
+                </Txt>
+              </Tap>
+            ) : (
+              <Button label="Add delivery address" variant="secondary" size="md" icon={<MapPin size={16} color={c.accent} />} onPress={() => router.push('/addresses')} />
+            )}
+            <TextField
+              placeholder="Delivery instructions (gate code, landmark…)"
+              value={instructions}
+              onChangeText={setInstructions}
+              maxLength={160}
+              testID="instructions"
+            />
+          </Card>
+        ) : (
+          <Card style={{ gap: space.xs }} testID="pickup-preview">
+            <Txt variant="subheading">Pickup at the counter</Txt>
+            <Txt variant="caption" tone="muted">
+              {store ? `${store.name} · ${store.address}` : 'Your Sandos kitchen'}
+            </Txt>
+            <View style={[styles.tokenPreview, { backgroundColor: c.accentTint, borderColor: c.accent }]}>
+              <Txt variant="micro" tone="accent">
+                YOUR TOKEN
+              </Txt>
+              <Txt variant="display" tone="accent" tabular>
+                #S-···
+              </Txt>
+              <Txt variant="caption" tone="muted" center>
+                Issued the moment you place the order — show it at the counter.
+              </Txt>
+            </View>
+          </Card>
+        )}
+
+        <Card style={{ gap: space.sm }}>
+          <Txt variant="subheading">{fulfillment === 'DELIVERY' ? 'Deliver' : 'Ready'} by</Txt>
+          <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+            {SCHEDULE_CHOICES.map((s) => (
+              <Chip
+                key={s}
+                testID={`schedule-${s}`}
+                label={s === 'ASAP' ? 'ASAP' : `${s}m · ${scheduleLabel(s)}`}
+                selected={schedule === s}
+                onPress={() => setSchedule(s)}
+              />
+            ))}
+          </View>
+        </Card>
+
+        <Card style={{ gap: space.xs }}>
+          <Txt variant="subheading">Payment</Txt>
+          {paymentOptions.map((p) => {
+            const on = paymentMethod === p.method;
+            const Icon = p.icon;
+            return (
+              <Tap
+                key={p.method}
+                testID={`pay-${p.method}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => setPayment(p.method)}
+                haptic="select"
+                scaleTo={0.99}
+                style={[styles.pay, { borderColor: on ? c.accent : c.hairline, backgroundColor: on ? c.accentTint : c.card }]}
+              >
+                <Icon size={20} color={on ? c.accent : c.inkMuted} />
+                <View style={{ flex: 1 }}>
+                  <Txt variant="bodyStrong">{p.label}</Txt>
+                  <Txt variant="caption" tone="muted">
+                    {p.hint}
+                  </Txt>
+                </View>
+                <View style={[styles.radio, { borderColor: on ? c.accent : c.inkSubtle }]}>
+                  {on ? <View style={[styles.radioDot, { backgroundColor: c.accent }]} /> : null}
+                </View>
+              </Tap>
+            );
+          })}
+        </Card>
+
+        {bill ? <BillBreakdown rows={bill} stale={quote.isFetching} /> : <Shimmer height={240} radius={radius.lg} />}
+
+        <Txt variant="caption" tone="subtle" center>
+          Totals are calculated live by the Sandos kitchen server · ₹0 platform fee
+        </Txt>
+      </ScrollView>
+
+      <View style={[styles.footer, { backgroundColor: c.card, borderTopColor: c.hairline, paddingBottom: insets.bottom + space.sm }]}>
+        {authed && blocker && q ? (
+          <Txt variant="caption" tone="amber" center testID="checkout-blocker">
+            {blocker}
+          </Txt>
+        ) : null}
+        <Button
+          testID="place-order"
+          label={
+            !authed
+              ? `Sign in to place order${q ? ` · ${formatINR(q.grandTotal)}` : ''}`
+              : q
+                ? `Place Order · ${formatINR(q.grandTotal)}`
+                : 'Calculating…'
+          }
+          loading={order.isPending}
+          loadingLabel="Sending to kitchen…"
+          disabled={authed && !!blocker}
+          onPress={submit}
+        />
+      </View>
+
+      <CouponWalletSheet
+        visible={walletOpen}
+        onClose={() => setWalletOpen(false)}
+        offers={menu.data?.offers ?? []}
+        eligibility={q?.offerEligibility}
+        appliedCode={q?.appliedOfferCode?.toUpperCase() ?? null}
+        onApply={(code) => {
+          cart.setOfferCode(code);
+          haptics.success();
+          setWalletOpen(false);
+        }}
+        onRemove={() => {
+          cart.setOfferCode(null);
+          setWalletOpen(false);
+        }}
+      />
+
+      <Sheet visible={addressOpen} onClose={() => setAddressOpen(false)} title="Deliver to">
+        {(addresses.data ?? []).map((a) => {
+          const on = selectedAddress?.id === a.id;
+          return (
+            <Tap
+              key={a.id}
+              onPress={() => {
+                setAddressId(a.id);
+                setAddressOpen(false);
+              }}
+              style={[styles.pay, { borderColor: on ? c.accent : c.hairline, backgroundColor: c.card }]}
+            >
+              {addressIcon(a.label, on ? c.accent : c.inkMuted)}
+              <View style={{ flex: 1 }}>
+                <Txt variant="bodyStrong">{a.label}</Txt>
+                <Txt variant="caption" tone="muted" numberOfLines={2}>
+                  {a.addressLine1}, {a.city} {a.pincode}
+                </Txt>
+              </View>
+            </Tap>
+          );
+        })}
+        <Button
+          label="Manage addresses"
+          variant="ghost"
+          size="md"
+          icon={<Pencil size={16} color={c.accent} />}
+          onPress={() => {
+            setAddressOpen(false);
+            router.push('/addresses');
+          }}
+        />
+      </Sheet>
+
+      <Sheet
+        visible={tagKey !== null}
+        onClose={() => setTagKey(null)}
+        title="Tag for the kitchen"
+        subtitle="Printed on the KOT so the right plate reaches the right person"
+        footer={
+          <Button
+            testID="save-tag"
+            label="Save tag"
+            onPress={() => {
+              if (tagKey) cart.setTag(tagKey, tagDraft);
+              setTagKey(null);
+            }}
+          />
+        }
+      >
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+          {KOT_PRESETS.map((p) => (
+            <Chip key={p} label={p} selected={tagDraft === p} onPress={() => setTagDraft(tagDraft === p ? '' : p)} />
+          ))}
+        </View>
+        <TextField placeholder="Custom tag" value={tagDraft} onChangeText={(t) => setTagDraft(t.slice(0, 40))} maxLength={40} />
+      </Sheet>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: space.md, gap: space.md, paddingBottom: space.xxl },
+  line: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
+  tagBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 28 },
+  addMore: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 40 },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.lg, borderWidth: 1, minHeight: 64 },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  addr: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48 },
+  tokenPreview: { marginTop: space.xs, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', padding: space.md, alignItems: 'center', gap: 2 },
+  pay: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, minHeight: 56 },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: 10, height: 10, borderRadius: 5 },
+  footer: { paddingHorizontal: space.md, paddingTop: space.sm, borderTopWidth: 1, gap: space.xs },
+});

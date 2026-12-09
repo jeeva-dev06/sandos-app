@@ -1,0 +1,270 @@
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { ApiError } from '@/api/client';
+import { PHONE_REGEX, type Address, type AddressInput, type AddressLabel } from '@/api/types';
+import { useAddresses, useDeleteAddress, useIsAuthed, useSaveAddress } from '@/hooks/useAccount';
+import { haptics } from '@/lib/haptics';
+import { formatPhone } from '@/lib/format';
+import { usePrefs } from '@/store/prefs';
+import { useSession } from '@/store/session';
+import { toast } from '@/store/toast';
+import { useColors } from '@/theme/ThemeProvider';
+import { radius, space } from '@/theme/tokens';
+import { addressIcon } from '@/components/menu/LocationSheet';
+import { SignInPrompt } from '@/components/SignInPrompt';
+import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Segmented, Sheet, Tag, Tap, TextField, Txt } from '@/components/ui';
+
+const EMPTY: AddressInput = {
+  label: 'Home',
+  recipientName: '',
+  recipientPhone: '',
+  addressLine1: '',
+  addressLine2: '',
+  landmark: '',
+  city: '',
+  pincode: '',
+  isDefault: false,
+};
+
+export function validateAddress(a: AddressInput): Partial<Record<keyof AddressInput, string>> {
+  const e: Partial<Record<keyof AddressInput, string>> = {};
+  if (!a.recipientName.trim()) e.recipientName = 'Who should we hand it to?';
+  if (!PHONE_REGEX.test(a.recipientPhone)) e.recipientPhone = 'Enter a 10-digit mobile number';
+  if (a.addressLine1.trim().length < 4) e.addressLine1 = 'House / flat and street';
+  if (!a.city.trim()) e.city = 'City is required';
+  if (!/^[1-9]\d{5}$/.test(a.pincode)) e.pincode = '6-digit PIN code';
+  return e;
+}
+
+export function AddressesScreen() {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const authed = useIsAuthed();
+  const customer = useSession((s) => s.customer);
+  const q = useAddresses();
+  const save = useSaveAddress();
+  const remove = useDeleteAddress();
+  const setAddressId = usePrefs((s) => s.setAddressId);
+  const [editing, setEditing] = useState<{ id?: number; form: AddressInput } | null>(null);
+  const [errors, setErrors] = useState<ReturnType<typeof validateAddress>>({});
+  const [confirmDelete, setConfirmDelete] = useState<Address | null>(null);
+
+  const open = (a?: Address) => {
+    setErrors({});
+    setEditing(
+      a
+        ? { id: a.id, form: { ...EMPTY, ...a, addressLine2: a.addressLine2 ?? '', landmark: a.landmark ?? '' } }
+        : {
+            form: {
+              ...EMPTY,
+              recipientName: customer?.name ?? '',
+              recipientPhone: customer?.phone ?? '',
+              isDefault: (q.data?.length ?? 0) === 0,
+            },
+          },
+    );
+  };
+
+  const set = <K extends keyof AddressInput>(k: K, v: AddressInput[K]) =>
+    setEditing((e) => (e ? { ...e, form: { ...e.form, [k]: v } } : e));
+
+  const submit = () => {
+    if (!editing) return;
+    const errs = validateAddress(editing.form);
+    setErrors(errs);
+    if (Object.keys(errs).length) {
+      haptics.error();
+      return;
+    }
+    const f = editing.form;
+    const input: AddressInput = {
+      label: f.label,
+      recipientName: f.recipientName.trim(),
+      recipientPhone: f.recipientPhone,
+      addressLine1: f.addressLine1.trim(),
+      addressLine2: f.addressLine2?.trim() || null,
+      landmark: f.landmark?.trim() || null,
+      city: f.city.trim(),
+      pincode: f.pincode,
+      isDefault: f.isDefault,
+      ...(f.lat != null && f.lng != null ? { lat: f.lat, lng: f.lng } : {}),
+    };
+    save.mutate(
+      { id: editing.id, input },
+      {
+        onSuccess: (saved) => {
+          haptics.success();
+          if (saved.isDefault) setAddressId(saved.id);
+          setEditing(null);
+          toast('Address saved', 'success');
+        },
+        onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not save address', 'error'),
+      },
+    );
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.canvas }} testID="addresses-screen">
+      <ScreenHeader title="Saved addresses" />
+      {!authed ? (
+        <SignInPrompt icon={<MapPin size={28} color={c.accent} />} title="Sign in to save addresses" body="Checkout in seconds with Home, Work & more." reason="addresses" />
+      ) : q.isLoading ? (
+        <ListSkeleton rows={3} height={96} />
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: insets.bottom + 120 }}>
+          {(q.data ?? []).length === 0 ? (
+            <EmptyState icon={<MapPin size={28} color={c.accent} />} title="No saved addresses" body="Add one to get food delivered straight from the kitchen." />
+          ) : null}
+          {(q.data ?? []).map((a) => (
+            <Card key={a.id} testID={`address-${a.id}`} style={{ gap: space.xs }}>
+              <View style={styles.head}>
+                {addressIcon(a.label, c.accent)}
+                <Txt variant="subheading" style={{ flex: 1 }}>
+                  {a.label}
+                </Txt>
+                {a.isDefault ? <Tag label="DEFAULT" tone="veg" /> : null}
+              </View>
+              <Txt variant="body">
+                {[a.addressLine1, a.addressLine2, a.landmark].filter(Boolean).join(', ')}
+              </Txt>
+              <Txt variant="caption" tone="muted" tabular>
+                {a.city} {a.pincode} · {a.recipientName}, {formatPhone(a.recipientPhone)}
+              </Txt>
+              <View style={styles.actions}>
+                <Tap testID={`edit-address-${a.id}`} onPress={() => open(a)} style={styles.action}>
+                  <Pencil size={16} color={c.accent} />
+                  <Txt variant="label" tone="accent" style={{ fontSize: 13 }}>
+                    Edit
+                  </Txt>
+                </Tap>
+                {!a.isDefault ? (
+                  <Tap
+                    onPress={() =>
+                      save.mutate(
+                        { id: a.id, input: { isDefault: true } },
+                        { onSuccess: () => { setAddressId(a.id); toast(`${a.label} is now your default`); } },
+                      )
+                    }
+                    style={styles.action}
+                  >
+                    <Txt variant="label" style={{ fontSize: 13 }}>
+                      Make default
+                    </Txt>
+                  </Tap>
+                ) : null}
+                <Tap testID={`delete-address-${a.id}`} onPress={() => setConfirmDelete(a)} style={styles.action}>
+                  <Trash2 size={16} color={c.danger} />
+                  <Txt variant="label" tone="danger" style={{ fontSize: 13 }}>
+                    Delete
+                  </Txt>
+                </Tap>
+              </View>
+            </Card>
+          ))}
+        </ScrollView>
+      )}
+      {authed ? (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.card, borderTopColor: c.hairline }]}>
+          <Button testID="add-address" label="Add new address" icon={<Plus size={18} color={c.onAccent} />} onPress={() => open()} />
+        </View>
+      ) : null}
+
+      <Sheet
+        visible={!!editing}
+        onClose={() => setEditing(null)}
+        title={editing?.id ? 'Edit address' : 'New address'}
+        testID="address-form"
+        footer={<Button testID="save-address" label="Save address" loading={save.isPending} loadingLabel="Saving…" onPress={submit} />}
+      >
+        {editing ? (
+          <>
+            <Segmented<AddressLabel>
+              value={editing.form.label}
+              onChange={(v) => set('label', v)}
+              options={[
+                { value: 'Home', label: 'Home' },
+                { value: 'Work', label: 'Work' },
+                { value: 'Other', label: 'Other' },
+              ]}
+            />
+            <TextField label="Recipient name" value={editing.form.recipientName} onChangeText={(t) => set('recipientName', t)} error={errors.recipientName} />
+            <TextField
+              label="Recipient phone"
+              value={editing.form.recipientPhone}
+              onChangeText={(t) => set('recipientPhone', t.replace(/\D/g, '').slice(0, 10))}
+              keyboardType="number-pad"
+              error={errors.recipientPhone}
+              prefix={<Txt variant="bodyStrong" tone="muted">+91</Txt>}
+            />
+            <TextField label="House / flat, street" value={editing.form.addressLine1} onChangeText={(t) => set('addressLine1', t)} error={errors.addressLine1} />
+            <TextField label="Area (optional)" value={editing.form.addressLine2 ?? ''} onChangeText={(t) => set('addressLine2', t)} />
+            <TextField label="Landmark (optional)" value={editing.form.landmark ?? ''} onChangeText={(t) => set('landmark', t)} />
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <View style={{ flex: 1 }}>
+                <TextField label="City" value={editing.form.city} onChangeText={(t) => set('city', t)} error={errors.city} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <TextField
+                  label="PIN code"
+                  value={editing.form.pincode}
+                  onChangeText={(t) => set('pincode', t.replace(/\D/g, '').slice(0, 6))}
+                  keyboardType="number-pad"
+                  error={errors.pincode}
+                />
+              </View>
+            </View>
+            <View style={[styles.defaultRow, { borderColor: c.hairline, backgroundColor: c.card }]}>
+              <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                Set as default
+              </Txt>
+              <Switch value={editing.form.isDefault} onValueChange={(v) => set('isDefault', v)} trackColor={{ true: c.accent, false: c.hairline }} thumbColor={c.card} />
+            </View>
+          </>
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        visible={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        title="Delete this address?"
+        subtitle={confirmDelete ? `${confirmDelete.label} · ${confirmDelete.addressLine1}` : undefined}
+        footer={
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button label="Keep" variant="ghost" style={{ flex: 1 }} onPress={() => setConfirmDelete(null)} />
+            <Button
+              testID="confirm-delete-address"
+              label="Delete"
+              variant="danger"
+              style={{ flex: 1 }}
+              loading={remove.isPending}
+              onPress={() =>
+                confirmDelete &&
+                remove.mutate(confirmDelete.id, {
+                  onSuccess: () => {
+                    setConfirmDelete(null);
+                    toast('Address deleted');
+                  },
+                  onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not delete', 'error'),
+                })
+              }
+            />
+          </View>
+        }
+      >
+        <Txt variant="body" tone="muted">
+          You can always add it again later.
+        </Txt>
+      </Sheet>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  actions: { flexDirection: 'row', gap: space.xs, marginTop: 4 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingRight: space.sm },
+  footer: { paddingHorizontal: space.md, paddingTop: space.sm, borderTopWidth: 1 },
+  defaultRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, minHeight: 56 },
+});
