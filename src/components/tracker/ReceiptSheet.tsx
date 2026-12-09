@@ -1,11 +1,12 @@
 import { StyleSheet, View } from 'react-native';
-import type { CustomerOrder } from '@/api/types';
+import type { CustomerOrder, OrderLineSummary } from '@/api/types';
+import { modifierNames } from '@/domain/reorder';
 import { billFromOrder } from '@/domain/quote';
 import { formatINR, formatToken } from '@/lib/format';
 import { formatIstStamp } from '@/domain/time';
 import { space } from '@/theme/tokens';
 import { BillBreakdown } from '@/components/cart/BillBreakdown';
-import { Card, Divider, Sheet, Txt, VegMark } from '@/components/ui';
+import { Card, Divider, Sheet, Txt } from '@/components/ui';
 
 const PAYMENT_LABEL: Record<CustomerOrder['paymentMethod'], string> = {
   COD: 'Cash on Delivery',
@@ -49,21 +50,20 @@ export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; 
             </View>
             <Divider dashed style={{ marginVertical: 4 }} />
             {order.items.map((l, i) => (
-              <View key={`${l.name}-${i}`} style={{ gap: 2 }}>
+              <View key={l.id || `${l.name}-${i}`} style={{ gap: 2 }}>
                 <View style={styles.row}>
                   <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flex: 1 }}>
-                    {l.isVeg != null ? <VegMark isVeg={l.isVeg} size={12} /> : null}
                     <Txt variant="body" numberOfLines={1} style={{ flex: 1 }}>
                       {l.quantity} × {l.name}
                     </Txt>
                   </View>
                   <Txt variant="body" tabular>
-                    {formatINR(l.lineTotal)}
+                    {formatINR(l.totalPrice)}
                   </Txt>
                 </View>
-                {l.modifiers.length || l.comboItems?.length ? (
+                {lineDetail(l) ? (
                   <Txt variant="caption" tone="muted" numberOfLines={2}>
-                    {[...(l.comboItems ?? []).map((x) => x.name), ...l.modifiers.map((m) => m.optionName)].join(' · ')}
+                    {lineDetail(l)}
                   </Txt>
                 ) : null}
                 {l.itemTag ? (
@@ -87,3 +87,8 @@ export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
 });
+
+/** "Fries · Coke · Extra cheese" — combo dishes, then the line's recorded options. */
+export function lineDetail(l: OrderLineSummary): string {
+  return [...(l.comboItems ?? []).map((x) => x.name), ...modifierNames(l.modifiers)].join(' · ');
+}

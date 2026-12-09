@@ -21,8 +21,29 @@ export async function loadCatalog(storeCode: string): Promise<CatalogResponse> {
   return res.data;
 }
 
+/** Live kitchen pulse refresh while the app is open (v3.1 servers report load per branch). */
+export const STORES_REFRESH_MS = 60_000;
+
 export function useStores() {
-  return useQuery({ queryKey: queryKeys.stores, queryFn: async () => (await fetchStores()).stores ?? [], staleTime: 5 * 60_000 });
+  return useQuery({
+    queryKey: queryKeys.stores,
+    queryFn: async () => (await fetchStores()).stores ?? [],
+    staleTime: 30_000,
+    refetchInterval: STORES_REFRESH_MS,
+  });
+}
+
+/**
+ * The active branch with its freshest live fields: `/stores` is polled for the
+ * kitchen pulse; the (ETag-cached) catalog copy is the cold-start fallback.
+ */
+export function useActiveStore(): StoreBranch | null {
+  const code = useActiveStoreCode();
+  const { data: stores } = useStores();
+  const catalogStore = useCatalog().data?.store ?? null;
+  const live = stores?.find((s) => s.code === code) ?? null;
+  if (live && catalogStore && live.code === catalogStore.code) return { ...catalogStore, ...live };
+  return live ?? catalogStore;
 }
 
 /** The branch the customer is ordering from (persisted choice, else the first accepting branch). */

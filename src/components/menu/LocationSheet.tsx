@@ -1,9 +1,15 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Briefcase, Check, Clock, House, MapPin, Plus, Store } from 'lucide-react-native';
-import type { Address, StoreBranch } from '@/api/types';
+import type { Address, ServiceabilityResult, StoreBranch } from '@/api/types';
+import { ensureServiceable, isUnserviceable, useSwitchToPickup } from '@/hooks/useServiceability';
+import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
 import { useAddresses, useIsAuthed } from '@/hooks/useAccount';
 import { useActiveStoreCode, useStores } from '@/hooks/useCatalog';
+import { kitchenPulse, liveEtaMins } from '@/domain/kitchen';
+import { KitchenPulsePill } from '@/components/kitchen/KitchenPulsePill';
 import { formatINR } from '@/lib/format';
 import { useCart } from '@/store/cart';
 import { usePrefs } from '@/store/prefs';
@@ -17,11 +23,13 @@ export function addressIcon(label: Address['label'], color: string) {
   return <MapPin size={18} color={color} />;
 }
 
-export function storeFacts(s: StoreBranch, fulfillment: 'DELIVERY' | 'SELF_PICKUP'): string {
-  if (fulfillment === 'SELF_PICKUP') return `Ready in ~${Math.max(10, Math.round(s.estimatedDeliveryMins * 0.5))} min · Pickup at counter`;
+/** "26 min · ₹30 delivery · FREE above ₹299". With `withEta: false` the ETA is left to the live pulse pill. */
+export function storeFacts(s: StoreBranch, fulfillment: 'DELIVERY' | 'SELF_PICKUP', { withEta = true } = {}): string {
+  const eta = liveEtaMins(s, fulfillment);
+  if (fulfillment === 'SELF_PICKUP') return withEta ? `Ready in ~${eta} min · Pickup at counter` : 'Pickup at counter';
   const fee = s.deliveryFee > 0 ? `${formatINR(s.deliveryFee)} delivery` : 'Free delivery';
   const free = s.freeDeliveryAbove > 0 ? ` · FREE above ${formatINR(s.freeDeliveryAbove)}` : '';
-  return `${s.estimatedDeliveryMins} min · ${fee}${free}`;
+  return withEta ? `${eta} min · ${fee}${free}` : `${fee}${free}`;
 }
 
 export function LocationSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -33,6 +41,17 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const cartStore = useCart((s) => s.storeCode);
   const cartCount = useCart((s) => s.lines.length);
   const { data: addresses } = useAddresses();
+  const qc = useQueryClient();
+  const switchToPickup = useSwitchToPickup();
+  const [zoneIssue, setZoneIssue] = useState<{ addressId: number; result: ServiceabilityResult } | null>(null);
+
+  const pickAddress = async (a: Address) => {
+    setAddressId(a.id);
+    setZoneIssue(null);
+    const result = activeCode ? await ensureServiceable(qc, activeCode, a) : null;
+    if (isUnserviceable(result)) setZoneIssue({ addressId: a.id, result });
+    else onClose();
+  };
 
   return (
     <Sheet
@@ -50,23 +69,32 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
           {(addresses ?? []).map((a) => {
             const on = addressId ? a.id === addressId : a.isDefault;
             return (
-              <Tap
-                key={a.id}
-                onPress={() => {
-                  setAddressId(a.id);
-                  onClose();
-                }}
-                style={[styles.row, { backgroundColor: c.card, borderColor: on ? c.accent : c.hairline }]}
-              >
-                {addressIcon(a.label, on ? c.accent : c.inkMuted)}
-                <View style={{ flex: 1 }}>
-                  <Txt variant="bodyStrong">{a.label}</Txt>
-                  <Txt variant="caption" tone="muted" numberOfLines={1}>
-                    {a.addressLine1}, {a.city} {a.pincode}
-                  </Txt>
-                </View>
-                {on ? <Check size={18} color={c.accent} /> : null}
-              </Tap>
+              <View key={a.id} style={{ gap: space.xs }}>
+                <Tap
+                  testID={`address-${a.id}`}
+                  onPress={() => void pickAddress(a)}
+                  style={[styles.row, { backgroundColor: c.card, borderColor: on ? c.accent : c.hairline }]}
+                >
+                  {addressIcon(a.label, on ? c.accent : c.inkMuted)}
+                  <View style={{ flex: 1 }}>
+                    <Txt variant="bodyStrong">{a.label}</Txt>
+                    <Txt variant="caption" tone="muted" numberOfLines={1}>
+                      {a.addressLine1}, {a.city} {a.pincode}
+                    </Txt>
+                  </View>
+                  {on ? <Check size={18} color={c.accent} /> : null}
+                </Tap>
+                {zoneIssue?.addressId === a.id ? (
+                  <ServiceabilityNotice
+                    result={zoneIssue.result}
+                    onSwitchToPickup={() => {
+                      setZoneIssue(null);
+                      switchToPickup();
+                      onClose();
+                    }}
+                  />
+                ) : null}
+              </View>
             );
           })}
           <Tap
@@ -115,12 +143,21 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                 <Txt variant="caption" tone="muted" numberOfLines={1}>
                   {s.address}
                 </Txt>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Clock size={12} color={c.inkMuted} />
-                  <Txt variant="caption" tone="muted" tabular>
-                    {storeFacts(s, fulfillment)}
-                  </Txt>
-                </View>
+                {kitchenPulse(s, fulfillment) ? (
+                  <View style={{ gap: 4 }}>
+                    <KitchenPulsePill store={s} fulfillment={fulfillment} compact testID={`kitchen-pulse-${s.code}`} />
+                    <Txt variant="caption" tone="muted" tabular numberOfLines={1}>
+                      {storeFacts(s, fulfillment, { withEta: false })}
+                    </Txt>
+                  </View>
+                ) : (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Clock size={12} color={c.inkMuted} />
+                    <Txt variant="caption" tone="muted" tabular>
+                      {storeFacts(s, fulfillment)}
+                    </Txt>
+                  </View>
+                )}
                 {unavailable ? <Tag label="NOT TAKING ONLINE ORDERS" tone="muted" /> : null}
               </View>
               {on ? <Check size={18} color={c.accent} /> : null}

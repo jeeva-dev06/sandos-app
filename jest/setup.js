@@ -29,6 +29,31 @@ jest.mock('expo-haptics', () => ({
   NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
 }));
 
+// Push: permission + token are steerable per test through the exported jest.fn()s.
+jest.mock('expo-notifications', () => {
+  const listeners = { received: [], response: [] };
+  const sub = (list, fn) => {
+    list.push(fn);
+    return { remove: () => list.splice(list.indexOf(fn), 1) };
+  };
+  return {
+    __listeners: listeners,
+    AndroidImportance: { HIGH: 4, DEFAULT: 3 },
+    setNotificationHandler: jest.fn(),
+    setNotificationChannelAsync: jest.fn(async () => null),
+    getPermissionsAsync: jest.fn(async () => ({ granted: false, status: 'undetermined', canAskAgain: true })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
+    getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[test-device]' })),
+    getLastNotificationResponseAsync: jest.fn(async () => null),
+    addNotificationReceivedListener: jest.fn((fn) => sub(listeners.received, fn)),
+    addNotificationResponseReceivedListener: jest.fn((fn) => sub(listeners.response, fn)),
+  };
+});
+
+jest.mock('expo-device', () => ({ isDevice: true }));
+
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+
 jest.mock('expo-crypto', () => {
   let n = 0;
   return {

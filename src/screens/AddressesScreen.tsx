@@ -3,7 +3,11 @@ import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
-import { PHONE_REGEX, type Address, type AddressInput, type AddressLabel } from '@/api/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { PHONE_REGEX, type Address, type AddressInput, type AddressLabel, type ServiceabilityResult } from '@/api/types';
+import { useActiveStoreCode } from '@/hooks/useCatalog';
+import { ensureServiceable, isUnserviceable, useSwitchToPickup } from '@/hooks/useServiceability';
+import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
 import { useAddresses, useDeleteAddress, useIsAuthed, useSaveAddress } from '@/hooks/useAccount';
 import { haptics } from '@/lib/haptics';
 import { formatPhone } from '@/lib/format';
@@ -50,6 +54,10 @@ export function AddressesScreen() {
   const [editing, setEditing] = useState<{ id?: number; form: AddressInput } | null>(null);
   const [errors, setErrors] = useState<ReturnType<typeof validateAddress>>({});
   const [confirmDelete, setConfirmDelete] = useState<Address | null>(null);
+  const qc = useQueryClient();
+  const storeCode = useActiveStoreCode();
+  const switchToPickup = useSwitchToPickup();
+  const [zoneIssue, setZoneIssue] = useState<{ addressId: number; result: ServiceabilityResult } | null>(null);
 
   const open = (a?: Address) => {
     setErrors({});
@@ -94,11 +102,19 @@ export function AddressesScreen() {
     save.mutate(
       { id: editing.id, input },
       {
-        onSuccess: (saved) => {
-          haptics.success();
+        onSuccess: async (saved) => {
           if (saved.isDefault) setAddressId(saved.id);
           setEditing(null);
-          toast('Address saved', 'success');
+          const zone = storeCode ? await ensureServiceable(qc, storeCode, saved) : null;
+          if (isUnserviceable(zone)) {
+            haptics.warn();
+            setZoneIssue({ addressId: saved.id, result: zone });
+            toast('Saved — but it’s outside our delivery zone');
+          } else {
+            haptics.success();
+            setZoneIssue((z) => (z?.addressId === saved.id ? null : z));
+            toast('Address saved', 'success');
+          }
         },
         onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not save address', 'error'),
       },
@@ -132,6 +148,15 @@ export function AddressesScreen() {
               <Txt variant="caption" tone="muted" tabular>
                 {a.city} {a.pincode} · {a.recipientName}, {formatPhone(a.recipientPhone)}
               </Txt>
+              {zoneIssue?.addressId === a.id ? (
+                <ServiceabilityNotice
+                  result={zoneIssue.result}
+                  onSwitchToPickup={() => {
+                    setZoneIssue(null);
+                    switchToPickup();
+                  }}
+                />
+              ) : null}
               <View style={styles.actions}>
                 <Tap testID={`edit-address-${a.id}`} onPress={() => open(a)} style={styles.action}>
                   <Pencil size={16} color={c.accent} />

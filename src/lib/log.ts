@@ -3,16 +3,18 @@
  * and nothing is printed at all in release builds or under test.
  */
 
-const SENSITIVE_KEY = /token|otp|phone|authorization|password|secret/i;
+const SENSITIVE_KEY = /token|otp|phone|pin|authorization|password|secret/i;
 const JWT_LIKE = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
 const BEARER = /Bearer\s+[\w.-]+/gi;
 const PHONE_LIKE = /(?:\+?91[\s-]?)?\b[6-9]\d{9}\b/g;
 const OTP_LIKE = /\b\d{6}\b/g;
+const PUSH_TOKEN = /Expo(?:nent)?PushToken\[[^\]]*\]/g;
 
 export function redactString(input: string): string {
   return input
     .replace(JWT_LIKE, '[redacted-jwt]')
     .replace(BEARER, 'Bearer [redacted]')
+    .replace(PUSH_TOKEN, '[redacted-push-token]')
     .replace(PHONE_LIKE, '[redacted-phone]')
     .replace(OTP_LIKE, '[redacted-code]');
 }

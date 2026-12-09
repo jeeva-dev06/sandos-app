@@ -192,7 +192,14 @@ export function ProfileScreen() {
               </Tap>
             </Card>
 
-            <View testID="loyalty-card" style={[styles.loyalty, { backgroundColor: c.ink }]}>
+            <Tap
+              testID="loyalty-card"
+              onPress={() => router.push('/rewards')}
+              scaleTo={0.99}
+              accessibilityRole="button"
+              accessibilityLabel={`Sandos Rewards, ${customer?.loyaltyPoints ?? 0} points. Open rewards`}
+              style={[styles.loyalty, { backgroundColor: c.ink }]}
+            >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 <Gift size={18} color={c.amber} />
                 <Txt variant="micro" color={c.amber}>
@@ -205,10 +212,18 @@ export function ProfileScreen() {
                   {'  points'}
                 </Txt>
               </Txt>
-              <Txt variant="caption" color={c.inverseInk} style={{ opacity: 0.75 }} tabular>
-                {customer?.totalOrders ?? 0} direct orders · redeem at checkout
-              </Txt>
-            </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs }}>
+                <Txt variant="caption" color={c.inverseInk} style={{ opacity: 0.75, flex: 1 }} tabular>
+                  {customer?.totalOrders ?? 0} direct orders · redeem at checkout
+                </Txt>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                  <Txt variant="label" color={c.amber} style={{ fontSize: 13 }}>
+                    Activity & referrals
+                  </Txt>
+                  <ChevronRight size={16} color={c.amber} />
+                </View>
+              </View>
+            </Tap>
           </>
         ) : (
           <Card style={{ gap: space.sm }}>
@@ -226,6 +241,8 @@ export function ProfileScreen() {
               <Row icon={<ReceiptText size={18} color={c.ink} />} label="My orders" onPress={() => router.navigate('/orders')} />
               <Divider style={{ marginLeft: 64 }} />
               <Row icon={<MapPin size={18} color={c.ink} />} label="Saved addresses" value="Home, Work & more" onPress={() => router.push('/addresses')} testID="row-addresses" />
+              <Divider style={{ marginLeft: 64 }} />
+              <Row icon={<Gift size={18} color={c.ink} />} label="Rewards & referrals" value="Points activity · refer friends for 50 pts" onPress={() => router.push('/rewards')} testID="row-rewards" />
               <Divider style={{ marginLeft: 64 }} />
             </>
           ) : null}

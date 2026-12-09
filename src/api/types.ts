@@ -1,5 +1,5 @@
 /**
- * Sandos backend v3.0 — authoritative client contract.
+ * Sandos backend v3.0 (verified) + v3.1 (engagement) — authoritative client contract.
  *
  * Every request/response shape exchanged with `sandos-backend` lives here, in the
  * exact camelCase JSON form the server emits. Screens and hooks import from this
@@ -30,6 +30,13 @@ export const Endpoints = {
   order: (orderId: number) => `${API_PREFIX}/orders/${orderId}`,
   cancelOrder: (orderId: number) => `${API_PREFIX}/orders/${orderId}/cancel`,
   reviewOrder: (orderId: number) => `${API_PREFIX}/orders/${orderId}/review`,
+  /* v3.1 */
+  serviceability: `${API_PREFIX}/serviceability`,
+  upsells: `${API_PREFIX}/upsells`,
+  notifications: `${API_PREFIX}/notifications`,
+  notificationsReadAll: `${API_PREFIX}/notifications/read-all`,
+  rewards: `${API_PREFIX}/rewards`,
+  applyReferral: `${API_PREFIX}/referrals/apply`,
 } as const;
 
 export const WS_PATH = '/ws/app' as const;
@@ -59,6 +66,9 @@ export type SpiceLevel = 'MILD' | 'MEDIUM' | 'SPICY';
 export type OfferChannel = 'ALL' | 'APP';
 export type DiscountType = 'PERCENT' | 'FLAT';
 export type AddressLabel = 'Home' | 'Work' | 'Other';
+/** v3.1 — live KDS load of a branch. */
+export type KitchenLoad = 'LOW' | 'MODERATE' | 'BUSY';
+export const KITCHEN_LOADS: readonly KitchenLoad[] = ['LOW', 'MODERATE', 'BUSY'] as const;
 
 /* ────────────────────────────────────────────────────────────────────────────
  * 1. Consumer OTP auth — /api/v1/app/auth/*
@@ -128,6 +138,12 @@ export interface StoreBranch {
   minDeliveryOrder: number;
   estimatedDeliveryMins: number;
   isAcceptingOnlineOrders: boolean;
+  /* v3.1 live kitchen pulse — absent on v3.0 servers; the app falls back to estimatedDeliveryMins. */
+  liveKitchenLoad?: KitchenLoad | null;
+  /** Orders currently NEW or PREPARING on this branch's KDS. */
+  activeKitchenOrders?: number | null;
+  livePickupEtaMins?: number | null;
+  liveDeliveryEtaMins?: number | null;
 }
 
 export interface StoresResponse {
@@ -162,6 +178,7 @@ export interface MenuItem {
   id: number;
   categoryId: number;
   name: string;
+  /** "" when the merchant wrote none. */
   description: string;
   price: number;
   discountPercent: number;
@@ -171,7 +188,12 @@ export interface MenuItem {
   spiceLevel?: SpiceLevel | null;
   prepTimeMins: number;
   stockCount?: number | null;
+  /**
+   * "" when unset; usually server-relative ("/uploads/dishes/x.jpg") —
+   * always render through `resolveMediaUrl` (src/lib/media.ts).
+   */
   imageUrl?: string | null;
+  /** 0 when the dish has no reviews yet (see ratingCount). */
   ratingAvg?: number | null;
   ratingCount: number;
   availableFromHour?: number | null;
@@ -190,10 +212,10 @@ export interface Offer {
   minOrderAmount: number;
   maxDiscount?: number | null;
   applicableCategoryId?: number | null;
-  /** "HH:MM" IST */
-  happyHourStart?: string | null;
-  /** "HH:MM" IST */
-  happyHourEnd?: string | null;
+  /** Happy-hour start, IST hour of day 0–23 (null = all day). */
+  happyHourStart?: number | null;
+  /** Happy-hour end, IST hour of day 0–23. */
+  happyHourEnd?: number | null;
   isActive: boolean;
 }
 
@@ -205,29 +227,44 @@ export interface CatalogResponse {
   catalogVersion: number;
   /** "YYYY-MM-DD" */
   serverDateIst: string;
-  /** "HH:MM:SS" */
+  /** Full ISO-8601 with offset, e.g. "2026-12-09T19:05:12+05:30". */
   serverTimeIst: string;
 }
 
+/**
+ * Client-side modifier choice (group + option). On the wire only the option
+ * ids travel (`OrderLineInput.optionIds`); the group id keeps radio groups
+ * exclusive inside the app.
+ */
 export interface SelectedModifier {
   groupId: number;
   optionId: number;
 }
 
+/** One dish inside a combo line. Combo dishes carry no add-ons (server rule). */
 export interface ComboComponentInput {
   menuItemId: number;
   quantity?: number;
-  modifiers?: SelectedModifier[];
+  /** Flavour option name, only for dishes with a FLAVOR group. */
+  flavor?: string;
 }
 
+/**
+ * `AppLineIn` — one cart line for /quote and /orders.
+ *
+ * Note: the server's `modifiers` key is the kiosk's name-based object
+ * (spiceLevel, addOns…). The app never sends it; it names options by id in
+ * `optionIds`, which the server maps onto the same fields.
+ */
 export interface OrderLineInput {
   menuItemId?: number;
   quantity: number;
-  modifiers?: SelectedModifier[];
+  /** Modifier option ids exactly as listed in the catalog (max 20). */
+  optionIds?: number[];
   isCombo?: boolean;
   comboItems?: ComboComponentInput[];
-  /** Free-text KOT label printed on the kitchen ticket (e.g. "For Mom"). */
-  itemTag?: string | null;
+  /** Free-text KOT label printed on the kitchen ticket (e.g. "For Mom"). Max 60; "" for none. */
+  tag?: string;
 }
 
 export interface QuoteRequest {
@@ -269,9 +306,14 @@ export interface QuoteResponse {
 export interface UpdateMeBody {
   name?: string;
   email?: string;
+  /** Expo push token; "" clears it (e.g. on logout). */
   pushToken?: string;
 }
 
+/**
+ * GET/PATCH /me answer with the bare CustomerProfile. The wrapped form is kept
+ * only so an older build of the server never breaks the app.
+ */
 export interface MeResponse {
   customer: CustomerProfile;
 }
@@ -324,32 +366,52 @@ export interface PlaceOrderBody {
   deliveryInstructions?: string | null;
 }
 
-export interface OrderLineModifierSummary {
-  groupName: string;
-  optionName: string;
-  priceDelta: number;
+/** The kiosk-shaped modifier record the server stores per line. */
+export interface OrderLineModifiers {
+  selectedFlavor: string;
+  flavorExtraPrice: number;
+  spiceLevel: string;
+  iceLevel: string;
+  sweetness: string;
+  mealUpgrade: boolean;
+  /** Add-on option names. */
+  addOns: string[];
+  addOnDetails: { name: string; nameTa?: string | null; price: number }[];
+  kitchenNote: string;
 }
 
+/** One dish inside a placed combo line. */
 export interface OrderComboComponentSummary {
-  menuItemId: number;
+  /** Kiosk SKU (e.g. "m3") — NOT the numeric id; use `id` to look dishes up. */
+  menuItemId: string;
+  id: number;
   name: string;
+  nameTa?: string | null;
   quantity: number;
+  unitPrice: number;
+  flavor: string;
+  flavorExtraPrice: number;
+  categoryId: number;
 }
 
 export interface OrderLineSummary {
+  id: string;
   menuItemId?: number | null;
   name: string;
+  nameTa?: string | null;
   quantity: number;
   unitPrice: number;
-  lineTotal: number;
-  isVeg?: boolean | null;
-  modifiers: OrderLineModifierSummary[];
+  totalPrice: number;
   isCombo: boolean;
-  comboItems?: OrderComboComponentSummary[];
-  itemTag?: string | null;
+  comboItems: OrderComboComponentSummary[];
+  comboSavings: number;
+  modifiers: OrderLineModifiers;
+  /** "" when the line has no KOT tag. */
+  itemTag: string;
 }
 
 export interface DeliveryAddressSnapshot {
+  id?: number;
   label: AddressLabel;
   recipientName: string;
   recipientPhone: string;
@@ -358,11 +420,13 @@ export interface DeliveryAddressSnapshot {
   landmark?: string | null;
   city: string;
   pincode: string;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface CustomerOrder {
   id: number;
-  clientOrderId: string;
+  clientOrderId: string | null;
   tokenNumber: string;
   invoiceNumber: string;
   orderChannel: 'APP';
@@ -386,6 +450,14 @@ export interface CustomerOrder {
   hasReview: boolean;
   createdAtIst: string;
   updatedAtIst: string;
+  /* v3.1 delivery handoff — set once the kitchen dispatches a DELIVERY order. */
+  deliveryPartnerName?: string | null;
+  /** 10-digit mobile; present only while OUT_FOR_DELIVERY. */
+  deliveryPartnerPhone?: string | null;
+  /** 4-digit handoff PIN the customer reads out to the rider. */
+  deliveryPin?: string | null;
+  /** v3.1 — the customer's own review, with any reply from the branch. */
+  review?: OrderReview | null;
 }
 
 export interface OrderResponse {
@@ -395,6 +467,9 @@ export interface OrderResponse {
 export interface UsualItem {
   menuItemId: number;
   name: string;
+  price: number;
+  imageUrl?: string | null;
+  isAvailable: boolean;
   timesOrdered: number;
   lastOrderedAtIst?: string | null;
 }
@@ -423,6 +498,9 @@ export interface OrderReview {
   tags: string[];
   comment?: string | null;
   createdAtIst: string;
+  /** v3.1 — the branch's public reply, if any. */
+  merchantReply?: string | null;
+  merchantReplyAtIst?: string | null;
 }
 
 export interface ReviewResponse {
@@ -435,43 +513,181 @@ export interface ApiErrorBody {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * 4. Live tracking WebSocket — /ws/app
+ * 4. v3.1 engagement — serviceability, upsells, inbox, rewards & referrals
+ *
+ * Shapes follow the v3.0 conventions (camelCase out, snake_case also accepted
+ * in, `…AtIst` ISO timestamps). Every v3.1 route is optional for the app: on a
+ * v3.0 server (404) the matching UI degrades silently instead of erroring.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export interface ServiceabilityRequest {
+  storeCode: string;
+  pincode: string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export interface ServiceabilityResult {
+  serviceable: boolean;
+  storeCode: string;
+  pincode: string;
+  /** Human reason when not serviceable, e.g. "Outside our 6 km delivery radius". */
+  reason?: string | null;
+  distanceKm?: number | null;
+  estimatedDeliveryMins?: number | null;
+  /** Whether Self-Pickup from this branch is open right now (the 1-tap fallback). */
+  pickupAvailable: boolean;
+}
+
+export type UpsellHighlight = 'UNLOCKS_FREE_DELIVERY' | 'PAIRS_WELL' | 'BESTSELLER' | 'APP_EXCLUSIVE';
+
+export interface UpsellRequest {
+  storeCode: string;
+  fulfillmentType: FulfillmentType;
+  items: OrderLineInput[];
+}
+
+export interface UpsellItem {
+  menuItemId: number;
+  name: string;
+  /** Effective unit price after any dish discount. */
+  price: number;
+  imageUrl?: string | null;
+  isVeg: boolean;
+  highlight: UpsellHighlight;
+  /** Ready-to-show pill text, e.g. "Unlocks Free Delivery". */
+  highlightLabel?: string | null;
+}
+
+export interface UpsellsResponse {
+  items: UpsellItem[];
+}
+
+export type NotificationKind = 'ORDER_STATUS' | 'OFFER' | 'REWARDS' | 'SYSTEM';
+
+export interface CustomerNotification {
+  id: number;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  /** Set for ORDER_STATUS — opens /tracker/[orderId]. */
+  orderId?: number | null;
+  isRead: boolean;
+  createdAtIst: string;
+}
+
+export interface NotificationsResponse {
+  notifications: CustomerNotification[];
+  unreadCount: number;
+}
+
+export interface ReadAllResponse {
+  ok: boolean;
+  unreadCount: number;
+}
+
+/** Payload of a remote push (Expo push `data`). */
+export interface PushData {
+  kind?: NotificationKind;
+  orderId?: number | string;
+  status?: OrderStatus;
+}
+
+export type LoyaltyTransactionKind = 'EARN' | 'REDEEM' | 'CANCEL_REVERSAL' | 'REFERRAL_BONUS' | 'ADMIN_ADJUST';
+
+export interface LoyaltyTransaction {
+  id: number;
+  kind: LoyaltyTransactionKind;
+  /** Signed: +50 earned, -20 redeemed. */
+  points: number;
+  balanceAfter: number;
+  note: string;
+  orderId?: number | null;
+  createdAtIst: string;
+}
+
+export interface RewardsSummary {
+  pointsBalance: number;
+  /** Rupee value of one point (1 → "₹1 = 1 pt"). */
+  pointValueInr: number;
+  /** "SANDOS-XXXXXX" */
+  referralCode: string;
+  referralCount: number;
+  /** Points each side earns on the friend's first delivered order. */
+  referralBonusPoints: number;
+  /** True only for a new customer who has not applied a code yet. */
+  canApplyReferral: boolean;
+  appliedReferralCode?: string | null;
+  transactions: LoyaltyTransaction[];
+}
+
+export interface ApplyReferralBody {
+  code: string;
+}
+
+export interface ApplyReferralResponse {
+  ok: boolean;
+  message: string;
+  rewards?: RewardsSummary;
+}
+
+export const REFERRAL_CODE_REGEX = /^SANDOS-[A-Z0-9]{6}$/;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 5. Live tracking WebSocket — /ws/app
+ *
+ * Auth: `Authorization: Bearer` upgrade header, or first frame {type:"AUTH"}
+ * within the server's auth timeout. A token in the query string is refused.
+ * Server frames carry both `type` and `event` (same value). Closed 1008 on
+ * logout or access-token expiry → refresh, then reconnect.
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export type WsClientFrame = { type: 'AUTH'; token: string } | { type: 'PING' };
 
-export interface WsStatusUpdated {
-  event: 'STATUS_UPDATED';
+interface WsOrderFrame {
+  type?: string;
   orderId: number;
   status: OrderStatus;
-  updatedAtIst?: string;
-  order?: CustomerOrder;
-}
-
-export interface WsOrderPaid {
-  event: 'ORDER_PAID';
-  orderId: number;
   paymentStatus: PaymentStatus;
   order?: CustomerOrder;
 }
 
-export interface WsOrderCancelled {
-  event: 'ORDER_CANCELLED';
-  orderId: number;
-  reason?: string | null;
-  order?: CustomerOrder;
+export interface WsStatusUpdated extends WsOrderFrame {
+  event: 'STATUS_UPDATED';
+  updatedAtIst?: string;
 }
 
-export interface WsNewOrder {
+export interface WsOrderPaid extends WsOrderFrame {
+  event: 'ORDER_PAID';
+}
+
+export interface WsOrderCancelled extends WsOrderFrame {
+  event: 'ORDER_CANCELLED';
+  reason?: string | null;
+}
+
+export interface WsNewOrder extends WsOrderFrame {
   event: 'NEW_ORDER';
-  orderId: number;
-  order?: CustomerOrder;
 }
 
 export interface WsCatalogUpdated {
+  type?: string;
   event: 'CATALOG_UPDATED';
-  storeCode: string;
   catalogVersion?: number;
+}
+
+export interface WsOffersUpdated {
+  type?: string;
+  event: 'OFFERS_UPDATED';
+  catalogVersion?: number;
+}
+
+export interface WsReady {
+  type?: string;
+  event: 'READY';
+  storeCode: string;
+  serverDateIst: string;
+  serverTimeIst: string;
 }
 
 export type WsServerEvent =
@@ -479,7 +695,9 @@ export type WsServerEvent =
   | WsOrderPaid
   | WsOrderCancelled
   | WsNewOrder
-  | WsCatalogUpdated;
+  | WsCatalogUpdated
+  | WsOffersUpdated
+  | WsReady;
 
 export const WS_EVENTS: readonly WsServerEvent['event'][] = [
   'STATUS_UPDATED',
@@ -487,6 +705,8 @@ export const WS_EVENTS: readonly WsServerEvent['event'][] = [
   'ORDER_CANCELLED',
   'NEW_ORDER',
   'CATALOG_UPDATED',
+  'OFFERS_UPDATED',
+  'READY',
 ] as const;
 
 export function isWsServerEvent(value: unknown): value is WsServerEvent {

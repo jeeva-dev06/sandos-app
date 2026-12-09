@@ -12,14 +12,15 @@ import {
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Bike, ChevronDown, CloudOff, Layers, Search, Store, UtensilsCrossed } from 'lucide-react-native';
+import { Bike, ChevronDown, CloudOff, Gift, Layers, Search, Store, UtensilsCrossed } from 'lucide-react-native';
 import type { Offer } from '@/api/types';
 import { availabilityOf, isOrderable } from '@/domain/availability';
 import { FILTERS, matchesFilters, type FilterKey } from '@/domain/filters';
 import { formatHour, isWithinHours } from '@/domain/time';
 import { useAddresses, useIsAuthed, useOrders } from '@/hooks/useAccount';
 import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
-import { useMenu, usePersistActiveStore, useStores } from '@/hooks/useCatalog';
+import { useActiveStore, useMenu, usePersistActiveStore, useStores } from '@/hooks/useCatalog';
+import { kitchenPulse } from '@/domain/kitchen';
 import { draftFor, useCartActions } from '@/hooks/useCartActions';
 import { useIstHour } from '@/hooks/useIstHour';
 import { useMenuHandlers } from '@/hooks/useMenuHandlers';
@@ -37,6 +38,8 @@ import { DishCard } from '@/components/menu/DishCard';
 import { LocationSheet, storeFacts } from '@/components/menu/LocationSheet';
 import { OfferCarousel } from '@/components/menu/OfferCarousel';
 import { YourUsualStrip } from '@/components/menu/YourUsualStrip';
+import { KitchenPulsePill } from '@/components/kitchen/KitchenPulsePill';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { Chip, EmptyState, HomeSkeleton, Segmented, Tap, Txt } from '@/components/ui';
 
 export function HomeScreen() {
@@ -78,7 +81,9 @@ export function HomeScreen() {
     [menu.sections, filters],
   );
 
-  const store = menu.store;
+  const liveStore = useActiveStore();
+  const store = liveStore ?? menu.store;
+  const pulse = kitchenPulse(store, fulfillment);
   const selectedAddress =
     addresses.data?.find((a) => a.id === addressId) ?? addresses.data?.find((a) => a.isDefault) ?? addresses.data?.[0];
 
@@ -172,27 +177,53 @@ export function HomeScreen() {
             headerH.value = e.nativeEvent.layout.height;
           }}
         >
-          <Tap testID="location-button" onPress={() => setLocationOpen(true)} style={styles.locRow} scaleTo={0.99}>
-            <View style={[styles.locIcon, { backgroundColor: c.accentTint }]}>
-              {fulfillment === 'DELIVERY' ? <Bike size={18} color={c.accent} /> : <Store size={18} color={c.accent} />}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Txt variant="caption" tone="muted">
-                {greeting}
-              </Txt>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Txt variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {locationTitle}
-                </Txt>
-                <ChevronDown size={18} color={c.ink} />
+          <View style={styles.topRow}>
+            <Tap testID="location-button" onPress={() => setLocationOpen(true)} style={styles.locRow} scaleTo={0.99}>
+              <View style={[styles.locIcon, { backgroundColor: c.accentTint }]}>
+                {fulfillment === 'DELIVERY' ? <Bike size={18} color={c.accent} /> : <Store size={18} color={c.accent} />}
               </View>
-              {store ? (
-                <Txt variant="caption" tone="muted" numberOfLines={1} tabular>
-                  {storeFacts(store, fulfillment)}
+              <View style={{ flex: 1 }}>
+                <Txt variant="caption" tone="muted">
+                  {greeting}
                 </Txt>
-              ) : null}
-            </View>
-          </Tap>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Txt variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {locationTitle}
+                  </Txt>
+                  <ChevronDown size={18} color={c.ink} />
+                </View>
+                {store && pulse ? (
+                  <View style={styles.pulseRow}>
+                    <KitchenPulsePill store={store} fulfillment={fulfillment} compact />
+                    <Txt variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }}>
+                      {storeFacts(store, fulfillment, { withEta: false })}
+                    </Txt>
+                  </View>
+                ) : store ? (
+                  <Txt variant="caption" tone="muted" numberOfLines={1} tabular>
+                    {storeFacts(store, fulfillment)}
+                  </Txt>
+                ) : null}
+              </View>
+            </Tap>
+            {authed ? (
+              <View style={styles.actionsRow}>
+                <Tap
+                  testID="loyalty-chip"
+                  onPress={() => router.push('/rewards')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sandos Rewards, ${customer?.loyaltyPoints ?? 0} points`}
+                  style={[styles.loyalty, { backgroundColor: c.card, borderColor: c.hairline }]}
+                >
+                  <Gift size={14} color={c.accent} />
+                  <Txt variant="label" tabular style={{ fontSize: 13 }}>
+                    {customer?.loyaltyPoints ?? 0}
+                  </Txt>
+                </Tap>
+                <NotificationBell />
+              </View>
+            ) : null}
+          </View>
           <Segmented
             testID="fulfillment-toggle"
             value={fulfillment}
@@ -403,7 +434,19 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   header: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, gap: space.sm },
-  locRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  locRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56 },
+  pulseRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: 2 },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  loyalty: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 44,
+    paddingHorizontal: space.sm,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
   locIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   closed: { borderRadius: radius.md, padding: space.sm },
   sticky: { paddingTop: space.xs },

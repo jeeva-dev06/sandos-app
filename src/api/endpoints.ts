@@ -1,4 +1,4 @@
-import { api, apiRaw } from './client';
+import { api, apiRaw, ApiError } from './client';
 import {
   Endpoints,
   type Address,
@@ -6,10 +6,18 @@ import {
   type AddressPatch,
   type AddressResponse,
   type AddressesResponse,
+  type ApplyReferralResponse,
   type CancelOrderBody,
   type CatalogResponse,
   type CustomerProfile,
   type FavoritesResponse,
+  type NotificationsResponse,
+  type ReadAllResponse,
+  type RewardsSummary,
+  type ServiceabilityRequest,
+  type ServiceabilityResult,
+  type UpsellRequest,
+  type UpsellsResponse,
   type MeResponse,
   type OkResponse,
   type OrderResponse,
@@ -118,3 +126,42 @@ export const cancelOrder = (orderId: number, body: CancelOrderBody = {}) =>
 
 export const reviewOrder = (orderId: number, body: ReviewBody) =>
   api<ReviewResponse>(Endpoints.reviewOrder(orderId), { method: 'POST', body, auth: 'required' });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * v3.1 engagement routes. A v3.0 server answers 404/405/501 for these: the
+ * wrappers below turn that into `null` ("feature not on this server") so the
+ * UI hides the feature instead of showing an error.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export function isFeatureMissing(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 405 || error.status === 501);
+}
+
+async function optional<T>(call: () => Promise<T>): Promise<T | null> {
+  try {
+    return await call();
+  } catch (error) {
+    if (isFeatureMissing(error)) return null;
+    throw error;
+  }
+}
+
+export const checkServiceability = (body: ServiceabilityRequest) =>
+  optional(() =>
+    api<ServiceabilityResult>(Endpoints.serviceability, { method: 'POST', body, auth: 'optional', timeoutMs: 8_000 }),
+  );
+
+export const fetchUpsells = (body: UpsellRequest) =>
+  optional(() => api<UpsellsResponse>(Endpoints.upsells, { method: 'POST', body, auth: 'optional', timeoutMs: 8_000 }));
+
+export const fetchNotifications = (limit = 50, offset = 0) =>
+  optional(() => api<NotificationsResponse>(Endpoints.notifications, { query: { limit, offset }, auth: 'required' }));
+
+export const markAllNotificationsRead = () =>
+  api<ReadAllResponse>(Endpoints.notificationsReadAll, { method: 'POST', body: {}, auth: 'required' });
+
+export const fetchRewards = (limit = 50) =>
+  optional(() => api<RewardsSummary>(Endpoints.rewards, { query: { limit }, auth: 'required' }));
+
+export const applyReferralCode = (code: string) =>
+  api<ApplyReferralResponse>(Endpoints.applyReferral, { method: 'POST', body: { code }, auth: 'required' });

@@ -31,6 +31,35 @@ app-exclusive offers and KDS-synced live order tracking.
   counter token, self-cancel only while the order is `NEW`, a rating sheet after delivery, and a
   GST receipt.
 
+### New in v1.1
+
+- **Live media sync.** Every dish, upsell, favourite and order-history image goes through
+  `resolveMediaUrl()` (`src/lib/media.ts`). Relative backend paths such as `/uploads/...` are joined
+  to the active server URL. Empty or unsafe URLs fall back to the editorial placeholder.
+- **Push notifications and inbox.** After OTP login the app asks once, politely, for notification
+  permission. The Expo push token is synced with `PATCH /api/v1/app/me` and released at sign-out.
+  Foreground pushes show an in-app banner. Tapping a push opens `/tracker/[orderId]`. A bell with
+  an unread dot in the Home header opens the inbox, which has Today / Earlier groups and *Mark all
+  read*.
+- **Live Kitchen Pulse.** The Home header and branch sheet show the live kitchen load:
+  `Kitchen Fast · ~18 mins`, `Steady Rush · ~26 mins` or `Peak Kitchen · ~35 mins`. ETAs come
+  from the store's live pickup and delivery estimates.
+- **Serviceability.** Addresses are checked with `POST /api/v1/app/serviceability` when they are
+  picked or saved, and again before a delivery checkout. If the branch cannot deliver there, an
+  inline notice offers *Switch to Express Self-Pickup*.
+- **Delivery handoff.** While a delivery order is out for delivery, the tracker shows a rider
+  card with a *Call* action and a 4-digit handoff PIN in tabular monospace.
+- **Reply from Sandos.** Completed orders show the merchant's reply under your review.
+- **Smart upsells.** A *Complete Your Meal* rail sits under the free-delivery bar. It uses
+  `POST /api/v1/app/upsells` with a 400 ms debounce. One-tap `+ ADD` gives haptic feedback and
+  re-quotes the bill.
+- **Rewards ledger.** `/rewards` shows your points balance (₹1 = 1 pt) and your referral code with
+  Copy / Share. Eligible accounts can apply a friend's code. The signed ledger covers EARN,
+  REDEEM, CANCEL_REVERSAL, REFERRAL_BONUS and ADMIN_ADJUST, with a running balance.
+
+All v3.1 engagement routes are optional. If a backend answers `404`, `405` or `501`, the matching
+feature hides itself and the rest of the app keeps working.
+
 ## Getting started
 
 ```bash
@@ -50,6 +79,14 @@ The app talks to `sandos-backend` v3.0:
 
 > Android release builds block cleartext HTTP. Use an `https://` backend for release APKs.
 
+### Push notifications
+
+- `expo-notifications` loads lazily, and **Expo Go, web and simulators do not use it at all**, so
+  the app never crashes at launch when push credentials are missing.
+- Real Expo push tokens need a development or production build on a physical device, plus an EAS
+  project id at `expo.extra.eas.projectId` (`eas init` adds it). Without one, push is a silent no-op.
+- Android notifications use the `orders` channel, with an Ember accent colour.
+
 ## Scripts
 
 | Command | What it does |
@@ -65,17 +102,20 @@ The app talks to `sandos-backend` v3.0:
 app/                       File-based routes (Expo Router)
   (tabs)/                  index · orders · favorites · profile (custom tab bar + docked cart pill)
   search.tsx  checkout.tsx  addresses.tsx  auth.tsx (modal)  tracker/[id].tsx
+  notifications.tsx  rewards.tsx
 src/
-  api/                     types.ts (locked v3.0 contract), client.ts (fetch + single-flight refresh),
+  api/                     types.ts (v3.0 contract + optional v3.1 engagement), client.ts (fetch + single-flight refresh),
                            endpoints.ts, socket.ts (/ws/app), queryClient.ts
   auth/                    tokenStorage.ts (expo-secure-store only), session events
   config/serverUrl.ts      strict URL validation, host-change token wipe
   domain/                  pure logic: cart caps, pricing, availability, offers, combos,
-                           quote → bill mapping, tracker steps, reorder, schedule
+                           quote → bill mapping, tracker steps, reorder, schedule,
+                           kitchen pulse, delivery handoff, notifications, rewards, upsells
+  lib/                     media.ts (image URL resolver), notifications.ts (push), log.ts
   store/                   zustand: cart (persisted), prefs (persisted), session, toast, live
   hooks/                   React Query hooks, catalog cache, live orders, cart actions
   theme/                   tokens.ts (colour, spacing, radius, type, motion), ThemeProvider
-  components/              ui/ primitives, menu/, cart/, tracker/, orders/
+  components/              ui/ primitives, menu/, cart/, tracker/, orders/, kitchen/, notifications/
   screens/                 screen implementations rendered by app/ routes
 __tests__/                 Jest suites + fixtures
 docs/API_CONTRACT.md       backend contract summary
@@ -105,7 +145,7 @@ Tokens live in `src/theme/tokens.ts`.
   sent to another server.
 - The WebSocket authenticates with an upgrade header plus an `AUTH` frame. The JWT is never put
   in the URL.
-- A redacting logger strips JWTs, OTPs and phone numbers, and prints nothing in release builds or
+- A redacting logger strips JWTs, OTPs, delivery PINs, Expo push tokens and phone numbers, and prints nothing in release builds or
   tests.
 - `android.allowBackup = false`.
 
@@ -124,3 +164,9 @@ Coverage includes:
 - WebSocket auth, ping and backoff
 - tracker flows (delivery vs pickup, cancel only while `NEW`, cancelled banner, live updates)
 - smoke renders of Home, Checkout, Auth and Profile
+- v1.1: the media URL resolver, kitchen pulse tiers and ETAs, serviceability fallback,
+  delivery-handoff visibility and PIN, push routing and Expo Go safety, inbox grouping and
+  mark-all-read, upsell filtering and one-tap add, referral validation, copy and share, and
+  ledger signs
+
+81 tests in 7 suites.

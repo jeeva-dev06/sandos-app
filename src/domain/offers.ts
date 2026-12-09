@@ -30,16 +30,22 @@ export function offerCondition(offer: Offer): string {
   return parts.join(' · ');
 }
 
+/** Happy-hour bounds are IST hours (0–23); tolerate a legacy "HH:MM" string. */
+export function hourOf(value: number | string | null | undefined): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 && value <= 24 ? value : null;
+  return parseHHMM(value);
+}
+
 export function happyHourLabel(offer: Offer): string | null {
-  const start = parseHHMM(offer.happyHourStart);
-  const end = parseHHMM(offer.happyHourEnd);
+  const start = hourOf(offer.happyHourStart);
+  const end = hourOf(offer.happyHourEnd);
   if (start === null || end === null) return null;
   return `Happy hour ${formatHour(start)}–${formatHour(end)}`;
 }
 
 export function isHappyHourLive(offer: Offer, istHour: number): boolean {
-  const start = parseHHMM(offer.happyHourStart);
-  const end = parseHHMM(offer.happyHourEnd);
+  const start = hourOf(offer.happyHourStart);
+  const end = hourOf(offer.happyHourEnd);
   return isWithinHours(start, end, istHour);
 }
 

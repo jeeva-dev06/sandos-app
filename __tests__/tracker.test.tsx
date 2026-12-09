@@ -89,13 +89,13 @@ describe('TrackerScreen live updates', () => {
     expect(screen.getByTestId('cancel-order')).toBeTruthy();
 
     await act(async () => {
-      applyLiveEvent(client, { event: 'STATUS_UPDATED', orderId: 9001, status: 'PREPARING' });
+      applyLiveEvent(client, { type: 'STATUS_UPDATED', event: 'STATUS_UPDATED', orderId: 9001, status: 'PREPARING', paymentStatus: 'UNPAID' });
     });
     expect(screen.getByTestId('tracker-headline')).toHaveTextContent('Preparing');
     expect(screen.queryByTestId('cancel-order')).toBeNull();
 
     await act(async () => {
-      applyLiveEvent(client, { event: 'ORDER_CANCELLED', orderId: 9001, reason: 'Kitchen closed' });
+      applyLiveEvent(client, { type: 'ORDER_CANCELLED', event: 'ORDER_CANCELLED', orderId: 9001, status: 'CANCELLED', paymentStatus: 'UNPAID', reason: 'Kitchen closed' });
     });
     expect(screen.getByTestId('cancelled-banner')).toBeTruthy();
   });

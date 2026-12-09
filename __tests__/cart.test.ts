@@ -8,7 +8,7 @@ import { planReorder } from '@/domain/reorder';
 import { buildComboDraft } from '@/components/menu/ComboBuilderSheet';
 import { draftFor } from '@/hooks/useCartActions';
 import { useCart } from '@/store/cart';
-import { catalog, chicken, coffee, fries, makeOrder, paneer, soldOutNachos } from './helpers/fixtures';
+import { catalog, chicken, coffee, fries, makeLine, makeOrder, mods, paneer, soldOutNachos } from './helpers/fixtures';
 
 const byId = new Map<number, MenuItem>(catalog.items.map((i) => [i.id, i]));
 const capOf = (id: number) => itemCap(byId.get(id));
@@ -71,8 +71,8 @@ describe('cart store — KOT tags & wire format', () => {
       ['Less Spicy', 1],
     ]);
     expect(toOrderLines(lines)).toEqual([
-      { menuItemId: 102, quantity: 2, modifiers: [], itemTag: 'For Mom' },
-      { menuItemId: 102, quantity: 1, modifiers: [], itemTag: 'Less Spicy' },
+      { menuItemId: 102, quantity: 2, optionIds: [], tag: 'For Mom' },
+      { menuItemId: 102, quantity: 1, optionIds: [], tag: 'Less Spicy' },
     ]);
   });
 
@@ -97,9 +97,13 @@ describe('cart store — KOT tags & wire format', () => {
           { menuItemId: 201, quantity: 1 },
           { menuItemId: 301, quantity: 1 },
         ],
-        itemTag: null,
+        tag: '',
       },
     ]);
+    // v3.0 AppLineIn: `modifiers` is the kiosk object and `tag` a plain string — never send either wrongly.
+    const wire = JSON.stringify(toOrderLines(useCart.getState().lines));
+    expect(wire).not.toContain('"modifiers"');
+    expect(wire).not.toContain('null');
   });
 });
 
@@ -161,9 +165,9 @@ describe('menu domain', () => {
   test('reorder re-checks live stock and skips unavailable dishes', () => {
     const order = makeOrder({
       items: [
-        { menuItemId: 101, name: 'Paneer Tikka Sando', quantity: 5, unitPrice: 189, lineTotal: 945, modifiers: [{ groupName: 'Bread', optionName: 'Sourdough', priceDelta: 0 }], isCombo: false, itemTag: 'For Mom' },
-        { menuItemId: 202, name: 'Loaded Nachos', quantity: 1, unitPrice: 159, lineTotal: 159, modifiers: [], isCombo: false },
-        { menuItemId: 999, name: 'Retired Dish', quantity: 1, unitPrice: 99, lineTotal: 99, modifiers: [], isCombo: false },
+        makeLine({ menuItemId: 101, quantity: 5, totalPrice: 945, modifiers: mods({ selectedFlavor: 'Sourdough' }), itemTag: 'For Mom' }),
+        makeLine({ menuItemId: 202, name: 'Loaded Nachos', unitPrice: 159, totalPrice: 159 }),
+        makeLine({ menuItemId: 999, name: 'Retired Dish', unitPrice: 99, totalPrice: 99 }),
       ],
     });
     const plan = planReorder(order, catalog.items, catalog.categories, [], 14);

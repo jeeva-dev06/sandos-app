@@ -104,7 +104,7 @@ describe('Cart & Checkout', () => {
 
     const quoteBody = bodyOf(fetchMock.mock.calls.find(([u]) => String(u).endsWith('/quote'))?.[1]) as { items: unknown[]; offerCode: string };
     expect(quoteBody.offerCode).toBe('APPFIRST');
-    expect(quoteBody.items).toEqual([{ menuItemId: 101, quantity: 2, modifiers: [{ groupId: 1, optionId: 11 }], itemTag: 'For Mom' }]);
+    expect(quoteBody.items).toEqual([{ menuItemId: 101, quantity: 2, optionIds: [11], tag: 'For Mom' }]);
 
     // Guests are routed to OTP login from checkout.
     await fireEvent.press(screen.getByTestId('place-order'));

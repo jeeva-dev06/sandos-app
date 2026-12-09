@@ -19,15 +19,18 @@ import { useServerConfig } from '@/config/serverUrl';
 import { hydrateCatalogCache } from '@/hooks/catalogCache';
 import { useLiveOrders } from '@/hooks/useLiveOrders';
 import { waitForHydration } from '@/lib/hydration';
+import { useBanner } from '@/store/banner';
 import { useCart } from '@/store/cart';
 import { usePrefs } from '@/store/prefs';
 import { useSession } from '@/store/session';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { ToastHost } from '@/components/ui/ToastHost';
+import { InAppBanner } from '@/components/notifications/InAppBanner';
+import { PushBridge } from '@/components/notifications/PushBridge';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-const PRIVATE_QUERIES = [['orders'], ['order'], ['favorites'], ['addresses'], ['me']];
+const PRIVATE_QUERIES = [['orders'], ['order'], ['favorites'], ['addresses'], ['me'], ['notifications'], ['rewards']];
 
 async function boot(): Promise<void> {
   await Promise.all([useServerConfig.getState().hydrate(), waitForHydration(usePrefs), waitForHydration(useCart)]);
@@ -58,10 +61,14 @@ function Navigator() {
           <Stack.Screen name="checkout" />
           <Stack.Screen name="tracker/[id]" />
           <Stack.Screen name="addresses" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="rewards" />
           <Stack.Screen name="auth" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
         <ToastHost />
+        <InAppBanner />
         <LiveOrdersBridge />
+        <PushBridge />
       </View>
     </NavThemeProvider>
   );
@@ -82,6 +89,7 @@ export default function RootLayout() {
     return sessionEnded.on(() => {
       for (const key of PRIVATE_QUERIES) queryClient.removeQueries({ queryKey: key });
       useCart.getState().setRedeemPoints(false);
+      useBanner.getState().hide();
     });
   }, []);
 

@@ -7,6 +7,7 @@ import type { CustomerOrder } from '@/api/types';
 import { ApiError } from '@/api/client';
 import { isActiveOrder } from '@/domain/tracker';
 import { useIsAuthed, useOrders, useReviewOrder } from '@/hooks/useAccount';
+import { useMenu } from '@/hooks/useCatalog';
 import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
 import { useReorder } from '@/hooks/useReorder';
 import { haptics } from '@/lib/haptics';
@@ -51,6 +52,12 @@ export function OrdersScreen() {
   const [receipt, setReceipt] = useState<CustomerOrder | null>(null);
   const [rating, setRating] = useState<CustomerOrder | null>(null);
 
+  const { itemsById } = useMenu();
+  const thumbOf = (o: CustomerOrder) => {
+    const first = o.items[0];
+    const id = first?.isCombo ? first.comboItems[0]?.id : first?.menuItemId;
+    return id != null ? itemsById.get(id)?.imageUrl ?? null : null;
+  };
   const orders = q.data?.orders ?? [];
   const active = orders.filter(isActiveOrder);
   const past = orders.filter((o) => !isActiveOrder(o));
@@ -98,7 +105,7 @@ export function OrdersScreen() {
                 ACTIVE NOW
               </Txt>
               {active.map((o) => (
-                <OrderCard key={o.id} order={o} onReorder={reorder} onReceipt={setReceipt} onRate={setRating} />
+                <OrderCard key={o.id} order={o} thumbUrl={thumbOf(o)} onReorder={reorder} onReceipt={setReceipt} onRate={setRating} />
               ))}
             </View>
           ) : null}
@@ -108,7 +115,7 @@ export function OrdersScreen() {
                 PAST ORDERS
               </Txt>
               {past.map((o) => (
-                <OrderCard key={o.id} order={o} onReorder={reorder} onReceipt={setReceipt} onRate={setRating} />
+                <OrderCard key={o.id} order={o} thumbUrl={thumbOf(o)} onReorder={reorder} onReceipt={setReceipt} onRate={setRating} />
               ))}
             </View>
           ) : null}

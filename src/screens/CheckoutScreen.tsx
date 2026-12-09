@@ -29,6 +29,7 @@ import { upsertOrderCache, useAddresses, useIsAuthed } from '@/hooks/useAccount'
 import { useMenu } from '@/hooks/useCatalog';
 import { useCartActions } from '@/hooks/useCartActions';
 import { useQuote } from '@/hooks/useQuote';
+import { ensureServiceable, isUnserviceable, useServiceability, useSwitchToPickup } from '@/hooks/useServiceability';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
 import { startOnlinePayment } from '@/lib/payments';
@@ -42,6 +43,8 @@ import { BillBreakdown } from '@/components/cart/BillBreakdown';
 import { CouponWalletSheet } from '@/components/cart/CouponWalletSheet';
 import { FreeDeliveryBar } from '@/components/cart/FreeDeliveryBar';
 import { SavingsCard } from '@/components/cart/SavingsCard';
+import { UpsellRail } from '@/components/cart/UpsellRail';
+import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
 import { addressIcon } from '@/components/menu/LocationSheet';
 import { KOT_PRESETS } from '@/components/menu/CustomizeSheet';
 import {
@@ -150,6 +153,10 @@ export function CheckoutScreen() {
     return list.find((a) => a.id === addressId) ?? list.find((a) => a.isDefault) ?? list[0];
   }, [addresses.data, addressId]);
 
+  const zone = useServiceability(store?.code, selectedAddress, fulfillment === 'DELIVERY' && authed);
+  const unserviceable = fulfillment === 'DELIVERY' && isUnserviceable(zone.data);
+  const switchToPickup = useSwitchToPickup();
+
   const paymentOptions = PAYMENTS.filter((p) =>
     fulfillment === 'DELIVERY' ? p.method !== 'PAY_AT_PICKUP' : p.method !== 'COD',
   );
@@ -205,15 +212,26 @@ export function CheckoutScreen() {
   if (closed) blocker = 'Kitchen is not accepting online orders';
   else if (belowMin && store) blocker = `Minimum ${formatINR(store.minDeliveryOrder)} for delivery`;
   else if (needsAddress) blocker = 'Add a delivery address';
+  else if (unserviceable) blocker = 'This address is outside the delivery zone';
   else if (!q) blocker = quote.isError ? 'Could not price your cart' : 'Calculating…';
 
-  const submit = () => {
+  const submit = async () => {
     if (!authed) {
       router.push({ pathname: '/auth', params: { reason: 'checkout' } });
       return;
     }
     if (submitting.current || order.isPending || blocker || !store) return;
     submitting.current = true;
+    if (fulfillment === 'DELIVERY' && selectedAddress) {
+      // Re-validate the delivery zone right before the order leaves the phone.
+      const result = await ensureServiceable(qc, store.code, selectedAddress);
+      if (isUnserviceable(result)) {
+        submitting.current = false;
+        haptics.warn();
+        toast('This address is outside the delivery zone — switch to Self-Pickup?', 'error');
+        return;
+      }
+    }
     // Same id is reused on retries until the cart changes => idempotent placement.
     const clientOrderId = cart.ensureClientOrderId();
     order.mutate({
@@ -252,6 +270,8 @@ export function CheckoutScreen() {
         />
 
         {fulfillment === 'DELIVERY' && progress ? <FreeDeliveryBar progress={progress} /> : null}
+
+        <UpsellRail />
 
         <Card style={{ gap: space.md }}>
           {cart.lines.map((l, i) => (
@@ -360,6 +380,7 @@ export function CheckoutScreen() {
             ) : (
               <Button label="Add delivery address" variant="secondary" size="md" icon={<MapPin size={16} color={c.accent} />} onPress={() => router.push('/addresses')} />
             )}
+            {unserviceable && zone.data ? <ServiceabilityNotice result={zone.data} onSwitchToPickup={switchToPickup} /> : null}
             <TextField
               placeholder="Delivery instructions (gate code, landmark…)"
               value={instructions}
@@ -459,7 +480,7 @@ export function CheckoutScreen() {
           loading={order.isPending}
           loadingLabel="Sending to kitchen…"
           disabled={authed && !!blocker}
-          onPress={submit}
+          onPress={() => void submit()}
         />
       </View>
 

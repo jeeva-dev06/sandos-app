@@ -4,6 +4,10 @@ export const StorageKeys = {
   prefs: 'sandos:prefs',
   cart: 'sandos:cart',
   catalogPrefix: 'sandos:catalog:',
+  /** Set once the OS push prompt has been shown (never nag twice). */
+  pushAsked: 'sandos:push-asked',
+  /** Last Expo push token synced to the server, per server origin. */
+  pushSyncedPrefix: 'sandos:push-synced:',
 } as const;
 
 /** SecureStore keys. */

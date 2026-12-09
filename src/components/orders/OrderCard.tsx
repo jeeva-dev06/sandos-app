@@ -7,15 +7,18 @@ import { formatIstStamp } from '@/domain/time';
 import { formatINR, formatToken } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, radius, space } from '@/theme/tokens';
-import { Divider, Tag, Tap, Txt } from '@/components/ui';
+import { Divider, DishImage, Tag, Tap, Txt } from '@/components/ui';
 
 export function OrderCard({
   order,
   onReorder,
   onReceipt,
   onRate,
+  thumbUrl,
 }: {
   order: CustomerOrder;
+  /** Photo of the order's first dish (from the live catalog); placeholder when absent. */
+  thumbUrl?: string | null;
   onReorder: (o: CustomerOrder) => void;
   onReceipt: (o: CustomerOrder) => void;
   onRate: (o: CustomerOrder) => void;
@@ -36,6 +39,7 @@ export function OrderCard({
         accessibilityLabel={`Order ${formatToken(order.tokenNumber)}, ${statusHeadline(order)}`}
         style={styles.head}
       >
+        <DishImage uri={thumbUrl} size={56} radius={radius.md} testID={`order-thumb-${order.id}`} />
         <View style={{ flex: 1, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Txt variant="subheading" tabular>

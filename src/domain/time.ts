@@ -7,6 +7,11 @@ export function istParts(now: Date = new Date()): { hour: number; minute: number
   return { hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes(), date: shifted };
 }
 
+/** IST calendar day as "YYYY-MM-DD". */
+export function istDateKey(now: Date = new Date()): string {
+  return istParts(now).date.toISOString().slice(0, 10);
+}
+
 /** Fractional IST hour, e.g. 17.5 for 5:30 PM. */
 export function istHourFloat(now: Date = new Date()): number {
   const { hour, minute } = istParts(now);

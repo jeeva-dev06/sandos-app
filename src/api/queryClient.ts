@@ -10,6 +10,10 @@ export const queryKeys = {
   order: (id: number) => ['order', id] as const,
   favorites: ['favorites'] as const,
   addresses: ['addresses'] as const,
+  notifications: ['notifications'] as const,
+  rewards: ['rewards'] as const,
+  upsells: (payload: string) => ['upsells', payload] as const,
+  serviceability: (storeCode: string, pincode: string) => ['serviceability', storeCode, pincode] as const,
 };
 
 export function createQueryClient(): QueryClient {

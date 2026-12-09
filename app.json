@@ -49,6 +49,13 @@
             "backgroundColor": "#121110"
           }
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#E8501A",
+          "defaultChannel": "orders"
+        }
       ]
     ],
     "experiments": {

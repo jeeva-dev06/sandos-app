@@ -14,10 +14,15 @@ import { upsertOrderCache } from './useAccount';
 
 /** Applies one live KDS event to the React Query caches. */
 export function applyLiveEvent(qc: QueryClient, ev: WsServerEvent): void {
-  if (ev.event === 'CATALOG_UPDATED') {
-    void qc.invalidateQueries({ queryKey: queryKeys.catalog(ev.storeCode) });
+  if (ev.event === 'READY') return;
+  if (ev.event === 'CATALOG_UPDATED' || ev.event === 'OFFERS_UPDATED') {
+    // The frame names no branch: the socket only receives its own branch's changes.
+    void qc.invalidateQueries({ queryKey: ['catalog'] });
+    void qc.invalidateQueries({ queryKey: queryKeys.stores });
     return;
   }
+  // Order events also land in the inbox (v3.1).
+  void qc.invalidateQueries({ queryKey: queryKeys.notifications });
   if (ev.order) {
     upsertOrderCache(qc, ev.order);
     return;
@@ -31,6 +36,7 @@ export function applyLiveEvent(qc: QueryClient, ev: WsServerEvent): void {
   if (ev.event === 'STATUS_UPDATED') next = applyStatus(cur, ev.status, ev.updatedAtIst);
   else if (ev.event === 'ORDER_CANCELLED') next = applyStatus(cur, 'CANCELLED');
   else if (ev.event === 'ORDER_PAID') next = { ...cur, paymentStatus: ev.paymentStatus };
+  else if (ev.event === 'NEW_ORDER') return;
   if (next !== cur) upsertOrderCache(qc, next);
 }
 

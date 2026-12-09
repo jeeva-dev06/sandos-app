@@ -76,9 +76,9 @@ export function useReviewOrder(orderId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ReviewBody) => reviewOrder(orderId, body),
-    onSuccess: () => {
+    onSuccess: (res) => {
       const cur = qc.getQueryData<CustomerOrder>(queryKeys.order(orderId));
-      if (cur) upsertOrderCache(qc, { ...cur, hasReview: true });
+      if (cur) upsertOrderCache(qc, { ...cur, hasReview: true, review: res?.review ?? cur.review ?? null });
       else void qc.invalidateQueries({ queryKey: queryKeys.orders });
     },
   });

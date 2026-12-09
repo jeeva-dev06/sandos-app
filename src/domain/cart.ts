@@ -110,26 +110,30 @@ export function cartPreviewTotal(lines: CartLine[]): number {
   return Math.round(lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0) * 100) / 100;
 }
 
-/** Cart → wire format for /quote and /orders. */
+/** Server limit for a KOT tag (`AppLineIn.tag`). The app keeps it tighter (40). */
+export const SERVER_TAG_MAX = 60;
+
+/**
+ * Cart → `AppLineIn[]` for /quote, /orders and /upsells.
+ * Modifiers travel as catalog option ids; the KOT tag as `tag` ("" for none —
+ * the server field is a plain string and rejects null).
+ */
 export function toOrderLines(lines: CartLine[]): OrderLineInput[] {
   return lines.map((l) => {
+    const tag = (normaliseTag(l.itemTag) ?? '').slice(0, SERVER_TAG_MAX);
     if (l.isCombo) {
       return {
         quantity: l.quantity,
         isCombo: true,
-        comboItems: (l.comboItems ?? []).map((c) => ({
-          menuItemId: c.menuItemId,
-          quantity: c.quantity,
-          ...(c.modifiers?.length ? { modifiers: c.modifiers } : {}),
-        })),
-        itemTag: l.itemTag,
+        comboItems: (l.comboItems ?? []).map((c) => ({ menuItemId: c.menuItemId, quantity: c.quantity })),
+        tag,
       };
     }
     return {
       menuItemId: l.menuItemId,
       quantity: l.quantity,
-      modifiers: l.modifiers,
-      itemTag: l.itemTag,
+      optionIds: [...new Set(l.modifiers.map((m) => m.optionId))],
+      tag,
     };
   });
 }

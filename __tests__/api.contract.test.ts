@@ -53,7 +53,7 @@ describe('/quote request mapping', () => {
     const body = {
       storeCode: 'ANN',
       fulfillmentType: 'DELIVERY' as const,
-      items: [{ menuItemId: 101, quantity: 2, modifiers: [{ groupId: 1, optionId: 11 }], itemTag: 'For Mom' }],
+      items: [{ menuItemId: 101, quantity: 2, optionIds: [11], tag: 'For Mom' }],
       offerCode: 'APPFIRST',
       redeemPoints: 20,
     };

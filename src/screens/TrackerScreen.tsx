@@ -7,6 +7,7 @@ import type { CustomerOrder } from '@/api/types';
 import { ApiError } from '@/api/client';
 import { canRate, canSelfCancel, statusHeadline, trackerSteps, currentStepIndex } from '@/domain/tracker';
 import { formatIstStamp } from '@/domain/time';
+import { showDeliveryHandoff } from '@/domain/handoff';
 import { useCancelOrder, useOrder, useReviewOrder } from '@/hooks/useAccount';
 import { useReorder } from '@/hooks/useReorder';
 import { haptics } from '@/lib/haptics';
@@ -15,10 +16,12 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, radius, space } from '@/theme/tokens';
 import { CancelSheet } from '@/components/tracker/CancelSheet';
+import { DeliveryHandoffCard } from '@/components/tracker/DeliveryHandoffCard';
+import { MerchantReplyCard } from '@/components/tracker/MerchantReplyCard';
 import { RatingSheet } from '@/components/tracker/RatingSheet';
 import { paymentLabel, ReceiptSheet } from '@/components/tracker/ReceiptSheet';
 import { Timeline } from '@/components/tracker/Timeline';
-import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Txt, VegMark } from '@/components/ui';
+import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Txt } from '@/components/ui';
 
 /** Pure view of an order — exported for testing without network. */
 export function TrackerView({
@@ -121,11 +124,15 @@ export function TrackerView({
         </Card>
       )}
 
+      {showDeliveryHandoff(order) ? <DeliveryHandoffCard order={order} /> : null}
+
       {!cancelled ? (
         <Card>
           <Timeline order={order} />
         </Card>
       ) : null}
+
+      {done && order.review ? <MerchantReplyCard review={order.review} /> : null}
 
       {canSelfCancel(order) ? (
         <Button testID="cancel-order" label="Cancel order" variant="danger" size="md" onPress={onCancel} />
@@ -143,16 +150,15 @@ export function TrackerView({
           </Txt>
         </View>
         {order.items.map((l, i) => (
-          <View key={`${l.name}-${i}`} style={styles.metaRow}>
+          <View key={l.id || `${l.name}-${i}`} style={styles.metaRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-              {l.isVeg != null ? <VegMark isVeg={l.isVeg} size={12} /> : null}
               <Txt variant="body" numberOfLines={1} style={{ flex: 1 }}>
                 {l.quantity} × {l.name}
                 {l.itemTag ? <Txt variant="caption" tone="accent">{`  “${l.itemTag}”`}</Txt> : null}
               </Txt>
             </View>
             <Txt variant="body" tabular>
-              {formatINR(l.lineTotal)}
+              {formatINR(l.totalPrice)}
             </Txt>
           </View>
         ))}

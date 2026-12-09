@@ -1,4 +1,4 @@
-import type { CatalogResponse, CustomerOrder, MenuItem, QuoteResponse, StoreBranch } from '@/api/types';
+import type { Address, CatalogResponse, CustomerNotification, CustomerOrder, MenuItem, OrderLineModifiers, OrderLineSummary, QuoteResponse, RewardsSummary, StoreBranch } from '@/api/types';
 
 export const store: StoreBranch = {
   id: 1,
@@ -144,7 +144,7 @@ export const catalog: CatalogResponse = {
   ],
   catalogVersion: 42,
   serverDateIst: '2026-12-09',
-  serverTimeIst: '14:00:00',
+  serverTimeIst: '2026-12-09T14:00:00+05:30',
 };
 
 export const quote: QuoteResponse = {
@@ -167,6 +167,41 @@ export const quote: QuoteResponse = {
   ],
 };
 
+/** The kiosk-shaped modifier record v3.0 stores per order line. */
+export function mods(over: Partial<OrderLineModifiers> = {}): OrderLineModifiers {
+  return {
+    selectedFlavor: '',
+    flavorExtraPrice: 0,
+    spiceLevel: '',
+    iceLevel: '',
+    sweetness: '',
+    mealUpgrade: false,
+    addOns: [],
+    addOnDetails: [],
+    kitchenNote: '',
+    ...over,
+  };
+}
+
+/** One order line exactly as v3.0 `_line_to_dict` serialises it. */
+export function makeLine(over: Partial<OrderLineSummary> = {}): OrderLineSummary {
+  return {
+    id: String(over.menuItemId ?? 1),
+    menuItemId: 101,
+    name: 'Paneer Tikka Sando',
+    nameTa: null,
+    quantity: 1,
+    unitPrice: 189,
+    totalPrice: 189,
+    isCombo: false,
+    comboItems: [],
+    comboSavings: 0,
+    modifiers: mods(),
+    itemTag: '',
+    ...over,
+  };
+}
+
 export function makeOrder(over: Partial<CustomerOrder> = {}): CustomerOrder {
   return {
     id: 9001,
@@ -188,17 +223,15 @@ export function makeOrder(over: Partial<CustomerOrder> = {}): CustomerOrder {
     sgst: 10.45,
     grandTotal: 438.9,
     items: [
-      {
+      makeLine({
         menuItemId: 101,
         name: 'Paneer Tikka Sando',
         quantity: 2,
         unitPrice: 189,
-        lineTotal: 378,
-        isVeg: true,
-        modifiers: [{ groupName: 'Bread', optionName: 'Sourdough', priceDelta: 0 }],
-        isCombo: false,
+        totalPrice: 378,
+        modifiers: mods({ selectedFlavor: 'Sourdough' }),
         itemTag: 'For Mom',
-      },
+      }),
     ],
     deliveryAddress: null,
     deliveryInstructions: null,
@@ -206,6 +239,51 @@ export function makeOrder(over: Partial<CustomerOrder> = {}): CustomerOrder {
     hasReview: false,
     createdAtIst: '2026-12-09T19:42:10',
     updatedAtIst: '2026-12-09T19:42:10',
+    ...over,
+  };
+}
+
+/* ── v3.1 fixtures ─────────────────────────────────────────────────────────── */
+
+export const homeAddress: Address = {
+  id: 501,
+  label: 'Home',
+  recipientName: 'Priya Raman',
+  recipientPhone: '9876543210',
+  addressLine1: '14 Lake View Road',
+  addressLine2: null,
+  landmark: 'Opp. Park',
+  city: 'Chennai',
+  pincode: '600040',
+  lat: null,
+  lng: null,
+  isDefault: true,
+};
+
+export const rewards: RewardsSummary = {
+  pointsBalance: 130,
+  pointValueInr: 1,
+  referralCode: 'SANDOS-PR1234',
+  referralCount: 2,
+  referralBonusPoints: 50,
+  canApplyReferral: true,
+  appliedReferralCode: null,
+  transactions: [
+    { id: 1, kind: 'EARN', points: 30, balanceAfter: 100, note: 'Order #S-014', orderId: 14, createdAtIst: '2026-12-01T13:10:00+05:30' },
+    { id: 2, kind: 'REFERRAL_BONUS', points: 50, balanceAfter: 150, note: '', orderId: null, createdAtIst: '2026-12-03T18:00:00+05:30' },
+    { id: 3, kind: 'REDEEM', points: -20, balanceAfter: 130, note: 'Redeemed on #S-021', orderId: 21, createdAtIst: '2026-12-05T20:30:00+05:30' },
+  ],
+};
+
+export function makeNotification(over: Partial<CustomerNotification> = {}): CustomerNotification {
+  return {
+    id: 1,
+    kind: 'ORDER_STATUS',
+    title: 'Your order is being prepared',
+    body: 'Token #S-001 is on the grill.',
+    orderId: 9001,
+    isRead: false,
+    createdAtIst: '2026-12-09T19:45:00+05:30',
     ...over,
   };
 }

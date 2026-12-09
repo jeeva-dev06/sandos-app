@@ -1,4 +1,4 @@
-import type { Category, CustomerOrder, MenuItem } from '@/api/types';
+import type { Category, CustomerOrder, MenuItem, OrderLineModifiers, SelectedModifier } from '@/api/types';
 import { availabilityOf, isOrderable } from './availability';
 import { itemCap, quantityOfItem, type CartLine, type CartLineDraft } from './cart';
 import { unitPriceWithModifiers } from './pricing';
@@ -30,7 +30,8 @@ export function planReorder(
 
   for (const line of order.items) {
     if (line.isCombo) {
-      const comps = (line.comboItems ?? []).map((c) => ({ c, item: byId.get(c.menuItemId) }));
+      // Combo dishes report their kiosk SKU in menuItemId; the numeric id is `id`.
+      const comps = (line.comboItems ?? []).map((c) => ({ c, item: byId.get(c.id) }));
       const bad = comps.find(
         ({ item }) => !item || !isOrderable(availabilityOf(item, catById.get(item.categoryId), istHour)),
       );
@@ -55,9 +56,9 @@ export function planReorder(
         quantity: qty,
         modifiers: [],
         modifierLabels: comps.map(({ c }) => c.name),
-        itemTag: line.itemTag ?? null,
+        itemTag: line.itemTag || null,
         isCombo: true,
-        comboItems: comps.map(({ c }) => ({ menuItemId: c.menuItemId, name: c.name, quantity: c.quantity })),
+        comboItems: comps.map(({ c }) => ({ menuItemId: c.id, name: c.name, quantity: c.quantity })),
       });
       continue;
     }
@@ -72,12 +73,8 @@ export function planReorder(
       skipped.push({ name: line.name, reason: avail.kind === 'later' ? avail.label : 'Sold out right now' });
       continue;
     }
-    // Map modifier names back to live option ids; drop options that disappeared.
-    const modifiers = line.modifiers.flatMap((m) => {
-      const group = item.modifierGroups.find((g) => g.name === m.groupName);
-      const opt = group?.options.find((o) => o.name === m.optionName && o.isAvailable);
-      return group && opt ? [{ groupId: group.id, optionId: opt.id }] : [];
-    });
+    // Map the stored option names back to live option ids; drop options that disappeared.
+    const modifiers = rematchModifiers(item, line.modifiers);
     const qty = Math.min(line.quantity, remaining(item));
     if (qty <= 0) {
       skipped.push({ name: line.name, reason: 'Out of stock' });
@@ -92,10 +89,29 @@ export function planReorder(
       unitPrice: unitPriceWithModifiers(item, modifiers),
       quantity: qty,
       modifiers,
-      modifierLabels: line.modifiers.map((m) => m.optionName),
-      itemTag: line.itemTag ?? null,
+      modifierLabels: modifierNames(line.modifiers),
+      itemTag: line.itemTag || null,
       isCombo: false,
     });
   }
   return { drafts, skipped };
+}
+
+/** Every option name a placed line recorded (flavour, spice / ice / sweetness, add-ons). */
+export function modifierNames(mods: Partial<OrderLineModifiers> | null | undefined): string[] {
+  if (!mods) return [];
+  const names = [mods.selectedFlavor, mods.spiceLevel, mods.iceLevel, mods.sweetness, ...(mods.addOns ?? [])];
+  return [...new Set(names.filter((n): n is string => typeof n === 'string' && n.trim().length > 0))];
+}
+
+/** Stored option names → live `{groupId, optionId}`; single-choice groups keep one option. */
+export function rematchModifiers(item: MenuItem, mods: Partial<OrderLineModifiers> | null | undefined): SelectedModifier[] {
+  const wanted = new Set(modifierNames(mods).map((n) => n.trim().toLowerCase()));
+  const out: SelectedModifier[] = [];
+  for (const group of item.modifierGroups) {
+    const hits = group.options.filter((o) => o.isAvailable && wanted.has(o.name.trim().toLowerCase()));
+    const keep = group.maxSelect <= 1 ? hits.slice(0, 1) : hits.slice(0, Math.max(1, group.maxSelect));
+    for (const o of keep) out.push({ groupId: group.id, optionId: o.id });
+  }
+  return out;
 }

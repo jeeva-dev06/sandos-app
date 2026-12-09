@@ -1,15 +1,19 @@
 import { create } from 'zustand';
-import { fetchMe, logoutRequest } from '@/api/endpoints';
+import { fetchMe, logoutRequest, patchMe } from '@/api/endpoints';
 import type { CustomerProfile, VerifyOtpResponse } from '@/api/types';
 import { sessionEnded } from '@/auth/events';
 import { clearTokens, getRefreshToken, hasSession, setTokens } from '@/auth/tokenStorage';
 import { ApiError } from '@/api/client';
+import { getBaseUrl } from '@/config/serverUrl';
+import { releasePushToken } from '@/lib/notifications';
 
 export type SessionStatus = 'loading' | 'guest' | 'authenticated';
 
 interface SessionState {
   status: SessionStatus;
   customer: CustomerProfile | null;
+  /** Epoch ms of the last OTP sign-in in this run (drives the one-time push prompt). */
+  signedInAt: number | null;
   bootstrap: () => Promise<void>;
   signIn: (res: VerifyOtpResponse) => Promise<void>;
   signOut: () => Promise<void>;
@@ -20,6 +24,7 @@ interface SessionState {
 export const useSession = create<SessionState>((set, get) => ({
   status: 'loading',
   customer: null,
+  signedInAt: null,
 
   bootstrap: async () => {
     const has = await hasSession();
@@ -29,19 +34,21 @@ export const useSession = create<SessionState>((set, get) => ({
 
   signIn: async (res) => {
     await setTokens(res.accessToken, res.refreshToken);
-    set({ status: 'authenticated', customer: res.customer });
+    set({ status: 'authenticated', customer: res.customer, signedInAt: Date.now() });
   },
 
   /** Revokes server-side (best effort) and ALWAYS wipes secure storage. */
   signOut: async () => {
     const refreshToken = (await getRefreshToken()) ?? undefined;
+    // While the access token is still valid: stop pushes to this device.
+    await releasePushToken({ baseUrl: getBaseUrl(), patch: patchMe }).catch(() => undefined);
     try {
       await logoutRequest(refreshToken);
     } catch {
       /* offline or already revoked — local wipe still happens */
     }
     await clearTokens();
-    set({ status: 'guest', customer: null });
+    set({ status: 'guest', customer: null, signedInAt: null });
     sessionEnded.emit('logout');
   },
 
