@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import * as Linking from 'expo-linking';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -29,6 +30,8 @@ import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { ToastHost } from '@/components/ui/ToastHost';
 import { InAppBanner } from '@/components/notifications/InAppBanner';
 import { PushBridge } from '@/components/notifications/PushBridge';
+import { AppGate } from '@/components/AppGate';
+import { handleDeepLinkUrl } from '@/lib/deepLinks';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -106,13 +109,25 @@ export default function RootLayout() {
 
   useEffect(() => {
     boot().finally(() => setBooted(true));
-    return sessionEnded.on(() => {
+
+    // Handle initial deep link
+    void Linking.getInitialURL().then((url) => {
+      if (url) handleDeepLinkUrl(url);
+    });
+
+    // Handle background / foreground deep links
+    const subscription = Linking.addEventListener('url', (event) => {
+      if (event.url) handleDeepLinkUrl(event.url);
+    });
+
+    return () => {
+      subscription.remove();
       for (const key of PRIVATE_QUERIES) queryClient.removeQueries({ queryKey: key });
       useCart.getState().setRedeemPoints(false);
       useBanner.getState().hide();
       useGroupSeat.getState().leave();
       useCheckoutExtras.getState().reset();
-    });
+    };
   }, []);
 
   const ready = booted && (fontsLoaded || !!fontError);
@@ -127,7 +142,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
-            <Navigator />
+            <AppGate>
+              <Navigator />
+            </AppGate>
           </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>

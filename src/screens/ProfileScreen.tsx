@@ -14,6 +14,7 @@ import {
   Moon,
   Pencil,
   ReceiptText,
+  Scale,
   Server,
   ShieldCheck,
   Ticket,
@@ -299,7 +300,15 @@ export function ProfileScreen() {
           <Row icon={<Languages size={18} color={c.ink} />} label={t('profile.language')} value={locale === 'ta' ? 'தமிழ்' : 'English'} right={<LanguagePill />} />
           <Divider style={{ marginLeft: 64 }} />
           <Row icon={<ShieldCheck size={18} color={c.ink} />} label="Ordering direct" value="₹0 platform fee · live kitchen prices" />
+          <Divider style={{ marginLeft: 64 }} />
+          <Row icon={<Scale size={18} color={c.ink} />} label="Legal & FSSAI" value="Terms & policies" onPress={() => router.push('/legal')} testID="row-legal" />
         </Card>
+
+        {authed ? (
+          <Card padded={false}>
+            <Row icon={<LogOut size={18} color={c.danger} />} label="Delete account" value="Danger zone" onPress={() => router.push('/delete-account')} testID="row-delete-account" />
+          </Card>
+        ) : null}
 
         {authed ? (
           <Button

@@ -46,6 +46,7 @@ import { LocationSheet, storeFacts } from '@/components/menu/LocationSheet';
 import { OfferCarousel } from '@/components/menu/OfferCarousel';
 import { FlashDropBanner } from '@/components/home/FlashDropBanner';
 import { KitchenClosedBanner } from '@/components/home/KitchenClosedBanner';
+import { SnoozeBanner } from '@/components/SnoozeBanner';
 import { LanguagePill } from '@/components/home/LanguagePill';
 import { MyUsualStrip } from '@/components/home/MyUsualStrip';
 import { SecretMenuStrip } from '@/components/home/SecretMenuStrip';
@@ -327,6 +328,15 @@ export function HomeScreen() {
           ) : (
             <DirectAdvantageStrip />
           )}
+          <SnoozeBanner
+            onlineOrdersPausedUntil={liveStore?.onlineOrdersPausedUntil}
+            onlinePauseReason={liveStore?.onlinePauseReason}
+            onExpire={() => menu.refetch()}
+            onSchedule={() => {
+              usePrefs.getState().setFulfillment('DELIVERY');
+              router.push('/checkout');
+            }}
+          />
           <KitchenClosedBanner state={kitchen} hasCart={cartCount > 0} />
         </Animated.View>
 
@@ -533,9 +543,16 @@ export function HomeScreen() {
         })}
 
         {menu.data ? (
-          <Txt variant="caption" tone="subtle" center style={{ marginTop: space.xl, paddingHorizontal: space.xl }}>
-            Prices are live from the Sandos kitchen and include no platform fee. GST applies at checkout.
-          </Txt>
+          <View style={{ marginTop: space.xl, paddingHorizontal: space.xl, gap: space.sm }}>
+            <Txt variant="caption" tone="subtle" center>
+              Prices are live from the Sandos kitchen and include no platform fee. GST applies at checkout.
+            </Txt>
+            {stores.data?.find(s => s.code === liveStore?.code)?.fssaiLicense && (
+              <Txt variant="caption" tone="muted" center style={{ fontSize: 10 }}>
+                FSSAI License: {stores.data.find(s => s.code === liveStore?.code)?.fssaiLicense}
+              </Txt>
+            )}
+          </View>
         ) : null}
       </ScrollView>
 

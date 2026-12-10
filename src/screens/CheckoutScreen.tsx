@@ -63,6 +63,7 @@ import { UpsellRail } from '@/components/cart/UpsellRail';
 import { KitchenExtrasCard, RecipientGiftGstCard, WalletPlanCard } from '@/components/checkout/ExtrasCards';
 import { TableSheet } from '@/components/dinein/TableSheet';
 import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
+import { SnoozeBanner } from '@/components/SnoozeBanner';
 import { addressIcon } from '@/components/menu/LocationSheet';
 import { KOT_PRESETS } from '@/components/menu/CustomizeSheet';
 import {
@@ -309,6 +310,14 @@ export function CheckoutScreen() {
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="checkout-screen">
       <ScreenHeader title="Your cart" subtitle={store ? `${store.name} · direct from the kitchen` : undefined} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <SnoozeBanner
+          onlineOrdersPausedUntil={store?.onlineOrdersPausedUntil}
+          onlinePauseReason={store?.onlinePauseReason}
+          onSchedule={(timeIso) => {
+            setPreorderAt(timeIso);
+            toast('Order scheduled for when kitchen reopens!');
+          }}
+        />
         <Segmented
           testID="checkout-fulfillment"
           value={fulfillment}
@@ -572,7 +581,7 @@ export function CheckoutScreen() {
           })}
         </Card>
 
-        {bill ? <BillBreakdown rows={bill} stale={quote.isFetching} /> : <Shimmer height={240} radius={radius.lg} />}
+        {bill ? <BillBreakdown rows={bill} taxBreakdown={q?.taxBreakdown} stale={quote.isFetching} /> : <Shimmer height={240} radius={radius.lg} />}
 
         <Txt variant="caption" tone="subtle" center>
           Totals are calculated live by the Sandos kitchen server · ₹0 platform fee

@@ -31,6 +31,7 @@ import {
   type StoresResponse,
   type UpdateMeBody,
   type VerifyOtpResponse,
+  type AppConfigResponse,
   type ActivatePlanBody,
   type ActivatePlanResponse,
   type AddonResponse,
@@ -78,8 +79,18 @@ export const logoutRequest = (refreshToken?: string) =>
     timeoutMs: 5_000,
   });
 
+/* Config & App Boot */
+export const fetchAppConfig = (platform: string, version: string, storeCode?: string) =>
+  api<AppConfigResponse>(Endpoints.config, {
+    query: { platform, version, ...(storeCode && { store_code: storeCode }) },
+    auth: 'optional',
+  });
+
 /* Browse */
-export const fetchStores = () => api<StoresResponse>(Endpoints.stores);
+export const fetchStores = (lat?: number, lng?: number) =>
+  api<StoresResponse>(Endpoints.stores, {
+    query: (lat !== undefined && lng !== undefined) ? { lat, lng } : undefined
+  });
 
 export type CatalogFetchResult =
   | { notModified: true }
@@ -111,6 +122,9 @@ export const patchMe = async (body: UpdateMeBody): Promise<CustomerProfile> =>
   unwrapCustomer(
     await api<MeResponse | CustomerProfile>(Endpoints.me, { method: 'PATCH', body, auth: 'required' }),
   );
+
+export const deleteAccount = async (confirmText: string): Promise<OkResponse> =>
+  api<OkResponse>(Endpoints.me, { method: 'DELETE', body: { confirmText }, auth: 'required' });
 
 function unwrapCustomer(res: MeResponse | CustomerProfile): CustomerProfile {
   return 'customer' in res ? res.customer : res;

@@ -19,6 +19,7 @@ export const Endpoints = {
   verifyOtp: `${API_PREFIX}/auth/verify-otp`,
   refresh: `${API_PREFIX}/auth/refresh`,
   logout: `${API_PREFIX}/auth/logout`,
+  config: `${API_PREFIX}/config`,
   stores: `${API_PREFIX}/stores`,
   catalog: `${API_PREFIX}/catalog`,
   quote: `${API_PREFIX}/quote`,
@@ -194,6 +195,18 @@ export interface OkResponse {
  * 2. Public browse & server-authoritative quote
  * ──────────────────────────────────────────────────────────────────────────── */
 
+export interface AppConfigResponse {
+  maintenanceMode: boolean;
+  maintenanceMessage?: string;
+  forceUpdate: boolean;
+  updateAvailable: boolean;
+  latestVersion: string;
+  storeLink?: string;
+  termsUrl?: string;
+  privacyUrl?: string;
+  cancellationPolicyUrl?: string;
+}
+
 export interface StoreBranch {
   id: number;
   code: string;
@@ -213,6 +226,12 @@ export interface StoreBranch {
   activeKitchenOrders?: number | null;
   livePickupEtaMins?: number | null;
   liveDeliveryEtaMins?: number | null;
+  /* v4.1 geo and snooze fields */
+  fssaiLicense?: string | null;
+  onlineOrdersPausedUntil?: string | null;
+  onlinePauseReason?: string | null;
+  distanceKm?: number | null;
+  isWithinDeliveryRadius?: boolean | null;
 }
 
 export interface StoresResponse {
@@ -412,6 +431,14 @@ export interface OfferEligibility {
   estimatedDiscount: number;
 }
 
+export interface TaxSlab {
+  sacCode: string;
+  gstRatePercent: number;
+  taxableAmount: number;
+  cgst: number;
+  sgst: number;
+}
+
 export interface QuoteResponse {
   subtotal: number;
   comboDiscount: number;
@@ -422,6 +449,7 @@ export interface QuoteResponse {
   taxableAmount: number;
   cgst: number;
   sgst: number;
+  taxBreakdown?: TaxSlab[];
   grandTotal: number;
   freeDeliveryGap: number;
   directSavingsVsAggregator: number;
@@ -601,6 +629,7 @@ export interface CustomerOrder {
   packagingFee: number;
   cgst: number;
   sgst: number;
+  taxBreakdown?: TaxSlab[];
   grandTotal: number;
   items: OrderLineSummary[];
   deliveryAddress?: DeliveryAddressSnapshot | null;
@@ -1258,6 +1287,7 @@ export interface GroupCartTotals {
   packagingFee: number;
   cgst: number;
   sgst: number;
+  taxBreakdown?: TaxSlab[];
   grandTotal: number;
 }
 

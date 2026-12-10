@@ -75,7 +75,7 @@ export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; 
               </View>
             ))}
           </Card>
-          <BillBreakdown rows={billFromOrder(order)} title="Bill summary" />
+          <BillBreakdown rows={billFromOrder(order)} taxBreakdown={order.taxBreakdown} title="Bill summary" />
           <Txt variant="caption" tone="subtle" center>
             Ordered direct on the Sandos app · ₹0 platform fee
           </Txt>

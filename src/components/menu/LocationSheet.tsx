@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Briefcase, Check, Clock, House, MapPin, Plus, Store } from 'lucide-react-native';
+import { Briefcase, Check, Clock, House, MapPin, Navigation, Plus, Store } from 'lucide-react-native';
+import * as Location from 'expo-location';
 import type { Address, FulfillmentType, ServiceabilityResult, StoreBranch } from '@/api/types';
 import { ensureServiceable, isUnserviceable, useSwitchToPickup } from '@/hooks/useServiceability';
 import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
@@ -10,6 +11,7 @@ import { useAddresses, useIsAuthed } from '@/hooks/useAccount';
 import { useActiveStoreCode, useStores } from '@/hooks/useCatalog';
 import { kitchenPulse, liveEtaMins } from '@/domain/kitchen';
 import { KitchenPulsePill } from '@/components/kitchen/KitchenPulsePill';
+import { fetchStores } from '@/api/endpoints';
 import { formatINR } from '@/lib/format';
 import { useCart } from '@/store/cart';
 import { usePrefs } from '@/store/prefs';
@@ -23,7 +25,6 @@ export function addressIcon(label: Address['label'], color: string) {
   return <MapPin size={18} color={color} />;
 }
 
-/** "26 min · ₹30 delivery · FREE above ₹299". With `withEta: false` the ETA is left to the live pulse pill. */
 export function storeFacts(s: StoreBranch, fulfillment: FulfillmentType, { withEta = true } = {}): string {
   const eta = liveEtaMins(s, fulfillment);
   if (fulfillment === 'DINE_IN') return withEta ? `Served at your table in ~${eta} min · No fees` : 'Served at your table · No fees';
@@ -45,6 +46,70 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const qc = useQueryClient();
   const switchToPickup = useSwitchToPickup();
   const [zoneIssue, setZoneIssue] = useState<{ addressId: number; result: ServiceabilityResult } | null>(null);
+  const [geoStores, setGeoStores] = useState<StoreBranch[] | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  // Silent location check on mount
+  useEffect(() => {
+    let unmounted = false;
+    async function checkLocation() {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          if (!unmounted && loc) {
+            const res = await fetchStores(loc.coords.latitude, loc.coords.longitude);
+            if (!unmounted && res.stores) {
+              setGeoStores(res.stores);
+            }
+          }
+        }
+      } catch {
+        // Fallback silently if location fails or unavailable
+      }
+    }
+    if (visible) void checkLocation();
+    return () => {
+      unmounted = true;
+    };
+  }, [visible]);
+
+  const findNearest = async () => {
+    try {
+      setLocating(true);
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (loc) {
+          const res = await fetchStores(loc.coords.latitude, loc.coords.longitude);
+          if (res.stores) {
+            setGeoStores(res.stores);
+            const nearest = res.stores[0];
+            if (nearest && nearest.code !== activeCode) {
+              setStoreCode(nearest.code);
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback gracefully
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const activeStoresList = geoStores ?? stores ?? [];
+  const currentStore = activeStoresList.find((s) => s.code === activeCode);
+  const closerStore = activeStoresList.find(
+    (s) =>
+      s.code !== activeCode &&
+      s.isAcceptingOnlineOrders &&
+      s.distanceKm !== undefined &&
+      s.distanceKm !== null &&
+      currentStore?.distanceKm !== undefined &&
+      currentStore?.distanceKm !== null &&
+      s.distanceKm < currentStore.distanceKm
+  );
 
   const pickAddress = async (a: Address) => {
     setAddressId(a.id);
@@ -62,6 +127,24 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       subtitle="Prices, stock and offers are live for the branch you choose"
       testID="location-sheet"
     >
+      {closerStore ? (
+        <View style={{ backgroundColor: c.accentTint, padding: space.sm, borderRadius: radius.md, marginBottom: space.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Txt variant="caption" color={c.accent}>
+            Closer branch found: {closerStore.name} · {closerStore.distanceKm?.toFixed(1)} km
+          </Txt>
+          <Tap
+            onPress={() => {
+              setStoreCode(closerStore.code);
+              onClose();
+            }}
+          >
+            <Txt variant="caption" tone="accent" style={{ fontWeight: 'bold' }}>
+              Switch
+            </Txt>
+          </Tap>
+        </View>
+      ) : null}
+
       {fulfillment === 'DELIVERY' && authed ? (
         <View style={{ gap: space.xs }}>
           <Txt variant="micro" tone="muted">
@@ -115,14 +198,24 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       ) : null}
 
       <View style={{ gap: space.xs }}>
-        <Txt variant="micro" tone="muted">
-          SANDOS KITCHEN
-        </Txt>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Txt variant="micro" tone="muted">
+            SANDOS KITCHEN
+          </Txt>
+          <Tap onPress={() => void findNearest()} disabled={locating} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Navigation size={12} color={c.accent} />
+            <Txt variant="caption" tone="accent">
+              {locating ? 'Locating…' : 'Find Nearest Sandos'}
+            </Txt>
+          </Tap>
+        </View>
+
         {isLoading && !stores ? <ListSkeleton rows={2} height={72} /> : null}
-        {(stores ?? []).map((s) => {
+        {activeStoresList.map((s) => {
           const on = s.code === activeCode;
           const unavailable =
             !s.isAcceptingOnlineOrders || (fulfillment === 'DELIVERY' ? !s.deliveryEnabled : !s.pickupEnabled);
+
           return (
             <Tap
               key={s.code}
@@ -130,7 +223,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
               disabled={unavailable}
               onPress={() => {
                 setStoreCode(s.code);
-                // Menu ids, stock and prices are per kitchen — never carry a cart across.
                 if (cartCount > 0 && cartStore !== s.code) useCart.getState().bindStore(s.code);
                 onClose();
               }}
@@ -141,7 +233,15 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
             >
               <Store size={18} color={on ? c.accent : c.inkMuted} />
               <View style={{ flex: 1, gap: 2 }}>
-                <Txt variant="bodyStrong">{s.name}</Txt>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Txt variant="bodyStrong">{s.name}</Txt>
+                  {s.distanceKm !== undefined && s.distanceKm !== null ? (
+                    <Tag
+                      label={`${s.distanceKm.toFixed(1)} km away`}
+                      tone={s.isWithinDeliveryRadius ? 'accent' : 'muted'}
+                    />
+                  ) : null}
+                </View>
                 <Txt variant="caption" tone="muted" numberOfLines={1}>
                   {s.address}
                 </Txt>

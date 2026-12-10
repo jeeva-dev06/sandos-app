@@ -137,6 +137,29 @@ export const en = {
   'profile.passport': 'Dietary & GST Passport',
   'profile.signIn': 'Sign in',
   'profile.signOut': 'Sign out',
+
+  // v2.1 Compliance, Legal & Account Deletion
+  'legal.title': 'Legal & FSSAI',
+  'legal.support': 'Contact Support',
+  'legal.policies': 'Policies',
+  'legal.tos': 'Terms of Service',
+  'legal.privacy': 'Privacy Policy',
+  'legal.refund': 'Cancellation & Refund Policy',
+
+  'deleteAccount.title': 'Delete Account',
+  'deleteAccount.warningTitle': 'This action is permanent',
+  'deleteAccount.willLose': 'If you delete your account, you will permanently lose:',
+  'deleteAccount.loseItem1': 'Your profile and saved addresses',
+  'deleteAccount.loseItem2': 'Loyalty points and wallet balance',
+  'deleteAccount.loseItem3': 'Saved creations and favorites',
+  'deleteAccount.loseItem4': 'Active passes and subscriptions',
+  'deleteAccount.retained': 'Note: For compliance with Indian tax laws, anonymized GST tax invoice records of your past orders will be legally retained.',
+  'deleteAccount.typeConfirm': 'Type "DELETE" to confirm',
+  'deleteAccount.action': 'Permanently Delete Account',
+  'deleteAccount.viewActiveOrders': 'View Active Orders',
+  'deleteAccount.activeOrder': 'You have an active order. Please wait for it to complete or cancel it before deleting your account.',
+  'deleteAccount.success': 'Account deleted successfully.',
+  'deleteAccount.error': 'Could not delete account. Please try again.',
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -266,4 +289,26 @@ export const ta: Partial<Record<StringKey, string>> = {
   'profile.passport': 'உணவு & GST பாஸ்போர்ட்',
   'profile.signIn': 'உள்நுழை',
   'profile.signOut': 'வெளியேறு',
+
+  'legal.title': 'சட்ட & FSSAI',
+  'legal.support': 'ஆதரவு தொடர்பு கொள்ளவும்',
+  'legal.policies': 'கொள்கைகள்',
+  'legal.tos': 'சேவை விதிமுறைகள்',
+  'legal.privacy': 'தனியுரிமை கொள்கை',
+  'legal.refund': 'ரத்து & பணத்திருப்ப கொள்கை',
+
+  'deleteAccount.title': 'கணக்கை அழி',
+  'deleteAccount.warningTitle': 'இந்த செயல் நிரந்தரமானது',
+  'deleteAccount.willLose': 'உங்கள் கணக்கை அழித்தால், நீங்கள் நிரந்தரமாக இழப்பீர்கள்:',
+  'deleteAccount.loseItem1': 'உங்கள் சுயவிவரம் மற்றும் சேமித்த முகவரிகள்',
+  'deleteAccount.loseItem2': 'விசுவாச புள்ளிகள் மற்றும் வாலட் இருப்பு',
+  'deleteAccount.loseItem3': 'சேமித்த படைப்புகள் மற்றும் பிடித்தவை',
+  'deleteAccount.loseItem4': 'செயலில் உள்ள பாஸ்கள் மற்றும் சந்தாக்கள்',
+  'deleteAccount.retained': 'குறிப்பு: இந்திய வரிச் சட்டங்களுக்கு இணங்க, உங்கள் கடந்த கால ஆர்டர்களின் அநாமதேய GST வரி விலைப்பட்டியல் பதிவுகள் சட்டப்பூர்வமாக தக்கவைக்கப்படும்.',
+  'deleteAccount.typeConfirm': 'உறுதிப்படுத்த "DELETE" என தட்டச்சு செய்க',
+  'deleteAccount.action': 'கணக்கை நிரந்தரமாக அழி',
+  'deleteAccount.viewActiveOrders': 'செயலில் உள்ள ஆர்டர்களைப் பார்',
+  'deleteAccount.activeOrder': 'உங்களுக்கு செயலில் உள்ள ஆர்டர் உள்ளது. உங்கள் கணக்கை அழிப்பதற்கு முன் அது முடிவடையும் வரை காத்திருக்கவும் அல்லது ரத்து செய்யவும்.',
+  'deleteAccount.success': 'கணக்கு வெற்றிகரமாக அழிக்கப்பட்டது.',
+  'deleteAccount.error': 'கணக்கை அழிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
 };
