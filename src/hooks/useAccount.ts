@@ -46,7 +46,7 @@ export function useOrder(orderId: number, live = true) {
     queryKey: queryKeys.order(orderId),
     queryFn: async () => (await fetchOrder(orderId)).order,
     enabled: authed && Number.isFinite(orderId),
-    initialData: () => qc.getQueryData<OrdersResponse>(queryKeys.orders)?.orders.find((o) => o.id === orderId),
+    initialData: () => (qc.getQueryData<OrdersResponse>(queryKeys.orders)?.orders ?? []).find((o: any) => o.id === orderId),
     initialDataUpdatedAt: 0,
   });
 }
@@ -54,12 +54,12 @@ export function useOrder(orderId: number, live = true) {
 /** Writes a fresh order into both the detail and list caches. */
 export function upsertOrderCache(qc: ReturnType<typeof useQueryClient>, order: CustomerOrder): void {
   qc.setQueryData(queryKeys.order(order.id), order);
-  qc.setQueryData<OrdersResponse>(queryKeys.orders, (prev) => {
+    qc.setQueryData<OrdersResponse>(queryKeys.orders, (prev) => {
     if (!prev) return prev;
-    const exists = prev.orders.some((o) => o.id === order.id);
+    const exists = (prev.orders ?? []).some((o: any) => o.id === order.id);
     return {
       ...prev,
-      orders: exists ? prev.orders.map((o) => (o.id === order.id ? order : o)) : [order, ...prev.orders],
+      orders: exists ? (prev.orders ?? []).map((o: any) => (o.id === order.id ? order : o)) : [order, ...(prev.orders ?? [])],
     };
   });
 }
@@ -127,9 +127,9 @@ export function useSaveAddress() {
     onSuccess: (saved) => {
       qc.setQueryData<Address[]>(queryKeys.addresses, (prev = []) => {
         const others = prev
-          .filter((a) => a.id !== saved.id)
-          .map((a) => (saved.isDefault ? { ...a, isDefault: false } : a));
-        return [saved, ...others].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+          .filter((a: any) => a.id !== saved.id)
+          .map((a: any) => (saved.isDefault ? { ...a, isDefault: false } : a));
+        return [saved, ...others].sort((a: any, b: any) => Number(b.isDefault) - Number(a.isDefault));
       });
     },
   });
@@ -140,7 +140,7 @@ export function useDeleteAddress() {
   return useMutation({
     mutationFn: (id: number) => deleteAddress(id),
     onSuccess: (_r, id) => {
-      qc.setQueryData<Address[]>(queryKeys.addresses, (prev = []) => prev.filter((a) => a.id !== id));
+      qc.setQueryData<Address[]>(queryKeys.addresses, (prev = []) => prev.filter((a: any) => a.id !== id));
       void qc.invalidateQueries({ queryKey: queryKeys.addresses });
     },
   });
