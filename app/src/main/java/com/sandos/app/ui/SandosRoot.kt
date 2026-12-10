@@ -7,16 +7,42 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.sandos.app.ui.components.IconBadge
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -201,23 +227,7 @@ fun SandosRoot(
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                if (route in Routes.TABS) {
-                    NavigationBar(containerColor = colors.card) {
-                        listOf(
-                            Triple(Routes.HOME, "nav.home", Icons.Filled.Home),
-                            Triple(Routes.ORDERS, "nav.orders", Icons.Filled.ReceiptLong),
-                            Triple(Routes.FAVORITES, "nav.favorites", Icons.Filled.Favorite),
-                            Triple(Routes.PROFILE, "nav.profile", Icons.Filled.Person),
-                        ).forEach { (target, label, icon) ->
-                            NavigationBarItem(
-                                selected = route == target,
-                                onClick = { nav.open(target) },
-                                icon = { Icon(icon, contentDescription = null) },
-                                label = { Text(t(label)) },
-                            )
-                        }
-                    }
-                }
+                if (route in Routes.TABS) SandosBottomBar(route) { nav.open(it) }
             },
         ) { padding ->
             NavHost(
@@ -245,22 +255,68 @@ fun SandosRoot(
     }
 }
 
+private data class Tab(val route: String, val label: String, val on: ImageVector, val off: ImageVector)
+
+private val TAB_ITEMS = listOf(
+    Tab(Routes.HOME, "nav.home", Icons.Rounded.Home, Icons.Outlined.Home),
+    Tab(Routes.ORDERS, "nav.orders", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
+    Tab(Routes.FAVORITES, "nav.favorites", Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
+    Tab(Routes.PROFILE, "nav.profile", Icons.Rounded.Person, Icons.Outlined.Person),
+)
+
+/** Clean surface, top hairline, filled-active / outlined-inactive icons in a soft ember pill. */
+@Composable
+private fun SandosBottomBar(route: String?, onSelect: (String) -> Unit) {
+    val c = colors
+    Column(Modifier.fillMaxWidth().background(c.card)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TAB_ITEMS.forEach { tab ->
+                val on = route == tab.route
+                val pill by animateDpAsState(if (on) 56.dp else 32.dp, spring(dampingRatio = 0.7f), label = "tabPill")
+                val bg by animateColorAsState(if (on) c.accentTint else Color.Transparent, label = "tabBg")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                        .selectable(selected = on, role = Role.Tab, onClick = { onSelect(tab.route) }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(Modifier.width(pill).height(30.dp).clip(RoundedCornerShape(999.dp)).background(bg), contentAlignment = Alignment.Center) {
+                        Icon(if (on) tab.on else tab.off, contentDescription = null, tint = if (on) c.accent else c.inkMuted, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        t(tab.label),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, letterSpacing = 0.sp),
+                        color = if (on) c.ink else c.inkMuted, maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Full-screen maintenance or force-update notice, driven by the server's app config. */
 @Composable
 private fun GateScreen(app: AppModel) {
     val menu by app.menu.state.collectAsState()
     val config = menu.config ?: return
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    val c = colors
+    Box(Modifier.fillMaxSize().background(c.canvas).padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             LanguagePill(app)
+            IconBadge(
+                if (config.forceUpdate) Icons.Rounded.SystemUpdate else Icons.Rounded.Construction,
+                size = 88.dp, iconSize = 40.dp,
+            )
             if (config.forceUpdate) {
-                Text(t("gate.update"), style = MaterialTheme.typography.displaySmall, color = colors.ink)
-                Text(t("gate.updateBody", "v" to (config.minSupportedVersion ?: "")), color = colors.inkMuted)
+                Text(t("gate.update"), style = MaterialTheme.typography.displaySmall, color = c.ink, textAlign = TextAlign.Center)
+                Text(t("gate.updateBody", "v" to (config.minSupportedVersion ?: "")), color = c.inkMuted, textAlign = TextAlign.Center)
             } else {
-                Text(t("gate.maintenance"), style = MaterialTheme.typography.displaySmall, color = colors.ink)
-                config.maintenanceMessage?.let { Text(it, color = colors.inkMuted) }
+                Text(t("gate.maintenance"), style = MaterialTheme.typography.displaySmall, color = c.ink, textAlign = TextAlign.Center)
+                config.maintenanceMessage?.let { Text(it, color = c.inkMuted, textAlign = TextAlign.Center) }
             }
-            PrimaryButton(t("gate.retry"), { app.menu.checkConfig() })
+            PrimaryButton(t("gate.retry"), { app.menu.checkConfig() }, icon = Icons.Rounded.Refresh)
         }
     }
 }

@@ -1,4 +1,4 @@
 <resources>
-    <color name="canvas">#FAF8F5</color>
-    <color name="icon_background">#FAF8F5</color>
+    <color name="canvas">#F7F5F2</color>
+    <color name="brand_ember">#E8501A</color>
 </resources>

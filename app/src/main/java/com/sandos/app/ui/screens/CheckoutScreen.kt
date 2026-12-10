@@ -1,11 +1,52 @@
 package com.sandos.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeliveryDining
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.EventSeat
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.LunchDining
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +59,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sandos.app.data.Quote
@@ -37,11 +84,15 @@ import com.sandos.app.domain.rupees
 import com.sandos.app.domain.scheduleAllowed
 import com.sandos.app.domain.snoozeOf
 import com.sandos.app.domain.taxByRate
+import com.sandos.app.i18n.plural
 import com.sandos.app.ui.AppModel
 import com.sandos.app.ui.Routes
 import com.sandos.app.ui.components.Chip
+import com.sandos.app.ui.components.DashedDivider
 import com.sandos.app.ui.components.EmptyState
 import com.sandos.app.ui.components.Field
+import com.sandos.app.ui.components.HairlineDivider
+import com.sandos.app.ui.components.IconBadge
 import com.sandos.app.ui.components.KeyValue
 import com.sandos.app.ui.components.Page
 import com.sandos.app.ui.components.PrimaryButton
@@ -49,10 +100,34 @@ import com.sandos.app.ui.components.SandosCard
 import com.sandos.app.ui.components.SecondaryButton
 import com.sandos.app.ui.components.SectionTitle
 import com.sandos.app.ui.components.Sheet
+import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.ToggleRow
 import com.sandos.app.ui.components.VegMark
+import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
+import com.sandos.app.ui.theme.itemCount
+import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
+
+/** Card header: tinted icon badge, title, optional trailing action. */
+@Composable
+private fun CardHeader(icon: ImageVector, title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, size = 34.dp, iconSize = 18.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+        }
+        trailing?.invoke()
+    }
+}
+
+private fun payIcon(method: String): ImageVector = when (method) {
+    "ONLINE_UPI" -> Icons.Rounded.QrCode2
+    "PAY_AT_PICKUP" -> Icons.Rounded.Storefront
+    else -> Icons.Rounded.Payments
+}
 
 @Composable
 fun CheckoutScreen(app: AppModel) {
@@ -64,10 +139,12 @@ fun CheckoutScreen(app: AppModel) {
     var showCoupons by remember { mutableStateOf(false) }
     var showAddresses by remember { mutableStateOf(false) }
     val now = rememberNow()
+    val c = colors
     val o = cart.options
     val store = menu.catalog?.store
     val snooze = snoozeOf(store, now)
     val mode = settings.mode
+    val language = LocalLanguage.current
 
     LaunchedEffect(signedIn, mode) {
         if (menu.catalog == null) app.menu.refresh()
@@ -98,89 +175,129 @@ fun CheckoutScreen(app: AppModel) {
                 if (!signedIn) {
                     PrimaryButton(t("checkout.signIn"), { app.go(Routes.AUTH) })
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val problem = when {
                             blocker != null -> t(blocker)
                             !scheduleOk -> t("checkout.pickSlot")
                             belowMinimum -> t("checkout.minOrder", "amount" to rupees(store?.minDeliveryOrder ?: 0.0))
                             else -> cart.quoteError
                         }
-                        if (problem != null) Text(problem, color = colors.nonVeg, style = MaterialTheme.typography.bodySmall)
-                        PrimaryButton(
-                            t("checkout.place", "total" to total),
-                            onClick = { app.cart.place { order -> app.orders.load(); app.account.load(); app.go(Routes.tracker(order.id)) } },
-                            enabled = problem == null && quote != null && !cart.placing,
-                        )
+                        if (problem != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = c.nonVeg, modifier = Modifier.size(16.dp))
+                                Text(problem, color = c.nonVeg, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.padding(end = 14.dp)) {
+                                Text(t("checkout.toPayLabel"), style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+                                Text(total, style = numeric(20, FontWeight.ExtraBold), color = c.ink)
+                            }
+                            PrimaryButton(
+                                t("checkout.place", "total" to total),
+                                onClick = { app.cart.place { order -> app.orders.load(); app.account.load(); app.go(Routes.tracker(order.id)) } },
+                                modifier = Modifier.weight(1f),
+                                enabled = problem == null && quote != null && !cart.placing,
+                            )
+                        }
                     }
                 }
             }
         },
     ) {
         if (cart.lines.isEmpty()) {
-            EmptyState(t("cart.empty"), t("common.back"), app.back)
+            EmptyState(t("cart.empty"), t("common.back"), Icons.Rounded.ShoppingBag) { app.back() }
             return@Page
         }
-        SandosCard {
-            cart.lines.forEach { line ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VegMark(line.isVeg)
-                    Column(Modifier.weight(1f)) {
-                        Text(line.name, style = MaterialTheme.typography.titleSmall)
-                        val detail = (line.optionLabels + listOfNotNull(line.itemTag)).joinToString(" · ")
-                        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
-                        Text(rupees(line.unitPrice * line.quantity), style = MaterialTheme.typography.bodySmall)
-                    }
-                    CartStepper(app, line)
-                }
-            }
-        }
 
-        if (mode == "DELIVERY" && store != null && store.freeDeliveryAbove > 0 && quote != null) {
-            SandosCard {
-                Text(
-                    if (quote.freeDeliveryGap > 0) t("checkout.freeGap", "amount" to rupees(quote.freeDeliveryGap)) else t("checkout.freeUnlocked"),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                LinearProgressIndicator(
-                    progress = { if (quote.freeDeliveryGap > 0) freeDeliveryProgress(quote.subtotal, store.freeDeliveryAbove) else 1f },
-                    modifier = Modifier.fillMaxWidth(), color = colors.veg, trackColor = colors.cardSunken,
-                )
-            }
-        }
-        if (quote != null && quote.directSavingsVsAggregator > 0) {
-            SandosCard(color = colors.vegTint) {
-                Text(t("checkout.savings", "amount" to rupees(quote.directSavingsVsAggregator)), color = colors.veg, style = MaterialTheme.typography.titleSmall)
-            }
-        }
-
-        SandosCard(onClick = { showCoupons = true }) {
-            SectionTitle(t("checkout.coupons"))
-            val applied = quote?.appliedOfferCode?.takeIf { it.isNotBlank() }
-            if (applied != null) Text(t("checkout.couponApplied", "code" to applied), color = colors.veg)
-        }
-
-        if (mode == "DINE_IN") {
-            SandosCard {
-                Text(t("checkout.dineInFree"), color = colors.veg)
-                Field(settings.tableNumber, { v -> app.prefs.update { it.copy(tableNumber = v.take(10)) } }, t("checkout.table"))
-            }
-        }
         if (mode == "DELIVERY" && signedIn) {
             SandosCard(onClick = { showAddresses = true }) {
-                SectionTitle(t("checkout.address"))
                 val address = account.addresses.firstOrNull { it.id == o.addressId }
+                CardHeader(
+                    Icons.Rounded.LocationOn,
+                    if (address == null) t("checkout.address") else "${t("checkout.address")} · ${t("label.${address.label}")}",
+                    trailing = { TextAction(t("checkout.change"), { showAddresses = true }) },
+                )
                 if (address == null) {
-                    Text(t("checkout.needAddress"), color = colors.accent)
+                    Text(t("checkout.needAddress"), style = MaterialTheme.typography.titleSmall, color = c.accent)
                 } else {
-                    Text("${t("label.${address.label}")} · ${address.recipientName}", style = MaterialTheme.typography.titleSmall)
-                    Text("${address.addressLine1}, ${address.city} ${address.pincode}", color = colors.inkMuted)
+                    Text(address.recipientName, style = MaterialTheme.typography.titleSmall)
+                    Text("${address.addressLine1}, ${address.city} ${address.pincode}", style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
                 }
             }
             Field(o.instructions, { v -> app.cart.setOptions { it.copy(instructions = v.take(300)) } }, t("checkout.instructions"), singleLine = false)
         }
+        if (mode == "DINE_IN") {
+            SandosCard {
+                CardHeader(Icons.Rounded.EventSeat, t("mode.DINE_IN"), t("checkout.dineInFree"))
+                Field(settings.tableNumber, { v -> app.prefs.update { it.copy(tableNumber = v.take(10)) } }, t("checkout.table"))
+            }
+        }
 
         SandosCard {
-            SectionTitle(t("checkout.when"))
+            CardHeader(Icons.Rounded.ShoppingBag, t("checkout.yourOrder"), itemCount(cart.lines.sumOf { it.quantity }))
+            cart.lines.forEachIndexed { index, line ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VegMark(line.isVeg)
+                    Column(Modifier.weight(1f)) {
+                        Text(line.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        val detail = (line.optionLabels + listOfNotNull(line.itemTag?.takeIf { it.isNotBlank() })).joinToString(" · ")
+                        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = c.inkMuted, maxLines = 2)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CartStepper(app, line)
+                        Text(rupees(line.unitPrice * line.quantity), style = numeric(13, FontWeight.Bold))
+                    }
+                }
+                if (index < cart.lines.lastIndex) HairlineDivider(start = 24.dp)
+            }
+            if (mode == "DELIVERY" && store != null && store.freeDeliveryAbove > 0 && quote != null) {
+                val progress by animateFloatAsState(if (quote.freeDeliveryGap > 0) freeDeliveryProgress(quote.subtotal, store.freeDeliveryAbove) else 1f, label = "free")
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.vegTint).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.DeliveryDining, contentDescription = null, tint = c.veg, modifier = Modifier.size(18.dp))
+                        Text(
+                            if (quote.freeDeliveryGap > 0) t("checkout.freeGap", "amount" to rupees(quote.freeDeliveryGap)) else t("checkout.freeUnlocked"),
+                            style = MaterialTheme.typography.labelLarge, color = c.veg,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                        color = c.veg, trackColor = c.card, strokeCap = StrokeCap.Round, drawStopIndicator = {},
+                    )
+                }
+            }
+        }
+
+        if (quote != null && quote.directSavingsVsAggregator > 0) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.vegTint).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Rounded.Savings, contentDescription = null, tint = c.veg)
+                Text(t("checkout.savings", "amount" to rupees(quote.directSavingsVsAggregator)), color = c.veg, style = MaterialTheme.typography.titleSmall)
+            }
+        }
+
+        val applied = quote?.appliedOfferCode?.takeIf { it.isNotBlank() }
+        SandosCard(onClick = { showCoupons = true }, border = if (applied != null) c.veg.copy(alpha = 0.4f) else null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(if (applied != null) Icons.Rounded.CheckCircle else Icons.Rounded.LocalOffer, tint = if (applied != null) c.veg else c.accent, background = if (applied != null) c.vegTint else c.accentTint, size = 34.dp, iconSize = 18.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (applied != null) t("checkout.couponApplied", "code" to applied) else t("checkout.applyCoupon"), style = MaterialTheme.typography.titleSmall, color = if (applied != null) c.veg else c.ink)
+                    Text(t("checkout.couponHint"), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
+            }
+        }
+
+        SandosCard {
+            CardHeader(Icons.Rounded.Schedule, t("checkout.when"))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(t("checkout.asap"), o.schedule == Schedule.Asap, { app.cart.setOptions { it.copy(schedule = Schedule.Asap) } }, snooze == null)
                 SCHEDULE_OFFSETS.forEach { mins ->
@@ -191,12 +308,16 @@ fun CheckoutScreen(app: AppModel) {
                     val after = afterSnoozeSlot(snooze)
                     Chip(t("checkout.after", "time" to clockLabel(after)), o.schedule == Schedule.At(after), { app.cart.setOptions { it.copy(schedule = Schedule.At(after)) } })
                 }
+                (o.schedule as? Schedule.At)?.takeIf { snooze == null || it.time != afterSnoozeSlot(snooze) }?.let { at ->
+                    Chip(clockLabel(at.time), true, {}, icon = Icons.Rounded.Schedule)
+                }
             }
         }
 
         SandosCard {
-            ToggleRow(t("checkout.cutlery"), o.cutlery, { v -> app.cart.setOptions { it.copy(cutlery = v) } }, t("checkout.cutleryHint"))
-            ToggleRow(t("checkout.saucesSide"), o.sauceOnSide, { v -> app.cart.setOptions { it.copy(sauceOnSide = v) } })
+            CardHeader(Icons.Rounded.LunchDining, t("checkout.extras"))
+            ToggleRow(t("checkout.cutlery"), o.cutlery, { v -> app.cart.setOptions { it.copy(cutlery = v) } }, t("checkout.cutleryHint"), icon = Icons.Rounded.Eco)
+            ToggleRow(t("checkout.saucesSide"), o.sauceOnSide, { v -> app.cart.setOptions { it.copy(sauceOnSide = v) } }, icon = Icons.Rounded.Opacity)
             Text(t("checkout.dips"), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DIP_OPTIONS.forEach { dip ->
@@ -210,44 +331,64 @@ fun CheckoutScreen(app: AppModel) {
             val mealPack = me?.activeSubscriptions?.firstOrNull { it.plan.planType == "MEAL_PACK" && (it.remainingMeals ?: 0) > 0 }
             if ((me?.walletBalance ?: 0.0) > 0 || mealPack != null || quote?.deliveryFeeWaivedByPass == true) {
                 SandosCard {
+                    CardHeader(Icons.Rounded.AccountBalanceWallet, t("checkout.wallets"))
                     if ((me?.walletBalance ?: 0.0) > 0) {
-                        ToggleRow(t("checkout.wallet"), o.useWallet, { v -> app.cart.setOptions { it.copy(useWallet = v) } }, t("checkout.walletBalance", "amount" to rupees(me?.walletBalance ?: 0.0)))
+                        ToggleRow(t("checkout.wallet"), o.useWallet, { v -> app.cart.setOptions { it.copy(useWallet = v) } }, t("checkout.walletBalance", "amount" to rupees(me?.walletBalance ?: 0.0)), icon = Icons.Rounded.AccountBalanceWallet)
                     }
                     if (mealPack != null) {
-                        ToggleRow(t("checkout.mealPack"), o.useMealPack, { v -> app.cart.setOptions { it.copy(useMealPack = v) } }, t("checkout.mealPackLeft", "n" to (mealPack.remainingMeals ?: 0)))
+                        val left = mealPack.remainingMeals ?: 0
+                        ToggleRow(t("checkout.mealPack"), o.useMealPack, { v -> app.cart.setOptions { it.copy(useMealPack = v) } }, plural(language, left, "checkout.mealPackLeftOne", "checkout.mealPackLeft"), icon = Icons.Rounded.LunchDining)
                     }
-                    if (quote?.deliveryFeeWaivedByPass == true) Text(t("checkout.passFree"), color = colors.veg)
+                    if (quote?.deliveryFeeWaivedByPass == true) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = c.veg, modifier = Modifier.size(18.dp))
+                            Text(t("checkout.passFree"), color = c.veg, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
         }
 
         SandosCard {
-            ToggleRow(t("checkout.gift"), o.gift, { v -> app.cart.setOptions { it.copy(gift = v) } })
+            CardHeader(Icons.Rounded.CardGiftcard, t("checkout.giftGst"))
+            ToggleRow(t("checkout.gift"), o.gift, { v -> app.cart.setOptions { it.copy(gift = v) } }, icon = Icons.Rounded.CardGiftcard)
             if (o.gift) {
                 Field(o.recipientName, { v -> app.cart.setOptions { it.copy(recipientName = v.take(120)) } }, t("checkout.recipient"))
                 Field(o.recipientPhone, { v -> app.cart.setOptions { it.copy(recipientPhone = v.filter(Char::isDigit).take(10)) } }, t("checkout.recipientPhone"), keyboard = KeyboardType.Phone)
                 Field(o.giftNote, { v -> app.cart.setOptions { it.copy(giftNote = v.take(240)) } }, t("checkout.giftNote"), singleLine = false)
                 ToggleRow(t("checkout.giftHide"), o.hidePrices, { v -> app.cart.setOptions { it.copy(hidePrices = v) } })
             }
-            ToggleRow(t("checkout.gst"), o.gstInvoice, { v -> app.cart.setOptions { it.copy(gstInvoice = v) } })
+            ToggleRow(t("checkout.gst"), o.gstInvoice, { v -> app.cart.setOptions { it.copy(gstInvoice = v) } }, icon = Icons.Rounded.Business)
             if (o.gstInvoice) {
                 Field(o.company, { v -> app.cart.setOptions { it.copy(company = v.take(160)) } }, t("checkout.company"))
                 Field(o.gstin, { v -> app.cart.setOptions { it.copy(gstin = v.uppercase().take(15)) } }, t("checkout.gstin"))
-                if (o.gstin.isNotEmpty() && !Validate.gstin(o.gstin)) Text(t("checkout.badGstin"), color = colors.nonVeg)
+                if (o.gstin.isNotEmpty() && !Validate.gstin(o.gstin)) Text(t("checkout.badGstin"), style = MaterialTheme.typography.bodySmall, color = c.nonVeg)
             }
         }
 
         SandosCard {
-            SectionTitle(t("checkout.payment"))
+            CardHeader(Icons.Rounded.Payments, t("checkout.payment"))
             val methods = paymentMethods(mode)
             val chosen = o.payment?.takeIf { it in methods } ?: methods.first()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                methods.forEach { m -> Chip(t("pay.$m"), chosen == m, { app.cart.setOptions { it.copy(payment = m) } }) }
+            methods.forEach { m ->
+                val on = chosen == m
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) c.accentTint else c.cardSunken.copy(alpha = 0.5f))
+                        .clickable(role = Role.RadioButton) { app.cart.setOptions { it.copy(payment = m) } }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(payIcon(m), contentDescription = null, tint = if (on) c.accent else c.inkMuted, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(t("pay.$m"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Icon(if (on) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked, contentDescription = null, tint = if (on) c.accent else c.inkMuted)
+                }
             }
         }
 
         if (quote != null) BillCard(quote) else if (cart.quoteError != null) {
-            SecondaryButton(t("common.retry"), { app.cart.requote() })
+            SecondaryButton(t("common.retry"), { app.cart.requote() }, Modifier.fillMaxWidth())
         }
     }
 
@@ -255,28 +396,39 @@ fun CheckoutScreen(app: AppModel) {
         Sheet({ showCoupons = false }) {
             Text(t("checkout.coupons"), style = MaterialTheme.typography.titleLarge)
             val offers = menu.catalog?.offers.orEmpty()
-            if (offers.isEmpty()) Text(t("checkout.noCoupons"), color = colors.inkMuted)
+            if (offers.isEmpty()) EmptyState(t("checkout.noCoupons"), icon = Icons.Rounded.LocalOffer)
             offers.forEach { offer ->
                 val eligibility = quote?.offerEligibility?.firstOrNull { it.code == offer.code }
-                val applied = o.offerCode == offer.code || quote?.appliedOfferCode == offer.code
-                SandosCard {
-                    Text(offer.code, style = MaterialTheme.typography.titleSmall, color = colors.accent)
-                    Text(offer.title)
-                    if (eligibility != null && !eligibility.eligible) Text(eligibility.reason, style = MaterialTheme.typography.bodySmall, color = colors.amber)
-                    SecondaryButton(
-                        t(if (applied) "checkout.remove" else "checkout.apply"),
-                        {
-                            app.cart.setOptions { it.copy(offerCode = if (applied) null else offer.code) }
-                            showCoupons = false
-                        },
-                        enabled = applied || eligibility?.eligible != false,
-                    )
+                val isApplied = o.offerCode == offer.code || quote?.appliedOfferCode == offer.code
+                SandosCard(border = if (isApplied) c.veg.copy(alpha = 0.4f) else null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.LocalOffer, size = 34.dp, iconSize = 18.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(offer.title.ifBlank { offer.code }, style = MaterialTheme.typography.titleSmall)
+                            Text(offer.code, style = MaterialTheme.typography.labelLarge, color = c.accent)
+                        }
+                        TextAction(
+                            t(if (isApplied) "checkout.remove" else "checkout.apply"),
+                            {
+                                if (isApplied || eligibility?.eligible != false) {
+                                    app.cart.setOptions { it.copy(offerCode = if (isApplied) null else offer.code) }
+                                    showCoupons = false
+                                }
+                            },
+                        )
+                    }
+                    offer.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.inkMuted) }
+                    if (eligibility != null && !eligibility.eligible) {
+                        Text(eligibility.reason, style = MaterialTheme.typography.bodySmall, color = c.amber)
+                    }
                 }
             }
         }
     }
     if (showAddresses) {
         Sheet({ showAddresses = false }) {
+            Text(t("checkout.address"), style = MaterialTheme.typography.titleLarge)
             AddressList(app, selectedId = o.addressId) { address ->
                 app.cart.setOptions { it.copy(addressId = address.id) }
                 showAddresses = false
@@ -285,21 +437,33 @@ fun CheckoutScreen(app: AppModel) {
     }
 }
 
+/** Receipt-style bill with a dashed rule and an expandable Tax & SAC accordion. */
 @Composable
 fun BillCard(quote: Quote) {
     var showTax by remember { mutableStateOf(false) }
+    val c = colors
+    val turn by animateFloatAsState(if (showTax) 180f else 0f, label = "chevron")
     SandosCard {
-        SectionTitle(t("checkout.bill"))
-        billRows(quote).forEach { row -> KeyValue(t(row.labelKey), rupees(row.amount), if (row.isSaving) colors.veg else null) }
-        if (quote.walletAmountUsed > 0) KeyValue(t("checkout.walletUsed"), rupees(-quote.walletAmountUsed), colors.veg)
+        CardHeader(Icons.AutoMirrored.Rounded.ReceiptLong, t("checkout.bill"))
+        billRows(quote).forEach { row -> KeyValue(t(row.labelKey), rupees(row.amount), if (row.isSaving) c.veg else null, muted = !row.isSaving) }
+        if (quote.walletAmountUsed > 0) KeyValue(t("checkout.walletUsed"), rupees(-quote.walletAmountUsed), c.veg)
+        DashedDivider(Modifier.padding(vertical = 4.dp))
         KeyValue(t("checkout.grandTotal"), rupees(payable(quote)), strong = true)
         if (quote.taxBreakdown.isNotEmpty()) {
-            SecondaryButton((if (showTax) "▲ " else "▼ ") + t("checkout.tax"), { showTax = !showTax })
-            if (showTax) {
-                taxByRate(quote.taxBreakdown).forEach { slab ->
-                    Text("GST ${rateLabel(slab.gstRatePercent)} · SAC ${slab.sacCode}", style = MaterialTheme.typography.labelLarge)
-                    KeyValue(t("bill.taxable"), rupees(slab.taxableAmount))
-                    KeyValue("CGST + SGST", "${rupees(slab.cgst)} + ${rupees(slab.sgst)}")
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.cardSunken).clickable { showTax = !showTax }.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(t("checkout.tax"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = c.inkMuted, modifier = Modifier.rotate(turn))
+            }
+            AnimatedVisibility(showTax, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    taxByRate(quote.taxBreakdown).forEach { slab ->
+                        Text("GST ${rateLabel(slab.gstRatePercent)} · SAC ${slab.sacCode}", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                        KeyValue(t("bill.taxable"), rupees(slab.taxableAmount), muted = true)
+                        KeyValue("CGST + SGST", "${rupees(slab.cgst)} + ${rupees(slab.sgst)}", muted = true)
+                    }
                 }
             }
         }
