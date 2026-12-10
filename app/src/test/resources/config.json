@@ -1,0 +1,20 @@
+{
+ "platform": "android",
+ "appVersion": "2.1.0",
+ "minSupportedVersion": "1.0.0",
+ "latestVersion": "2.1.0",
+ "forceUpdate": false,
+ "updateAvailable": false,
+ "maintenanceMode": false,
+ "maintenanceMessage": null,
+ "legal": {
+  "fssaiLicense": "12424008001234",
+  "storeName": "SANDOS Thoraipakkam, Chennai",
+  "storeCode": "THORAIPAKKAM",
+  "supportPhone": null,
+  "supportEmail": null,
+  "termsMarkdown": "# Terms of Service\n\nThese terms apply when you order from Sandos through the Sandos Ordering App.\n\n* **Orders.** Prices include the menu price; GST, packaging and delivery fees are shown before you pay.\n  An order is confirmed when the kitchen accepts it.\n* **Payment.** Pay online, from your Sandos Wallet, at pickup or cash on delivery where offered.\n* **Cancellations.** You can cancel while the kitchen has not started preparing your order.\n* **Your account.** Keep your phone number current. You can delete your account at any time from\n  Profile > Delete account.\n* **Contact.** Reach the branch using the support phone or email shown in the app.\n",
+  "privacyMarkdown": "# Privacy Policy\n\nWe collect only what we need to prepare and deliver your food: your phone number (for sign-in),\nyour name, delivery addresses, order history and, if you allow it, a push notification token.\n\n* We never sell your data. Riders see only what they need to deliver one order.\n* Tax invoices are kept for the period Indian GST law requires.\n* **Delete your account** from Profile > Delete account. Your profile, addresses, favourites, saved\n  dishes and notifications are erased at once; past invoices are kept without your personal details.\n",
+  "refundPolicyMarkdown": "# Refund & Cancellation Policy\n\n* Cancel before the kitchen starts preparing for a full refund.\n* Missing, spilled, wrong or cold items can be reported from the order screen within 2 hours of\n  delivery or pickup. Approved refunds are credited to your Sandos Wallet instantly.\n* Online payments that fail or are cancelled are reversed to the original payment method.\n"
+ }
+}

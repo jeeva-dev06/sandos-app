@@ -1,0 +1,30 @@
+{
+ "stores": [
+  {
+   "id": 1,
+   "code": "THORAIPAKKAM",
+   "name": "SANDOS Thoraipakkam, Chennai",
+   "address": "No. 336, Santham Avenue, Thoraipakkam, Chennai - 600097",
+   "deliveryEnabled": true,
+   "pickupEnabled": true,
+   "deliveryFee": 30.0,
+   "freeDeliveryAbove": 399.0,
+   "packagingFee": 10.0,
+   "minDeliveryOrder": 149.0,
+   "estimatedDeliveryMins": 30,
+   "isAcceptingOnlineOrders": true,
+   "onlineOrdersPausedUntil": null,
+   "onlinePauseReason": null,
+   "pauseSecondsLeft": 0,
+   "fssaiLicense": "12424008001234",
+   "supportPhone": null,
+   "supportEmail": null,
+   "liveKitchenLoad": "LOW",
+   "activeKitchenOrders": 0,
+   "livePickupEtaMins": 15,
+   "liveDeliveryEtaMins": 30,
+   "distanceKm": null,
+   "isWithinDeliveryRadius": null
+  }
+ ]
+}

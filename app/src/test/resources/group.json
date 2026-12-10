@@ -1,0 +1,16 @@
+{
+ "groupCart": {
+  "code": "SND-V5XKQF",
+  "status": "OPEN",
+  "fulfillmentType": "SELF_PICKUP",
+  "storeId": 1,
+  "perPersonBudgetCap": null,
+  "isHost": true,
+  "expiresAtIst": "2026-12-11T00:56:14+05:30",
+  "version": 0,
+  "orderId": null,
+  "participants": [],
+  "totals": null,
+  "splitSummary": []
+ }
+}

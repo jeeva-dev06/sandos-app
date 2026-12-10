@@ -1,0 +1,149 @@
+package com.sandos.app.state
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.sandos.app.data.ArrivalBody
+import com.sandos.app.data.CancelBody
+import com.sandos.app.data.LiveFrame
+import com.sandos.app.data.MessageBody
+import com.sandos.app.data.Order
+import com.sandos.app.data.OrderMessage
+import com.sandos.app.data.PublicTrack
+import com.sandos.app.data.ReviewBody
+import com.sandos.app.data.SupportBody
+import com.sandos.app.data.orThrow
+import com.sandos.app.data.userMessage
+import com.sandos.app.domain.ACTIVE_STATUSES
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class OrdersState(
+    val orders: List<Order> = emptyList(),
+    val loading: Boolean = false,
+    val current: Order? = null,
+    val messages: List<OrderMessage> = emptyList(),
+    val presets: List<String> = emptyList(),
+    val live: Boolean = false,
+    val track: PublicTrack? = null,
+)
+
+class OrdersViewModel(private val deps: Deps) : ViewModel() {
+    private val mutable = MutableStateFlow(OrdersState())
+    val state: StateFlow<OrdersState> = mutable
+    private var polling: Job? = null
+
+    fun clear() {
+        stopTracking()
+        mutable.value = OrdersState()
+    }
+
+    fun load() {
+        if (!deps.signedIn.value) return clear()
+        mutable.update { it.copy(loading = true) }
+        viewModelScope.safely(deps, onError = { e ->
+            mutable.update { it.copy(loading = false) }
+            deps.notice.value = e.userMessage()
+        }) {
+            val reply = deps.api.orders()
+            mutable.update { it.copy(orders = reply.orders, loading = false) }
+        }
+    }
+
+    fun setLive(connected: Boolean) = mutable.update { it.copy(live = connected) }
+
+    /** Loads one order and keeps polling it while it is in progress (a fallback for the live socket). */
+    fun track(orderId: Int) {
+        polling?.cancel()
+        if (mutable.value.current?.id != orderId) {
+            mutable.update { s -> s.copy(current = s.orders.firstOrNull { it.id == orderId }, messages = emptyList()) }
+        }
+        polling = viewModelScope.launch {
+            var first = true
+            while (isActive) {
+                refresh(orderId, reportErrors = first)
+                first = false
+                val status = mutable.value.current?.status
+                if (status != null && status !in ACTIVE_STATUSES) break
+                delay(if (mutable.value.live) 30_000 else 8_000)
+            }
+        }
+    }
+
+    fun stopTracking() {
+        polling?.cancel()
+        polling = null
+    }
+
+    private suspend fun refresh(orderId: Int, reportErrors: Boolean) {
+        try {
+            apply(deps.api.order(orderId).order)
+            val reply = deps.api.messages(orderId)
+            mutable.update { it.copy(messages = reply.messages, presets = reply.presets) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (reportErrors) deps.notice.value = e.userMessage()
+        }
+    }
+
+    private fun apply(order: Order) = mutable.update { s ->
+        s.copy(
+            current = if (s.current == null || s.current.id == order.id) order.copy(review = order.review ?: s.current?.review) else s.current,
+            orders = s.orders.map { if (it.id == order.id) order else it },
+        )
+    }
+
+    /** Applies one `/ws/app` frame. */
+    fun onFrame(frame: LiveFrame) {
+        val order = frame.order
+        val message = frame.message
+        when {
+            order != null && mutable.value.current?.id == order.id -> apply(order)
+            order != null -> mutable.update { s -> s.copy(orders = s.orders.map { if (it.id == order.id) order else it }) }
+            frame.kind == "ORDER_MESSAGE" && message != null && mutable.value.current?.id == frame.orderId ->
+                mutable.update { s -> if (s.messages.any { it.id == message.id }) s else s.copy(messages = s.messages + message) }
+        }
+    }
+
+    private fun act(orderId: Int, done: String? = null, block: suspend () -> Unit) {
+        viewModelScope.safely(deps) {
+            block()
+            refresh(orderId, reportErrors = false)
+            if (done != null) deps.notice.value = done
+        }
+    }
+
+    fun cancel(orderId: Int) = act(orderId) { apply(deps.api.cancelOrder(orderId, CancelBody()).order) }
+    fun arrival(orderId: Int, signal: String, done: String) = act(orderId, done) { apply(deps.api.arrival(orderId, ArrivalBody(signal)).order) }
+    fun send(orderId: Int, text: String) {
+        val body = text.trim().take(240)
+        if (body.isNotEmpty()) act(orderId) { deps.api.sendMessage(orderId, MessageBody(body)).orThrow() }
+    }
+    fun support(orderId: Int, body: SupportBody, done: String) = act(orderId, done) { deps.api.support(orderId, body).orThrow() }
+    fun review(orderId: Int, body: ReviewBody, done: String) = act(orderId, done) { deps.api.review(orderId, body).orThrow() }
+
+    fun publicTrack(token: String) {
+        mutable.update { it.copy(track = null) }
+        viewModelScope.safely(deps) {
+            val view = deps.api.publicTrack(token)
+            mutable.update { it.copy(track = view) }
+        }
+    }
+
+    /** Streams the GST invoice into [target]; [onReady] runs once the file is complete. */
+    fun invoice(orderId: Int, target: java.io.File, onReady: (java.io.File) -> Unit) {
+        viewModelScope.safely(deps) {
+            val body = deps.api.invoice(orderId).orThrow().body() ?: return@safely
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                target.parentFile?.mkdirs()
+                body.use { source -> target.outputStream().use { source.byteStream().copyTo(it) } }
+            }
+            onReady(target)
+        }
+    }
+}

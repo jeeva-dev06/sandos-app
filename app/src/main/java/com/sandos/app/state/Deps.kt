@@ -1,0 +1,40 @@
+package com.sandos.app.state
+
+import com.sandos.app.data.Preferences
+import com.sandos.app.data.SandosApi
+import com.sandos.app.data.TokenStore
+import com.sandos.app.data.userMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+/** What every view model needs. Tests build one around a fake server. */
+class Deps(
+    val api: SandosApi,
+    val tokens: TokenStore,
+    val prefs: Preferences,
+) {
+    /** One-line notices shown as a snackbar. */
+    val notice = MutableStateFlow<String?>(null)
+
+    /** Flips to false when the user signs out or the refresh token is rejected. */
+    val signedIn = MutableStateFlow(tokens.read() != null)
+
+    fun sessionEnded() {
+        tokens.clear()
+        signedIn.value = false
+    }
+}
+
+/** Launches [block], reporting failures as a notice instead of crashing. */
+fun CoroutineScope.safely(deps: Deps, onError: (Throwable) -> Unit = { deps.notice.value = it.userMessage() }, block: suspend () -> Unit) =
+    launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError(e)
+        }
+    }
