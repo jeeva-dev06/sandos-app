@@ -1,32 +1,35 @@
-import type { Allergen, DietaryTag, MenuItem } from '@/api/types';
-
-/** Restrictions a passport tag implies, as allergens a dish must not contain. */
-const TAG_EXCLUDES: Partial<Record<DietaryTag, Allergen[]>> = {
-  EGGLESS: ['EGG'],
-  NUT_FREE: ['NUTS'],
-  JAIN: ['ONION_GARLIC', 'EGG'],
-};
-
-export const ALLERGEN_LABEL: Record<Allergen, string> = {
-  NUTS: 'nuts',
-  DAIRY: 'dairy',
-  GLUTEN: 'gluten',
-  EGG: 'egg',
-  SOY: 'soy',
-  ONION_GARLIC: 'onion & garlic',
-};
+import { GSTIN_REGEX, type DietaryTag, type MenuItem } from '@/api/types';
 
 /**
- * Allergens in a dish that clash with the passport. Jain also excludes any
- * non-veg dish. Dishes without allergen data never warn (no false alarms).
+ * What a passport preference rules out, matched against the merchant's
+ * free-text `allergens` (v4.0 stores them as typed, e.g. "Gluten", "Dairy").
+ */
+const TAG_EXCLUDES: Partial<Record<DietaryTag, RegExp>> = {
+  EGGLESS: /\begg/i,
+  NUT_FREE: /nut|peanut|cashew|almond|pistachio|walnut/i,
+  JAIN: /onion|garlic|\begg|potato|root/i,
+  GLUTEN_FREE: /gluten|wheat|maida/i,
+  DAIRY_FREE: /dairy|milk|cheese|butter|cream|paneer|lactose/i,
+  VEGAN: /dairy|milk|cheese|butter|cream|paneer|lactose|\begg|honey/i,
+};
+
+/** Preferences that rule out every non-veg dish. */
+const VEG_ONLY_TAGS: readonly DietaryTag[] = ['JAIN', 'VEGAN', 'VEG_ONLY'];
+
+/**
+ * Allergens in a dish that clash with the passport (lower-cased, as the
+ * merchant wrote them), plus "meat" for a non-veg dish under a veg-only
+ * preference. Dishes without allergen data never warn (no false alarms).
  */
 export function passportConflicts(item: Pick<MenuItem, 'allergens' | 'isVeg'>, tags: readonly DietaryTag[]): string[] {
   const out = new Set<string>();
-  const allergens = new Set(item.allergens ?? []);
+  const allergens = (item.allergens ?? []).map((a) => a.trim()).filter(Boolean);
   for (const tag of tags) {
-    for (const a of TAG_EXCLUDES[tag] ?? []) if (allergens.has(a)) out.add(ALLERGEN_LABEL[a]);
+    const rule = TAG_EXCLUDES[tag];
+    if (!rule) continue;
+    for (const a of allergens) if (rule.test(a)) out.add(a.toLowerCase());
   }
-  if (tags.includes('JAIN') && !item.isVeg) out.add('meat');
+  if (!item.isVeg && tags.some((t) => VEG_ONLY_TAGS.includes(t))) out.add('meat');
   return [...out];
 }
 
@@ -42,8 +45,8 @@ export function menuHasDietData(items: Pick<MenuItem, 'dietaryTags'>[]): boolean
   return items.some((i) => (i.dietaryTags?.length ?? 0) > 0);
 }
 
-/** 15-character GSTIN: state code, PAN, entity number, "Z", checksum. */
-export const GSTIN_REGEX = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/** 15-character GSTIN: state code, PAN, entity number, "Z", checksum (schemas/app.py `GSTIN`). */
+export { GSTIN_REGEX };
 
 export function normaliseGstin(v: string): string {
   return v.replace(/\s+/g, '').toUpperCase();
@@ -51,20 +54,18 @@ export function normaliseGstin(v: string): string {
 
 export const isValidGstin = (v: string): boolean => GSTIN_REGEX.test(normaliseGstin(v));
 
-/** "380 kcal · 28g Protein" (protein omitted when unknown); null without macro data. */
-export function macroLine(item: Pick<MenuItem, 'macros'>): string | null {
-  const m = item.macros;
-  if (!m || !(m.kcal > 0)) return null;
-  const parts = [`${Math.round(m.kcal)} kcal`];
-  if (typeof m.proteinG === 'number' && m.proteinG > 0) parts.push(`${Math.round(m.proteinG)}g Protein`);
-  return parts.join(' · ');
+/** "380 kcal · 28g Protein" from `caloriesKcal` / `proteinG`; null without either. */
+export function macroLine(item: Pick<MenuItem, 'caloriesKcal' | 'proteinG'>): string | null {
+  const parts: string[] = [];
+  if (typeof item.caloriesKcal === 'number' && item.caloriesKcal > 0) parts.push(`${Math.round(item.caloriesKcal)} kcal`);
+  if (typeof item.proteinG === 'number' && item.proteinG > 0) parts.push(`${Math.round(item.proteinG)}g Protein`);
+  return parts.length ? parts.join(' · ') : null;
 }
 
-/** "Serves 1 · 320g"; null without portion data. */
+/** The merchant's portion text ("1 burger · 240 g"); null when blank. */
 export function portionLine(item: Pick<MenuItem, 'portionInfo'>): string | null {
-  const p = item.portionInfo;
-  if (!p || !(p.serves > 0)) return null;
-  return typeof p.grams === 'number' && p.grams > 0 ? `Serves ${p.serves} · ${Math.round(p.grams)}g` : `Serves ${p.serves}`;
+  const p = item.portionInfo?.trim();
+  return p ? p : null;
 }
 
 /**

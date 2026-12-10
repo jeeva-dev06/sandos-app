@@ -63,7 +63,7 @@ export function PassportScreen() {
           </Txt>
           <View style={styles.chips}>
             {DIETARY_TAGS.map((tag) => (
-              <Chip key={tag} testID={`passport-diet-${tag}`} label={t(`diet.${tag}`)} selected={p.dietaryTags.includes(tag)} onPress={() => p.toggleTag(tag)} />
+              <Chip key={tag} testID={`passport-diet-${tag}`} label={t(`diet.${tag}`)} selected={p.dietaryPrefs.includes(tag)} onPress={() => p.toggleTag(tag)} />
             ))}
           </View>
         </Card>

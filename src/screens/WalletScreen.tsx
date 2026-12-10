@@ -20,7 +20,7 @@ export function WalletScreen() {
   const authed = useIsAuthed();
   const q = useWallet();
   const profileBalance = useSession((s) => s.customer?.walletBalance);
-  const balance = q.data?.balance ?? (typeof profileBalance === 'number' ? profileBalance : null);
+  const balance = q.data?.walletBalance ?? (typeof profileBalance === 'number' ? profileBalance : null);
   const tx = sortWallet(q.data?.transactions ?? []);
 
   return (

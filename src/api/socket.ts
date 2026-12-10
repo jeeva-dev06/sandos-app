@@ -1,6 +1,15 @@
 import { toWebSocketUrl } from '@/config/serverUrl';
 import { log } from '@/lib/log';
-import { isWsServerEvent, WS_PATH, WS_PING_INTERVAL_MS, type WsClientFrame, type WsServerEvent } from './types';
+import {
+  groupWsPath,
+  isWsGroupFrame,
+  isWsServerEvent,
+  WS_PATH,
+  WS_PING_INTERVAL_MS,
+  type WsClientFrame,
+  type WsGroupFrame,
+  type WsServerEvent,
+} from './types';
 
 /** Shape of the RN / browser WebSocket we rely on (injectable for tests). */
 export interface SocketLike {
@@ -191,5 +200,115 @@ export class OrderSocket {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.pingTimer = null;
     this.retryTimer = null;
+  }
+}
+
+export interface GroupSocketOptions {
+  baseUrl: string;
+  code: string;
+  /** GROUP_CART_UPDATED — the caller re-GETs the cart. */
+  onUpdate: (frame: Extract<WsGroupFrame, { type: 'GROUP_CART_UPDATED' }>) => void;
+  /** Unknown / expired code (close 1008): the socket stops for good. */
+  onGone?: () => void;
+  factory?: SocketFactory;
+  pingIntervalMs?: number;
+  baseBackoffMs?: number;
+  maxBackoffMs?: number;
+}
+
+/**
+ * v4.0 shared group-cart socket, `/ws/group/{code}`. The code is the only
+ * capability: no Authorization header, no token anywhere (never in the URL).
+ * Sends the server's plain "ping" every 20 s and reconnects with backoff.
+ */
+export class GroupSocket {
+  private socket: SocketLike | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private attempts = 0;
+  private stopped = true;
+  private readonly opts: Required<Omit<GroupSocketOptions, 'onGone'>> & Pick<GroupSocketOptions, 'onGone'>;
+
+  constructor(options: GroupSocketOptions) {
+    this.opts = { factory: defaultFactory, pingIntervalMs: WS_PING_INTERVAL_MS, baseBackoffMs: 1_000, maxBackoffMs: 30_000, ...options };
+  }
+
+  get url(): string {
+    return toWebSocketUrl(this.opts.baseUrl, groupWsPath(this.opts.code));
+  }
+
+  start(): void {
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.connect();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.clearTimers();
+    const s = this.socket;
+    this.socket = null;
+    if (s) {
+      s.onclose = null;
+      try {
+        s.close(1000, 'bye');
+      } catch {
+        /* already closed */
+      }
+    }
+  }
+
+  private clearTimers(): void {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.pingTimer = null;
+    this.retryTimer = null;
+  }
+
+  private connect(): void {
+    if (this.stopped) return;
+    let socket: SocketLike;
+    try {
+      socket = this.opts.factory(this.url, { headers: {} });
+    } catch {
+      this.scheduleRetry();
+      return;
+    }
+    this.socket = socket;
+    socket.onopen = () => {
+      this.attempts = 0;
+      this.pingTimer = setInterval(() => {
+        if (socket.readyState === OPEN) socket.send('ping');
+      }, this.opts.pingIntervalMs);
+    };
+    socket.onmessage = (ev) => {
+      if (typeof ev.data !== 'string') return;
+      let frame: unknown;
+      try {
+        frame = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (isWsGroupFrame(frame) && frame.type === 'GROUP_CART_UPDATED') this.opts.onUpdate(frame);
+    };
+    socket.onerror = () => undefined;
+    socket.onclose = (ev) => {
+      this.clearTimers();
+      this.socket = null;
+      const code = (ev as { code?: number } | null)?.code;
+      if (code === 1008) {
+        this.stopped = true;
+        this.opts.onGone?.();
+        return;
+      }
+      this.scheduleRetry();
+    };
+  }
+
+  private scheduleRetry(): void {
+    if (this.stopped) return;
+    const delay = Math.min(this.opts.maxBackoffMs, this.opts.baseBackoffMs * 2 ** this.attempts);
+    this.attempts += 1;
+    this.retryTimer = setTimeout(() => this.connect(), delay);
   }
 }

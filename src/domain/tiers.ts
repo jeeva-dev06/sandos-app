@@ -1,4 +1,4 @@
-import type { CravingStreak, LoyaltyTier, MenuItem, TierProgress } from '@/api/types';
+import { STREAK_WINDOW_DAYS, type CustomerProfile, type LoyaltyTier, type MenuItem } from '@/api/types';
 
 const RANK: Record<LoyaltyTier, number> = { BRONZE: 0, SILVER: 1, GOLD: 2 };
 export const TIER_LABEL: Record<LoyaltyTier, string> = { BRONZE: 'Bronze', SILVER: 'Silver', GOLD: 'Gold' };
@@ -6,11 +6,31 @@ export const TIER_LABEL: Record<LoyaltyTier, string> = { BRONZE: 'Bronze', SILVE
 export const tierAtLeast = (have: LoyaltyTier | null | undefined, need: LoyaltyTier): boolean =>
   RANK[have ?? 'BRONZE'] >= RANK[need];
 
-/** Secret-menu dishes are those gated to a member tier. */
-export const isSecretDish = (item: Pick<MenuItem, 'memberTier'>): boolean => !!item.memberTier;
+/** Secret-menu dishes are those gated above BRONZE (`minLoyaltyTier`). */
+export const isSecretDish = (item: Pick<MenuItem, 'minLoyaltyTier'>): boolean =>
+  !!item.minLoyaltyTier && item.minLoyaltyTier !== 'BRONZE';
 
-export function canOrderSecret(item: Pick<MenuItem, 'memberTier'>, tier: LoyaltyTier | null | undefined): boolean {
-  return !item.memberTier || tierAtLeast(tier, item.memberTier);
+/** The server refuses (403) an order below the dish's tier; the app mirrors it to avoid the round trip. */
+export function canOrderSecret(item: Pick<MenuItem, 'minLoyaltyTier'>, tier: LoyaltyTier | null | undefined): boolean {
+  return !isSecretDish(item) || tierAtLeast(tier, item.minLoyaltyTier ?? 'BRONZE');
+}
+
+/** The tier ladder from GET /me (`loyaltyTier`, `completedOrders`, `nextTier`, `ordersToNextTier`). */
+export interface TierProgress {
+  current: LoyaltyTier;
+  next: LoyaltyTier | null;
+  ordersToNext: number;
+  completedOrders: number;
+}
+
+export function tierProgressFromMe(me: CustomerProfile | null | undefined): TierProgress | null {
+  if (!me || !me.loyaltyTier) return null;
+  return {
+    current: me.loyaltyTier,
+    next: me.nextTier ?? null,
+    ordersToNext: Math.max(0, me.ordersToNextTier ?? 0),
+    completedOrders: Math.max(0, me.completedOrders ?? 0),
+  };
 }
 
 /**
@@ -24,11 +44,29 @@ export function ordersToUnlock(need: LoyaltyTier, progress: TierProgress | null 
   return null;
 }
 
-/** "SILVER" → 0.0–1.0 share of the way from the current tier to the next (1 at Gold). */
+/** 0.0–1.0 share of the way from the current tier to the next (1 at Gold). */
 export function tierFraction(progress: TierProgress | null | undefined): number {
   if (!progress || !progress.next) return 1;
   const total = progress.completedOrders + progress.ordersToNext;
   return total > 0 ? Math.min(1, Math.max(0, progress.completedOrders / total)) : 0;
+}
+
+/** The craving streak from GET /me (`streakCount`, `streakGoal`, `streakBonusPoints`, `streakEndsAtIst`). */
+export interface CravingStreak {
+  count: number;
+  goal: number;
+  bonusPoints: number;
+  endsAtIst: string | null;
+}
+
+export function streakFromMe(me: CustomerProfile | null | undefined): CravingStreak | null {
+  if (!me || typeof me.streakGoal !== 'number' || !(me.streakGoal > 0)) return null;
+  return {
+    count: Math.max(0, me.streakCount ?? 0),
+    goal: me.streakGoal,
+    bonusPoints: me.streakBonusPoints ?? 0,
+    endsAtIst: me.streakEndsAtIst ?? null,
+  };
 }
 
 export interface StreakView {
@@ -39,11 +77,11 @@ export interface StreakView {
 }
 
 export function streakView(s: CravingStreak | null | undefined): StreakView | null {
-  if (!s || !(s.target > 0)) return null;
-  const count = Math.min(s.count, s.target);
+  if (!s || !(s.goal > 0)) return null;
+  const count = Math.min(s.count, s.goal);
   return {
-    filled: Array.from({ length: s.target }, (_, i) => i < count),
-    label: `${count}/${s.target} orders in ${s.windowDays} days → Free ${s.rewardPoints} pts`,
-    done: count >= s.target,
+    filled: Array.from({ length: s.goal }, (_, i) => i < count),
+    label: `${count}/${s.goal} orders in ${STREAK_WINDOW_DAYS} days → Free ${s.bonusPoints} pts`,
+    done: count >= s.goal,
   };
 }

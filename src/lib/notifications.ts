@@ -17,7 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import type * as NotificationsNS from 'expo-notifications';
-import type { PushData, UpdateMeBody } from '@/api/types';
+import { PUSH_PAYLOAD_VERSION, type PushData, type UpdateMeBody } from '@/api/types';
 import { originOf } from '@/config/serverUrl';
 import { log } from './log';
 import { StorageKeys } from './storageKeys';
@@ -139,7 +139,13 @@ function syncedKey(baseUrl: string): string {
   return `${StorageKeys.pushSyncedPrefix}${originOf(baseUrl) ?? baseUrl}`;
 }
 
-/** Registers (prompting only when asked) and PATCHes `/me {pushToken}` when the token changed. */
+/**
+ * Registers (prompting only when asked) and PATCHes
+ * `/me {pushToken, pushPayloadVersion: 2}` when the token (or the payload
+ * version this build understands) changed. v2 pushes carry progress, stage,
+ * ETA and — while OUT_FOR_DELIVERY — the delivery PIN, which is shown but
+ * never logged or persisted.
+ */
 export async function syncPushToken(opts: {
   prompt: boolean;
   baseUrl: string;
@@ -148,10 +154,11 @@ export async function syncPushToken(opts: {
   const token = await obtainPushToken({ prompt: opts.prompt });
   if (!token) return false;
   const key = syncedKey(opts.baseUrl);
-  if ((await AsyncStorage.getItem(key)) === token) return true;
+  const synced = `${token}|v${PUSH_PAYLOAD_VERSION}`;
+  if ((await AsyncStorage.getItem(key)) === synced) return true;
   try {
-    await opts.patch({ pushToken: token });
-    await AsyncStorage.setItem(key, token);
+    await opts.patch({ pushToken: token, pushPayloadVersion: PUSH_PAYLOAD_VERSION });
+    await AsyncStorage.setItem(key, synced);
     return true;
   } catch (e) {
     log.warn('notifications: token sync failed', e);

@@ -17,6 +17,7 @@ import { unlocksFreeDelivery, upsellLabel, visibleUpsells } from '@/domain/upsel
 import { applyLiveEvent } from '@/hooks/useLiveOrders';
 import { resolveMediaUrl } from '@/lib/media';
 import { __setNotificationsModule, obtainPushToken, releasePushToken, subscribeToNotifications, syncPushToken } from '@/lib/notifications';
+import { StorageKeys } from '@/lib/storageKeys';
 import { makeItem, makeNotification, makeOrder, store } from './helpers/fixtures';
 import { installFetch } from './helpers/http';
 
@@ -218,19 +219,26 @@ describe('push registration (Expo Go & emulator safe)', () => {
     expect(subscribeToNotifications({ onForeground: jest.fn(), onOpen: jest.fn() })).toEqual(expect.any(Function));
   });
 
-  test('asks once after sign-in, PATCHes /me {pushToken} once, and clears it on sign-out', async () => {
+  test('asks once after sign-in, PATCHes /me {pushToken, pushPayloadVersion: 2} once, and clears it on sign-out', async () => {
     N.requestPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted', canAskAgain: true });
     const patch = jest.fn(async () => ({}));
     await expect(syncPushToken({ prompt: true, baseUrl: BASE, patch })).resolves.toBe(true);
     expect(N.requestPermissionsAsync).toHaveBeenCalledTimes(1);
     expect(N.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: PROJECT });
-    expect(patch).toHaveBeenCalledWith({ pushToken: 'ExponentPushToken[test-device]' });
+    // v4.0 opt-in: v2 push data (progress, stage, ETA, delivery PIN while out for delivery).
+    expect(patch).toHaveBeenCalledWith({ pushToken: 'ExponentPushToken[test-device]', pushPayloadVersion: 2 });
 
     // Same token next launch → no second PATCH; permission is never re-asked.
     N.getPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted', canAskAgain: true });
     await syncPushToken({ prompt: true, baseUrl: BASE, patch });
     expect(patch).toHaveBeenCalledTimes(1);
     expect(N.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+
+    // A build synced before v4 (token stored without the version) registers once more with v2.
+    await AsyncStorage.setItem(`${StorageKeys.pushSyncedPrefix}${BASE}`, 'ExponentPushToken[test-device]');
+    await syncPushToken({ prompt: true, baseUrl: BASE, patch });
+    expect(patch).toHaveBeenCalledTimes(2);
+    expect(patch).toHaveBeenLastCalledWith({ pushToken: 'ExponentPushToken[test-device]', pushPayloadVersion: 2 });
 
     await releasePushToken({ baseUrl: BASE, patch, timeoutMs: 50 });
     expect(patch).toHaveBeenLastCalledWith({ pushToken: '' });

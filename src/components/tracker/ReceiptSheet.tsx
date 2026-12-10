@@ -13,6 +13,7 @@ const PAYMENT_LABEL: Record<CustomerOrder['paymentMethod'], string> = {
   PAY_AT_PICKUP: 'Pay at Pickup',
   ONLINE_UPI: 'UPI',
   ONLINE_CARD: 'Card',
+  WALLET: 'Sandos Wallet',
 };
 
 export function paymentLabel(order: Pick<CustomerOrder, 'paymentMethod' | 'paymentStatus'>): string {

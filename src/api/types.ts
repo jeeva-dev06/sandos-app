@@ -38,31 +38,45 @@ export const Endpoints = {
   rewards: `${API_PREFIX}/rewards`,
   applyReferral: `${API_PREFIX}/referrals/apply`,
   readNotification: (id: number) => `${API_PREFIX}/notifications/${id}/read`,
-  /* v4.0 */
+  /* v4.0 — verified against sandos-backend 11429a2 (routers/customer_app.py, routers/group_carts.py) */
+  flashDrops: `${API_PREFIX}/flash-drops`,
   savedCreations: `${API_PREFIX}/saved-creations`,
   savedCreation: (id: number) => `${API_PREFIX}/saved-creations/${id}`,
-  dishPhotos: (menuItemId: number) => `${API_PREFIX}/items/${menuItemId}/photos`,
   customerPhoto: `${API_PREFIX}/uploads/customer-photo`,
   wallet: `${API_PREFIX}/wallet`,
   plans: `${API_PREFIX}/plans`,
-  activatePlan: (code: string) => `${API_PREFIX}/plans/${encodeURIComponent(code)}/activate`,
+  activateSubscription: `${API_PREFIX}/subscriptions/activate`,
+  mySubscriptions: `${API_PREFIX}/subscriptions/me`,
   invoicePdf: (orderId: number) => `${API_PREFIX}/orders/${orderId}/invoice.pdf`,
   orderAddon: (orderId: number) => `${API_PREFIX}/orders/${orderId}/addon`,
   arrivalSignal: (orderId: number) => `${API_PREFIX}/orders/${orderId}/arrival-signal`,
-  orderChat: (orderId: number) => `${API_PREFIX}/orders/${orderId}/chat`,
+  orderMessages: (orderId: number) => `${API_PREFIX}/orders/${orderId}/messages`,
   orderSupport: (orderId: number) => `${API_PREFIX}/orders/${orderId}/support`,
+  mySupport: `${API_PREFIX}/support`,
   groupCarts: `${API_PREFIX}/group-carts`,
   groupCart: (code: string) => `${API_PREFIX}/group-carts/${encodeURIComponent(code)}`,
-  joinGroupCart: (code: string) => `${API_PREFIX}/group-carts/${encodeURIComponent(code)}/join`,
-  groupItems: (code: string, memberId: number) =>
-    `${API_PREFIX}/group-carts/${encodeURIComponent(code)}/members/${memberId}/items`,
+  groupItems: (code: string) => `${API_PREFIX}/group-carts/${encodeURIComponent(code)}/items`,
+  groupItem: (code: string, itemId: number) =>
+    `${API_PREFIX}/group-carts/${encodeURIComponent(code)}/items/${itemId}`,
   groupCheckout: (code: string) => `${API_PREFIX}/group-carts/${encodeURIComponent(code)}/checkout`,
+  /** Public, unauthenticated JSON behind the share-tracking page. */
+  publicTrack: (token: string) => `/api/v1/public/track/${encodeURIComponent(token)}`,
 } as const;
 
 /** Public browser tracking page for a share token (served by the backend, outside /api). */
 export const trackPagePath = (shareTrackToken: string) => `/track/${encodeURIComponent(shareTrackToken)}`;
 
 export const WS_PATH = '/ws/app' as const;
+/** v4.0 — shared group-cart socket. Unauthenticated (the code is the capability); no token ever travels. */
+export const groupWsPath = (code: string) => `/ws/group/${encodeURIComponent(code)}`;
+
+/**
+ * v4.0 opt-in flags. Older servers ignore unknown query params / body keys
+ * (`_In` models drop extras), so the app always sends them.
+ */
+export const CATALOG_API_VERSION = 4 as const;
+export const QUOTE_API_VERSION = 4 as const;
+export const PUSH_PAYLOAD_VERSION = 2 as const;
 
 /** Indian 10-digit mobile number (no country code). */
 export const PHONE_REGEX = /^[6-9]\d{9}$/;
@@ -77,7 +91,13 @@ export const WS_PING_INTERVAL_MS = 20_000;
 
 /** DINE_IN is v4.0 (table QR); v3.x servers accept DELIVERY | SELF_PICKUP only. */
 export type FulfillmentType = 'DELIVERY' | 'SELF_PICKUP' | 'DINE_IN';
+/** `AppPaymentMethod` — what the app may send. */
 export type PaymentMethod = 'COD' | 'PAY_AT_PICKUP' | 'ONLINE_UPI' | 'ONLINE_CARD';
+/**
+ * What an order reports. v4.0: the server sets WALLET itself when
+ * `useWalletBalance` covered the whole bill — the app never sends it.
+ */
+export type OrderPaymentMethod = PaymentMethod | 'WALLET';
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';
 export type OrderStatus =
   | 'NEW'
@@ -120,14 +140,31 @@ export interface CustomerProfile {
   email?: string | null;
   loyaltyPoints: number;
   totalOrders: number;
-  /* v4.0 passport, wallet & tier (absent on v3.x). */
-  walletBalance?: number;
-  loyaltyTier?: LoyaltyTier;
-  dietaryTags?: DietaryTag[];
+  /*
+   * v4.0 `me_to_dict` (GET / PATCH /me only — verify-otp still returns the
+   * five v3.0 keys above). All optional so a v3.x server never breaks the app.
+   */
+  dietaryPrefs?: DietaryTag[];
   defaultSpiceLevel?: SpiceLevel | null;
   companyName?: string | null;
   gstin?: string | null;
+  /** Server-held rupees; never taken from the client. */
+  walletBalance?: number;
+  loyaltyTier?: LoyaltyTier;
+  completedOrders?: number;
+  nextTier?: LoyaltyTier | null;
+  ordersToNextTier?: number;
+  /** Completed orders inside the live 14-day window (0 when it lapsed). */
+  streakCount?: number;
+  /** 3 */
+  streakGoal?: number;
+  /** 75 points */
+  streakBonusPoints?: number;
+  streakEndsAtIst?: string | null;
   flashDropsOptIn?: boolean;
+  pushPayloadVersion?: PushPayloadVersion;
+  referralCode?: string;
+  activeSubscriptions?: Subscription[];
 }
 
 export interface VerifyOtpResponse {
@@ -176,11 +213,6 @@ export interface StoreBranch {
   activeKitchenOrders?: number | null;
   livePickupEtaMins?: number | null;
   liveDeliveryEtaMins?: number | null;
-  /* v4.0 */
-  dineInEnabled?: boolean;
-  /** IST hour the kitchen opens (0–23). */
-  openingHour?: number | null;
-  closingHour?: number | null;
 }
 
 export interface StoresResponse {
@@ -190,8 +222,6 @@ export interface StoresResponse {
 export interface Category {
   id: number;
   name: string;
-  /** v4.0 — Tamil name; "" or absent falls back to `name`. */
-  nameTa?: string | null;
   displayOrder: number;
   availableFromHour?: number | null;
   availableToHour?: number | null;
@@ -238,17 +268,24 @@ export interface MenuItem {
   availableFromHour?: number | null;
   availableToHour?: number | null;
   modifierGroups: ModifierGroup[];
-  /* v4.0 — all optional; v3.x catalogs omit them. */
+  /*
+   * v4.0 `item_to_app_v4` (only with ?apiVersion=4) — all optional; v3.x
+   * catalogs omit them.
+   */
+  /** Tamil name; null falls back to `name`. */
   nameTa?: string | null;
   descriptionTa?: string | null;
-  portionInfo?: PortionInfo | null;
-  macros?: Macros | null;
   dietaryTags?: DietaryTag[];
-  allergens?: Allergen[];
-  /** Secret-menu dish: orderable only at or above this tier. */
-  memberTier?: Exclude<LoyaltyTier, 'BRONZE'> | null;
-  /** Verified customer photo count (the gallery loads from /items/{id}/photos). */
-  photoCount?: number;
+  /** Free text set by the merchant, e.g. ["Gluten", "Dairy"]. */
+  allergens?: string[];
+  /** Free text, e.g. "1 burger · 240 g". */
+  portionInfo?: string | null;
+  caloriesKcal?: number | null;
+  proteinG?: number | null;
+  /** Secret-menu tier: orders below it are refused with 403. "BRONZE" = everyone. */
+  minLoyaltyTier?: LoyaltyTier;
+  /** Newest verified customer photos (server-relative /uploads/c_….jpg), at most 4. */
+  verifiedPhotos?: string[];
 }
 
 export interface Offer {
@@ -279,12 +316,11 @@ export interface CatalogResponse {
   serverDateIst: string;
   /** Full ISO-8601 with offset, e.g. "2026-12-09T19:05:12+05:30". */
   serverTimeIst: string;
-  /* v4.0 */
-  isStoreOpen?: boolean;
-  /** Next opening time when closed (ISO IST). */
-  opensAtIst?: string | null;
+  /* v4.0 — only with ?apiVersion=4 */
   daypartContext?: DaypartContext | null;
   activeFlashDrops?: FlashDrop[];
+  /** The Bearer caller's tier (the response then carries `Vary: Authorization`); null when signed out. */
+  customerTier?: LoyaltyTier | null;
 }
 
 /**
@@ -323,23 +359,45 @@ export interface OrderLineInput {
   tag?: string;
 }
 
-/** v4.0 checkout extras, shared by /quote and /orders. Every key is optional. */
-export interface CheckoutExtras {
-  /** DINE_IN only. */
+/**
+ * v4.0 `AppQuoteIn` additions. `apiVersion >= 4` (or any of the three
+ * wallet / flash / meal-pack keys) returns the extended quote every time.
+ */
+export interface QuoteV4Extras {
+  apiVersion?: number;
+  /** `^[A-Za-z0-9-]{1,10}$`; only kept for DINE_IN. */
   tableNumber?: string | null;
-  /** Eco default: false. */
-  cutleryRequested?: boolean;
-  saucesOnSide?: boolean;
-  /** Extra dip cups (0–6). */
-  extraDips?: number;
-  useWallet?: boolean;
+  /** Signed in only: the server takes min(balance, grandTotal). */
+  useWalletBalance?: boolean;
+  flashDropId?: number | null;
+  /** Signed in only (401 otherwise); 409 without a pack credit left. */
   useMealPackCredit?: boolean;
-  recipient?: { name: string; phone: string } | null;
-  gift?: { hidePrices: boolean; note: string } | null;
-  gstInvoice?: { companyName: string; gstin: string } | null;
 }
 
-export interface QuoteRequest extends CheckoutExtras {
+/** v4.0 `AppOrderIn` checkout extras (orders only). Every key is optional. */
+export interface OrderV4Extras {
+  /** Eco default: false. */
+  includeCutlery?: boolean;
+  sauceOnSide?: boolean;
+  /** ≤ 5 dip names, each ≤ 40 chars. */
+  dipSelections?: string[];
+  isGift?: boolean;
+  /** ≤ 240; kept only when isGift. */
+  giftNote?: string | null;
+  hidePricesOnReceipt?: boolean;
+  /** ≤ 160; defaults to the profile's companyName. */
+  billingCompanyName?: string | null;
+  /** GSTIN_REGEX; defaults to the profile's gstin. */
+  billingGstin?: string | null;
+  /** ≤ 120 — "ordering for someone else". */
+  recipientName?: string | null;
+  /** PHONE_REGEX */
+  recipientPhone?: string | null;
+}
+
+export type CheckoutExtras = QuoteV4Extras & OrderV4Extras;
+
+export interface QuoteRequest extends QuoteV4Extras {
   storeCode: string;
   fulfillmentType: FulfillmentType;
   items: OrderLineInput[];
@@ -369,17 +427,17 @@ export interface QuoteResponse {
   directSavingsVsAggregator: number;
   appliedOfferCode?: string | null;
   offerEligibility: OfferEligibility[];
-  /* v4.0 */
-  walletApplied?: number;
-  walletBalance?: number;
-  /** True when an active Sandos Pass zeroed the delivery fee. */
-  passFreeDelivery?: boolean;
-  mealPackCreditApplied?: boolean;
+  /* v4.0 — present when the request opted in (apiVersion 4) or a pass waived delivery. */
+  flashDropId?: number | null;
+  flashDropDiscount?: number;
   mealPackDiscount?: number;
-  mealsRemaining?: number | null;
-  extraDipsFee?: number;
-  /** grandTotal minus walletApplied. */
+  /** True when an active Sandos Pass zeroed the delivery fee. */
+  deliveryFeeWaivedByPass?: boolean;
+  walletBalance?: number;
+  walletAmountUsed?: number;
+  /** grandTotal − walletAmountUsed. */
   amountPayable?: number;
+  customerTier?: LoyaltyTier | null;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -391,13 +449,20 @@ export interface UpdateMeBody {
   email?: string;
   /** Expo push token; "" clears it (e.g. on logout). */
   pushToken?: string;
-  /* v4.0 passport */
-  dietaryTags?: DietaryTag[];
+  /* v4.0 `MeUpdate` — passport, corporate profile, opt-ins */
+  /** ≤ 10 of DIETARY_TAGS. */
+  dietaryPrefs?: DietaryTag[];
   defaultSpiceLevel?: SpiceLevel | null;
+  /** ≤ 160; "" clears. */
   companyName?: string;
+  /** GSTIN_REGEX; "" clears. */
   gstin?: string;
   flashDropsOptIn?: boolean;
+  /** 2 = rich push (progress, ETA, stage, delivery PIN). */
+  pushPayloadVersion?: PushPayloadVersion;
 }
+
+export type PushPayloadVersion = 1 | 2;
 
 /**
  * GET/PATCH /me answer with the bare CustomerProfile. The wrapped form is kept
@@ -420,7 +485,10 @@ export interface Address {
   lat?: number | null;
   lng?: number | null;
   isDefault: boolean;
-  /** v4.0 — gate / entrance photo (server-relative). */
+  /* v4.0 */
+  /** ≤ 6 of DELIVERY_PRESETS — shown to the rider. */
+  deliveryPresets?: DeliveryPreset[];
+  /** Gate / entrance photo: CUSTOMER_PHOTO_REGEX (uploaded first). */
   gatePhotoUrl?: string | null;
 }
 
@@ -443,7 +511,7 @@ export interface FavoritesMutationBody {
   menuItemIds: number[];
 }
 
-export interface PlaceOrderBody extends CheckoutExtras {
+export interface PlaceOrderBody extends QuoteV4Extras, OrderV4Extras {
   clientOrderId: string;
   storeCode: string;
   fulfillmentType: FulfillmentType;
@@ -523,7 +591,7 @@ export interface CustomerOrder {
   orderChannel: 'APP';
   fulfillmentType: FulfillmentType;
   status: OrderStatus;
-  paymentMethod: PaymentMethod;
+  paymentMethod: OrderPaymentMethod;
   paymentStatus: PaymentStatus;
   subtotal: number;
   comboDiscount: number;
@@ -549,23 +617,50 @@ export interface CustomerOrder {
   deliveryPin?: string | null;
   /** v3.1 — the customer's own review, with any reply from the branch (GET /orders/{id} only). */
   review?: OrderReview | null;
-  /* v4.0 tracker extras — all optional. */
+  /*
+   * v4.0 `order_v4_fields` — the customer's own order only (never kiosk or
+   * public channels). All optional so a v3.x server never breaks the app.
+   */
+  /** DINE_IN only, else null. */
   tableNumber?: string | null;
-  /** Public token for `<server>/track/<token>`. */
-  shareTrackToken?: string | null;
-  sealVerified?: boolean;
-  /** Set when the kitchen ran late and an apology credit went to the wallet. */
-  delayApologySentAt?: string | null;
-  delayApologyCredit?: number | null;
-  doorstepPhotoUrl?: string | null;
-  arrivalSignal?: ArrivalSignal | null;
-  /** End of the grace add-on window; the app falls back to createdAtIst + 180 s. */
-  addonWindowEndsAtIst?: string | null;
-  completedAtIst?: string | null;
-  walletApplied?: number;
+  walletAmountUsed?: number;
+  /** grandTotal − walletAmountUsed. */
+  amountPayable?: number;
+  flashDiscount?: number;
+  mealPackDiscount?: number;
+  includeCutlery?: boolean;
+  sauceOnSide?: boolean;
+  dipSelections?: string[];
   isGift?: boolean;
+  giftNote?: string | null;
+  hidePricesOnReceipt?: boolean;
+  billingCompanyName?: string | null;
+  billingGstin?: string | null;
   recipientName?: string | null;
-  gstInvoice?: { companyName: string; gstin: string } | null;
+  recipientPhone?: string | null;
+  /** ≥ 24 chars; the public page is `shareTrackUrl` on the server origin. */
+  shareTrackToken?: string | null;
+  /** "/track/<token>" (server-relative). */
+  shareTrackUrl?: string | null;
+  pickupArrivalSignal?: ArrivalSignal | null;
+  pickupArrivalAtIst?: string | null;
+  sealVerified?: boolean;
+  packingVerifiedAtIst?: string | null;
+  /** ETA quoted when the order was placed (drives the delay apology). */
+  quotedEtaMins?: number | null;
+  /** `progress.view` — 0–100 for the progress bar. */
+  progressPercent?: number;
+  stageLabel?: string;
+  etaMins?: number | null;
+  addonCount?: number;
+  /** Server verdict: grace window open, < 3 add-ons, NEW/PREPARING, UNPAID. */
+  canAddItems?: boolean;
+  addonWindowEndsAtIst?: string | null;
+  /** Live only while OUT_FOR_DELIVERY and the rider has shared a fix. */
+  riderLocation?: RiderLocation | null;
+  doorstepPhotoUrl?: string | null;
+  /** "/api/v1/app/orders/<id>/invoice.pdf" (Bearer required). */
+  invoicePdfUrl?: string | null;
 }
 
 export interface OrderResponse {
@@ -591,11 +686,19 @@ export interface CancelOrderBody {
   reason?: string;
 }
 
-/** v4.0 private per-dish feedback (kitchen only, never public). */
-export interface DishRatingInput {
-  orderLineId: string;
-  thumbsUp: boolean;
-  tags: string[];
+/** v4.0 `DishFeedbackIn` — private per-dish thumbs (kitchen insights only, never public). */
+export interface DishFeedbackInput {
+  /** Numeric catalog id of a dish on this order (422 otherwise). */
+  menuItemId: number;
+  isPositive: boolean;
+  /** ≤ 6, each ≤ 30 chars. */
+  tags?: string[];
+}
+
+/** v4.0 `ReviewPhotoIn` — an uploaded photo, optionally pinned to a dish. */
+export interface ReviewPhotoInput {
+  url: string;
+  menuItemId?: number | null;
 }
 
 export interface ReviewBody {
@@ -604,8 +707,10 @@ export interface ReviewBody {
   tags?: string[];
   comment?: string | null;
   /* v4.0 — ignored by v3.x servers. */
-  dishRatings?: DishRatingInput[];
-  photoUrl?: string | null;
+  /** ≤ 3; each a CUSTOMER_PHOTO_REGEX url or {url, menuItemId}. */
+  photos?: (string | ReviewPhotoInput)[];
+  /** ≤ 30 */
+  dishFeedback?: DishFeedbackInput[];
 }
 
 export interface OrderReview {
@@ -619,6 +724,8 @@ export interface OrderReview {
   /** v3.1 — the branch's public reply, if any. */
   merchantReply: string | null;
   repliedAtIst: string | null;
+  /** v4.0 — the review's photo urls. */
+  photos?: string[];
 }
 
 export interface ReviewResponse {
@@ -695,6 +802,18 @@ export interface PushData {
   /** App route to open, e.g. "/tracker/42" or "/rewards". */
   route?: string;
   points?: number;
+  /* v4.0 */
+  flashDropId?: number;
+  planCode?: string;
+  /*
+   * Push payload v2 (PATCH /me pushPayloadVersion=2) — on the push itself
+   * only, never stored in the inbox row.
+   */
+  progressPercent?: number;
+  stageLabel?: string;
+  etaMins?: number | null;
+  /** Only while OUT_FOR_DELIVERY. Never logged or persisted by the app. */
+  deliveryPin?: string;
 }
 
 export interface CustomerNotification {
@@ -719,7 +838,14 @@ export interface ReadAllResponse {
 }
 
 /** `LOYALTY_TX_TYPES` in models/customer.py. */
-export type LoyaltyTxType = 'EARN' | 'REDEEM' | 'CANCEL_REVERSAL' | 'ADMIN_ADJUST' | 'REFERRAL_BONUS';
+export type LoyaltyTxType =
+  | 'EARN'
+  | 'REDEEM'
+  | 'CANCEL_REVERSAL'
+  | 'ADMIN_ADJUST'
+  | 'REFERRAL_BONUS'
+  /** v4.0 — 75 points for 3 completed orders inside 14 days. */
+  | 'STREAK_BONUS';
 
 export interface LoyaltyTransaction {
   id: number;
@@ -744,12 +870,8 @@ export interface RewardsSummary {
   /** True once this account has linked someone's code. */
   referredBy: boolean;
   referralRewarded: boolean;
-  /** Newest first, at most 50. */
+  /** Newest first, at most 50. Tier and streak live on GET /me in v4.0. */
   transactions: LoyaltyTransaction[];
-  /* v4.0 — tier ladder and craving streak (absent on v3.1). */
-  tier?: LoyaltyTier;
-  tierProgress?: TierProgress | null;
-  streak?: CravingStreak | null;
 }
 
 /** `ReferralApplyIn` — 6–20 chars of `[A-Za-z0-9-]`; the server adds "SANDOS-" when missing. */
@@ -778,318 +900,470 @@ export const REFERRAL_CODE_REGEX = /^SANDOS-[A-Z0-9]{6}$/;
 
 export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD';
 export const LOYALTY_TIERS: readonly LoyaltyTier[] = ['BRONZE', 'SILVER', 'GOLD'] as const;
+/** `STREAK_WINDOW_DAYS` in core/config.py (not sent on the wire). */
+export const STREAK_WINDOW_DAYS = 14;
 
-export type DietaryTag = 'EGGLESS' | 'JAIN' | 'HIGH_PROTEIN' | 'NUT_FREE';
-export const DIETARY_TAGS: readonly DietaryTag[] = ['EGGLESS', 'JAIN', 'HIGH_PROTEIN', 'NUT_FREE'] as const;
+/** `DIETARY_TAGS` in schemas/app.py (passport prefs and dish tags share one list). */
+export type DietaryTag =
+  | 'EGGLESS'
+  | 'HIGH_PROTEIN'
+  | 'JAIN'
+  | 'NUT_FREE'
+  | 'VEGAN'
+  | 'GLUTEN_FREE'
+  | 'DAIRY_FREE'
+  | 'LOW_CARB'
+  | 'VEG_ONLY';
+export const DIETARY_TAGS: readonly DietaryTag[] = [
+  'EGGLESS',
+  'HIGH_PROTEIN',
+  'JAIN',
+  'NUT_FREE',
+  'VEGAN',
+  'GLUTEN_FREE',
+  'DAIRY_FREE',
+  'LOW_CARB',
+  'VEG_ONLY',
+] as const;
+/** PATCH /me accepts at most this many dietaryPrefs. */
+export const MAX_DIETARY_PREFS = 10;
 
-export type Allergen = 'NUTS' | 'DAIRY' | 'GLUTEN' | 'EGG' | 'SOY' | 'ONION_GARLIC';
+/** `DELIVERY_PRESETS` in schemas/app.py — rider-facing handoff instructions on an address. */
+export type DeliveryPreset =
+  | 'LEAVE_AT_SECURITY'
+  | 'LEAVE_AT_DOOR'
+  | 'NO_BELL'
+  | 'CALL_ON_ARRIVAL'
+  | 'HAND_TO_ME'
+  | 'PET_AT_HOME';
+export const DELIVERY_PRESETS: readonly DeliveryPreset[] = [
+  'LEAVE_AT_SECURITY',
+  'LEAVE_AT_DOOR',
+  'NO_BELL',
+  'CALL_ON_ARRIVAL',
+  'HAND_TO_ME',
+  'PET_AT_HOME',
+] as const;
+export const MAX_DELIVERY_PRESETS = 6;
 
-export type Daypart = 'BREAKFAST' | 'LUNCH' | 'EVENING' | 'DINNER' | 'LATE_NIGHT';
+/** `GSTIN` in schemas/app.py. */
+export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/** `CUSTOMER_PHOTO` in schemas/app.py — what /uploads/customer-photo returns. */
+export const CUSTOMER_PHOTO_REGEX = /^\/uploads\/c_[0-9a-f]{32}\.(jpg|jpeg|png|webp)$/;
+/** `tableNumber` pattern on AppQuoteIn. */
+export const TABLE_NUMBER_REGEX = /^[A-Za-z0-9-]{1,10}$/;
 
+/** `DAYPARTS` in services/catalog.py (IST hours). */
+export type Daypart = 'MORNING' | 'LUNCH' | 'EVENING' | 'LATE_NIGHT';
+
+/** `daypart_context(store)` */
 export interface DaypartContext {
-  daypart: Daypart;
-  /** e.g. "Lunch Express" */
-  label: string;
-  /** e.g. "Good afternoon" */
-  greeting?: string | null;
-  /** Category the hero shortcut opens. */
-  categoryId?: number | null;
+  currentDaypart: Daypart;
+  /** e.g. "Lunch time" */
+  greeting: string;
+  /** e.g. "Hearty burgers and meals, made to order." (or the opening time when closed) */
+  subtitle: string;
+  isStoreOpen: boolean;
+  /** Next opening (ISO IST, e.g. "2026-12-10T10:00:00+05:30"); null while open. */
+  nextOpenTimeIst: string | null;
+  openingHourIst: number;
+  closingHourIst: number;
 }
 
-export interface PortionInfo {
-  serves: number;
-  grams?: number | null;
-}
-
-export interface Macros {
-  kcal: number;
-  proteinG?: number | null;
-  carbsG?: number | null;
-  fatG?: number | null;
-}
-
+/* Flash drops — `flash_drops.to_dict` */
 export interface FlashDrop {
   id: number;
   menuItemId: number;
   title: string;
-  flashPrice: number;
-  originalPrice: number;
-  stockLeft: number;
-  /** ISO-8601 IST end of the drop. */
-  endsAtIst: string;
+  /** Off the dish's own price; the server prices it at quote time. */
+  discountPercent: number;
+  totalQty: number;
+  remainingQty: number;
+  startsAtIst: string;
+  expiresAtIst: string;
+  /** Seconds left when the server answered. */
+  secondsLeft: number;
+  isActive: boolean;
+  isLive: boolean;
+  createdBy?: string | null;
+  /** Present when the dish is known. */
+  itemName?: string;
+  imageUrl?: string | null;
 }
 
-export interface TierProgress {
-  current: LoyaltyTier;
-  next: LoyaltyTier | null;
-  /** Completed orders still needed for `next`. */
-  ordersToNext: number;
-  /** Completed orders counted toward the tier. */
-  completedOrders: number;
+export interface FlashDropsResponse {
+  flashDrops: FlashDrop[];
+  serverTimeIst: string;
 }
 
-export interface CravingStreak {
-  /** Orders in the current window. */
-  count: number;
-  /** Orders that complete the streak (3). */
-  target: number;
-  windowDays: number;
-  rewardPoints: number;
-  /** When the current window closes (ISO IST), null before the first order. */
-  windowEndsAtIst?: string | null;
-}
-
-/* Saved custom creations ("My Usual") */
+/* Saved custom creations ("My Usual") — `creation_to_dict` */
 export interface SavedCreation {
   id: number;
-  name: string;
+  label: string;
+  storeId: number;
   menuItemId: number;
   optionIds: number[];
-  tag: string;
+  /** KOT tag, ≤ 80. */
+  itemTag: string | null;
+  itemName: string | null;
+  price: number | null;
+  imageUrl: string | null;
+  isAvailable: boolean;
   createdAtIst: string;
 }
 
+/** `SavedCreationIn` — store-scoped. */
 export interface SavedCreationInput {
-  name: string;
+  storeCode: string;
+  /** 1–120 */
+  label: string;
   menuItemId: number;
-  optionIds: number[];
-  tag?: string;
+  /** ≤ 20, each must belong to the dish (422 otherwise). */
+  optionIds?: number[];
+  itemTag?: string | null;
 }
 
 export interface SavedCreationsResponse {
   creations: SavedCreation[];
 }
 
-/* Customer photos */
-export type CustomerPhotoPurpose = 'GATE' | 'SUPPORT' | 'REVIEW';
+export interface SavedCreationResponse {
+  creation: SavedCreation;
+}
 
+/* Customer photos — POST /uploads/customer-photo (multipart field `file` only) */
 export interface CustomerPhotoUpload {
-  /** Server-relative, e.g. "/uploads/customer/3f9a.jpg". */
+  /** "/uploads/c_<32 hex>.<jpg|jpeg|png|webp>" — matches CUSTOMER_PHOTO_REGEX. */
   url: string;
 }
 
-export interface DishPhoto {
-  id: number;
-  url: string;
-  customerName?: string | null;
-  createdAtIst: string;
-}
-
-export interface DishPhotosResponse {
-  photos: DishPhoto[];
-}
-
-/* Sandos Wallet */
-export type WalletTxType = 'SUPPORT_REFUND' | 'ORDER_PAYMENT' | 'APOLOGY_CREDIT' | 'CANCEL_REFUND' | 'ADMIN_ADJUST';
+/* Sandos Wallet — `wallet.summary` */
+/** `WALLET_TX_TYPES` in models/commerce.py. */
+export type WalletTxType =
+  | 'SUPPORT_REFUND'
+  | 'ORDER_PAYMENT'
+  | 'CANCEL_REFUND'
+  | 'ADMIN_CREDIT'
+  | 'APOLOGY_CREDIT'
+  | 'SUBSCRIPTION_PURCHASE';
 
 export interface WalletTransaction {
   id: number;
   type: WalletTxType;
-  /** Signed rupees: +149 credited, -80 spent. */
+  /** Signed rupees: +149 credited, −80 spent. */
   amountDelta: number;
   balanceAfter: number;
-  note: string;
+  note: string | null;
   orderId: number | null;
   createdAtIst: string;
 }
 
 export interface WalletSummary {
-  balance: number;
+  walletBalance: number;
+  /** Newest first, at most 50. */
   transactions: WalletTransaction[];
 }
 
-/* Sandos Pass & Lunch Packs */
-export type PlanKind = 'DELIVERY_PASS' | 'MEAL_PACK';
+/* Sandos Pass & meal packs — `subscriptions.plan_to_dict` / `sub_to_dict` */
+/** `PLAN_TYPES` in models/commerce.py. */
+export type PlanType = 'FREE_DELIVERY_PASS' | 'MEAL_PACK';
+export type SubscriptionStatus = 'ACTIVE' | 'EXPIRED' | 'CANCELLED';
+export type PaidVia = 'WALLET' | 'PILOT' | 'ADMIN';
 
 export interface Plan {
-  code: string;
-  kind: PlanKind;
-  title: string;
-  description: string;
-  price: number;
-  validityDays: number;
-  /** MEAL_PACK only. */
-  meals?: number | null;
-}
-
-export interface Subscription {
   id: number;
-  planCode: string;
-  kind: PlanKind;
-  status: 'ACTIVE' | 'EXPIRED' | 'USED_UP';
-  mealsRemaining?: number | null;
-  expiresAtIst: string;
+  /** e.g. "SANDOS_PASS", "OFFICE_LUNCH_5" */
+  code: string;
+  name: string;
+  planType: PlanType;
+  price: number;
+  durationDays: number;
+  /** MEAL_PACK: meals included. */
+  mealCredits: number | null;
+  /** MEAL_PACK: most one credit takes off a meal. */
+  maxMealValue: number | null;
+  storeId: number | null;
+  isActive: boolean;
 }
 
 export interface PlansResponse {
   plans: Plan[];
+}
+
+export interface Subscription {
+  id: number;
+  plan: Plan;
+  status: SubscriptionStatus;
+  remainingMeals: number | null;
+  pricePaid: number;
+  paidVia: PaidVia;
+  startsAtIst: string;
+  expiresAtIst: string;
+}
+
+export interface MySubscriptionsResponse {
+  /** Newest first, at most 20. */
+  subscriptions: Subscription[];
   active: Subscription[];
+}
+
+/** `ActivatePlanIn` — WALLET (default) debits the wallet; PILOT only on pilot servers (402 otherwise). */
+export interface ActivatePlanBody {
+  planCode: string;
+  paymentMode?: 'WALLET' | 'PILOT';
 }
 
 export interface ActivatePlanResponse {
   subscription: Subscription;
-  walletBalance?: number;
+  walletBalance: number;
 }
 
-/* Grace add-on (3-minute "Forgot something?") */
+/* Grace add-on (3-minute "Forgot something?") — `AddonIn` */
 export interface AddonBody {
+  /** 1–10 lines. */
   items: OrderLineInput[];
 }
 
 export interface AddonResponse {
   order: CustomerOrder;
-  /** What the add-on added to the bill (no extra delivery fee). */
-  addonTotal: number;
 }
 
-/** Window after placement during which the add-on route accepts items. */
+/** `GRACE_ADDON_SECONDS` / `GRACE_ADDON_MAX` in core/config.py. */
 export const GRACE_ADDON_SECONDS = 180;
+export const GRACE_ADDON_MAX = 3;
 
-/* Pickup arrival signal */
+/* Pickup arrival signal — `ArrivalSignalIn` (pickup orders only, 409 otherwise) */
 export type ArrivalSignal = 'FIVE_MINS_AWAY' | 'ARRIVED';
 
 export interface ArrivalSignalResponse {
-  ok: boolean;
-  signal: ArrivalSignal;
-  signalledAtIst: string;
+  order: CustomerOrder;
 }
 
-/* Quick chat */
-export type ChatSender = 'CUSTOMER' | 'KITCHEN' | 'RIDER';
+/* Rider location (`order_v4_fields.riderLocation`) */
+export interface RiderLocation {
+  lat: number;
+  lng: number;
+  updatedAtIst: string | null;
+}
 
-export interface ChatMessage {
+/* Quick chat — `message_to_dict` */
+/** `MESSAGE_ROLES` in models/commerce.py. */
+export type MessageSenderRole = 'CUSTOMER' | 'KITCHEN' | 'RIDER';
+
+export interface OrderMessage {
   id: number;
   orderId: number;
-  sender: ChatSender;
-  text: string;
+  senderRole: MessageSenderRole;
+  senderLabel: string | null;
+  body: string;
   createdAtIst: string;
 }
 
-export interface ChatResponse {
-  messages: ChatMessage[];
+export interface OrderMessagesResponse {
+  messages: OrderMessage[];
+  /** One-tap phrases for the customer. */
+  presets: string[];
 }
 
-/** Max length of a custom quick-chat message. */
-export const CHAT_MAX_LEN = 120;
+/** `MessageIn` — whitespace is collapsed server-side; 1–240 chars. Closed once COMPLETED (409). */
+export interface OrderMessageBody {
+  body: string;
+}
 
-/* Support tickets */
-export type SupportIssue = 'MISSING' | 'SPILLED' | 'WRONG_ITEM' | 'COLD';
-export type SupportStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
+export interface OrderMessageResponse {
+  message: OrderMessage;
+}
+
+export const MESSAGE_MAX_LEN = 240;
+
+/* Self-service support — `SupportIn` / `ticket_to_dict` */
+/** `SUPPORT_ISSUES` in models/commerce.py. */
+export type SupportIssue = 'MISSING' | 'SPILLED' | 'WRONG_ITEM' | 'COLD' | 'OTHER';
+/** `SUPPORT_STATUSES` in models/commerce.py. */
+export type SupportStatus = 'OPEN' | 'RESOLVED_WALLET' | 'RESOLVED_NOTE' | 'REJECTED';
+
+/** The affectedItemName for an issue with the whole order (matched case-insensitively). */
+export const WHOLE_ORDER = 'Whole order';
 
 export interface SupportTicketBody {
-  /** `OrderLineSummary.id` of the affected line. */
-  orderLineId: string;
-  issue: SupportIssue;
-  note?: string;
+  /** 1–160: a dish name from this order (case-insensitive) or WHOLE_ORDER — 422 otherwise. */
+  affectedItemName: string;
+  issueType: SupportIssue;
+  /** ≤ 400 */
+  description?: string | null;
+  /** CUSTOMER_PHOTO_REGEX — uploaded first. */
   photoUrl?: string | null;
 }
 
 export interface SupportTicket {
   id: number;
   orderId: number;
-  orderLineId: string;
-  issue: SupportIssue;
+  /** Canonical dish name (or "Whole order"). */
+  affectedItemName: string;
+  issueType: SupportIssue;
+  description: string | null;
+  photoUrl: string | null;
   status: SupportStatus;
-  /** e.g. "₹149 credited to your Sandos Wallet" */
-  resolution?: string | null;
-  creditAmount?: number | null;
+  /** Set when RESOLVED_WALLET. */
+  refundAmount: number | null;
+  resolutionNote: string | null;
   createdAtIst: string;
-  resolvedAtIst?: string | null;
+  resolvedAtIst: string | null;
+  /* GET /support only (joined with the order). */
+  tokenNumber?: string;
+  invoiceNumber?: string;
+  orderTotal?: number;
+}
+
+export interface SupportTicketResponse {
+  ticket: SupportTicket;
 }
 
 export interface SupportTicketsResponse {
   tickets: SupportTicket[];
 }
 
-/** Support opens for this long after an order is completed. */
+/** `SUPPORT_WINDOW_HOURS`: issues open for this long after completion; ≤ 3 per order. */
 export const SUPPORT_WINDOW_HOURS = 2;
+export const SUPPORT_MAX_PER_ORDER = 3;
 
-/* Group carts */
-export type GroupCartStatus = 'OPEN' | 'ORDERED' | 'CLOSED';
+/* Group carts — routers/group_carts.py, `group_carts.view` */
+/** `GROUP_CART_STATUSES` in models/commerce.py. */
+export type GroupCartStatus = 'OPEN' | 'LOCKED' | 'CHECKED_OUT' | 'EXPIRED';
 
-export interface GroupLine {
+export interface GroupCartLine {
+  /** Line id — the target of DELETE …/items/{id}. */
+  id: number;
   menuItemId: number;
+  name: string | null;
   quantity: number;
   optionIds: number[];
-  tag: string;
-  name: string;
+  note: string | null;
   unitPrice: number;
   lineTotal: number;
 }
 
-export interface GroupMember {
-  id: number;
-  name: string;
-  isHost: boolean;
-  items: GroupLine[];
+export interface GroupParticipant {
+  participantName: string;
+  itemsTotal: number;
+  /** Null when the cart has no per-person cap. */
+  remainingBudget: number | null;
+  items: GroupCartLine[];
+}
+
+export interface GroupCartTotals {
   subtotal: number;
+  discount: number;
+  deliveryFee: number;
+  packagingFee: number;
+  cgst: number;
+  sgst: number;
+  grandTotal: number;
+}
+
+/** Each participant pays their dishes plus a proportional share; shares add up to grandTotal exactly. */
+export interface GroupSplitShare {
+  participantName: string;
+  itemsTotal: number;
+  shareOfFeesAndTax: number;
+  totalOwed: number;
 }
 
 export interface GroupCart {
-  /** 6 characters, e.g. "K7Q2XM". */
+  /** "SND-" + 6 characters from the referral alphabet, e.g. "SND-7K2QXM". */
   code: string;
-  storeCode: string;
-  fulfillmentType: FulfillmentType;
   status: GroupCartStatus;
-  /** Per-person cap in rupees; null = no cap. */
-  budgetPerPerson: number | null;
-  members: GroupMember[];
-  orderId?: number | null;
-  createdAtIst: string;
+  fulfillmentType: GroupFulfillment;
+  storeId: number;
+  perPersonBudgetCap: number | null;
+  /** True for the signed-in host only. */
+  isHost: boolean;
+  expiresAtIst: string | null;
+  /** Bumped on every change (matches GROUP_CART_UPDATED.version). */
+  version: number;
+  orderId: number | null;
+  /** Names only — the server never exposes phone numbers here. */
+  participants: GroupParticipant[];
+  /** Null when empty; `{error}` when a dish sold out meanwhile. */
+  totals: GroupCartTotals | { error: string } | null;
+  splitSummary: GroupSplitShare[];
 }
 
+export type GroupFulfillment = 'DELIVERY' | 'SELF_PICKUP' | 'DINE_IN';
+
+/** `GroupCartIn` (auth required). */
 export interface CreateGroupCartBody {
   storeCode: string;
-  fulfillmentType: FulfillmentType;
-  hostName: string;
-  budgetPerPerson?: number | null;
+  fulfillmentType: GroupFulfillment;
+  /** > 0; omit for no cap. */
+  perPersonBudgetCap?: number | null;
+  /** 1–60, server default "Host". */
+  hostName?: string;
 }
 
-export interface JoinGroupCartBody {
-  name: string;
-}
-
-/** Create and join answer with the cart plus this device's member credentials. */
-export interface GroupMembership {
-  cart: GroupCart;
-  memberId: number;
-  /** Sent back as `memberSecret` on item updates; kept in memory only. */
-  memberSecret: string;
-}
-
-export interface GroupItemsBody {
-  memberSecret: string;
-  items: OrderLineInput[];
+/** `GroupItemIn` (auth optional — guests may add). */
+export interface GroupItemBody {
+  /** 1–60; the same person however it is typed (case/space-insensitive). */
+  participantName: string;
+  menuItemId: number;
+  /** 1–20 */
+  quantity: number;
+  optionIds?: number[];
+  /** ≤ 120 — printed on the KOT after the name. */
+  note?: string | null;
 }
 
 export interface GroupCartResponse {
-  cart: GroupCart;
+  groupCart: GroupCart;
 }
 
+/** POST …/items answers with the new line id and its edit key (shown once, kept in memory). */
+export interface GroupItemAdded extends GroupCartResponse {
+  itemId: number;
+  editKey: string;
+}
+
+/** Header that proves a guest added the line they are removing. */
+export const GROUP_EDIT_KEY_HEADER = 'X-Edit-Key' as const;
+
+/** `GroupCheckoutIn` (host only). */
 export interface GroupCheckoutBody {
-  memberSecret: string;
+  clientOrderId: string;
   paymentMethod: PaymentMethod;
   addressId?: number | null;
   offerCode?: string | null;
-}
-
-export interface GroupSplitShare {
-  memberId: number;
-  name: string;
-  /** Items + their share of fees and taxes, rounded to the rupee. */
-  amount: number;
+  tableNumber?: string | null;
+  deliveryInstructions?: string | null;
 }
 
 export interface GroupCheckoutResponse {
   order: CustomerOrder;
-  split: GroupSplitShare[];
+  splitSummary: GroupSplitShare[];
+  code: string;
 }
 
-export const GROUP_CODE_REGEX = /^[A-Z0-9]{6}$/;
+/** Codes the server issues. The server itself accepts 4–16 of `[A-Z0-9-]`. */
+export const GROUP_CODE_REGEX = /^SND-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+export const GROUP_MAX_QTY = 20;
 
-/* Dine-in table QR */
-/** QR payloads look like "https://<host>/t/ANN/12" or "sandos://table?store=ANN&table=12". */
-export const TABLE_NUMBER_REGEX = /^[A-Za-z]?\d{1,3}$/;
+/* Public share-tracking — GET /api/v1/public/track/{token} (no auth, no personal data) */
+export interface PublicTrackView {
+  tokenNumber: string;
+  status: OrderStatus;
+  fulfillmentType: FulfillmentType;
+  progressPercent: number;
+  stageLabel: string;
+  etaMins: number | null;
+  timeline: unknown[];
+  items: { name: string; quantity: number }[];
+  store: { name: string; code: string };
+  /** First name and last fix, only while OUT_FOR_DELIVERY. */
+  rider: { name: string; lat: number | null; lng: number | null; updatedAtIst: string | null } | null;
+  sealVerified: boolean;
+  isGift: boolean;
+  placedAtIst: string;
+  updatedAtIst: string;
+}
 
 /* ────────────────────────────────────────────────────────────────────────────
  * 6. Live tracking WebSocket — /ws/app
@@ -1148,29 +1422,57 @@ export interface WsReady {
   serverTimeIst: string;
 }
 
-/** v4.0 — live rider position for an OUT_FOR_DELIVERY order. */
+/** v4.0 order frames re-shaped for the customer (`customer_frames`) — same body as STATUS_UPDATED. */
+export interface WsOrderUpdated extends WsOrderFrame {
+  event: 'ORDER_UPDATED';
+}
+
+export interface WsOrderAddon extends WsOrderFrame {
+  event: 'ORDER_ADDON';
+}
+
+/** v4.0 — a rider fix for an OUT_FOR_DELIVERY order (routers/rider.py). */
 export interface WsRiderLocation {
   type?: string;
   event: 'RIDER_LOCATION';
   orderId: number;
+  token?: string;
+  tokenNumber?: string;
   lat: number;
   lng: number;
-  distanceKm?: number | null;
-  etaMins?: number | null;
-  updatedAtIst: string;
+  /** UTC ISO-8601 of the fix. */
+  at: string;
 }
 
-/** v4.0 — a quick-chat message on an order (sent by the kitchen, rider, or echoed back). */
-export interface WsChatMessage {
+/** v4.0 — a quick-chat message on an order (customer echo, kitchen or rider). */
+export interface WsOrderMessage {
   type?: string;
-  event: 'CHAT_MESSAGE';
+  event: 'ORDER_MESSAGE';
   orderId: number;
-  message: ChatMessage;
+  token?: string;
+  tokenNumber?: string;
+  message: OrderMessage;
+}
+
+/** v4.0 — echo of the customer's own pickup arrival signal. */
+export interface WsPickupArrivalSignal {
+  type?: string;
+  event: 'PICKUP_ARRIVAL_SIGNAL';
+  orderId: number;
+  token?: string;
+  tokenNumber?: string;
+  signal: ArrivalSignal;
+  /** "5 MINS AWAY" | "HERE" */
+  label: string;
+  at: string;
 }
 
 export type WsServerEvent =
   | WsRiderLocation
-  | WsChatMessage
+  | WsOrderMessage
+  | WsPickupArrivalSignal
+  | WsOrderUpdated
+  | WsOrderAddon
   | WsStatusUpdated
   | WsOrderPaid
   | WsOrderCancelled
@@ -1187,9 +1489,28 @@ export const WS_EVENTS: readonly WsServerEvent['event'][] = [
   'CATALOG_UPDATED',
   'OFFERS_UPDATED',
   'READY',
+  'ORDER_UPDATED',
+  'ORDER_ADDON',
+  'ORDER_MESSAGE',
+  'PICKUP_ARRIVAL_SIGNAL',
   'RIDER_LOCATION',
-  'CHAT_MESSAGE',
 ] as const;
+
+/*
+ * /ws/group/{code} — no auth. On connect: {type:"READY", event:"READY", code};
+ * on every change: GROUP_CART_UPDATED {code, version, status} (the client then
+ * GETs the cart); "ping" → {type:"PONG"}. Unknown code → close 1008.
+ */
+export type WsGroupFrame =
+  | { type: 'READY'; event?: 'READY'; code: string }
+  | { type: 'GROUP_CART_UPDATED'; event?: 'GROUP_CART_UPDATED'; code: string; version: number; status: GroupCartStatus }
+  | { type: 'PONG' };
+
+export function isWsGroupFrame(value: unknown): value is WsGroupFrame {
+  if (typeof value !== 'object' || value === null) return false;
+  const type = (value as { type?: unknown }).type;
+  return type === 'READY' || type === 'GROUP_CART_UPDATED' || type === 'PONG';
+}
 
 export function isWsServerEvent(value: unknown): value is WsServerEvent {
   if (typeof value !== 'object' || value === null) return false;

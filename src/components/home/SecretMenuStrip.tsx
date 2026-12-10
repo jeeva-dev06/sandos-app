@@ -1,8 +1,8 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Crown, Lock, Plus } from 'lucide-react-native';
-import type { LoyaltyTier, MenuItem, TierProgress } from '@/api/types';
+import type { LoyaltyTier, MenuItem } from '@/api/types';
 import { effectivePrice } from '@/domain/pricing';
-import { TIER_LABEL, canOrderSecret, ordersToUnlock } from '@/domain/tiers';
+import { TIER_LABEL, canOrderSecret, ordersToUnlock, type TierProgress } from '@/domain/tiers';
 import { useLocalised, useT } from '@/i18n';
 import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
@@ -12,7 +12,7 @@ import { DishImage, Tap, Txt } from '@/components/ui';
 export const SECRET_CARD_WIDTH = 164;
 
 /**
- * Members-only dishes (`memberTier` SILVER / GOLD). Qualifying tiers get a full
+ * Members-only dishes (`minLoyaltyTier` SILVER / GOLD). Qualifying tiers get a full
  * ADD; everyone else sees a tasteful lock with how far they are from it.
  */
 export function SecretMenuStrip({
@@ -44,7 +44,7 @@ export function SecretMenuStrip({
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
         {items.map((item) => {
-          const need = item.memberTier as Exclude<LoyaltyTier, 'BRONZE'>;
+          const need: LoyaltyTier = item.minLoyaltyTier ?? 'BRONZE';
           const unlocked = canOrderSecret(item, tier);
           const left = ordersToUnlock(need, progress);
           const hint =

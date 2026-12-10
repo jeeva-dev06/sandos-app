@@ -1,14 +1,33 @@
-import { PHONE_REGEX, TABLE_NUMBER_REGEX, type CheckoutExtras, type FulfillmentType, type QuoteResponse } from '@/api/types';
-import { isValidGstin, normaliseGstin } from './passport';
+import {
+  DELIVERY_PRESETS,
+  GSTIN_REGEX,
+  MAX_DELIVERY_PRESETS,
+  PHONE_REGEX,
+  QUOTE_API_VERSION,
+  TABLE_NUMBER_REGEX,
+  type DeliveryPreset,
+  type FulfillmentType,
+  type OrderV4Extras,
+  type QuoteResponse,
+  type QuoteV4Extras,
+} from '@/api/types';
+import { normaliseGstin } from './passport';
 
-export const MAX_EXTRA_DIPS = 6;
-export const GIFT_NOTE_MAX = 140;
+/** `dipSelections`: at most 5 names, each ≤ 40 chars (schemas/app.py). */
+export const MAX_DIPS = 5;
+export const DIP_NAME_MAX = 40;
+/** The dips the kitchen keeps; sent by name. */
+export const DIP_OPTIONS = ['Garlic mayo', 'Peri-peri', 'Smoky BBQ', 'Mint chutney', 'Cheese dip'] as const;
+export const GIFT_NOTE_MAX = 240;
+export const RECIPIENT_NAME_MAX = 120;
+export const COMPANY_NAME_MAX = 160;
 
 /** Everything the precision-checkout cards control. Eco defaults: no cutlery, nothing extra. */
 export interface ExtrasState {
   cutlery: boolean;
-  saucesOnSide: boolean;
-  dips: number;
+  sauceOnSide: boolean;
+  /** Dip names, in the order picked. */
+  dips: string[];
   useWallet: boolean;
   useMealPack: boolean;
   forSomeoneElse: boolean;
@@ -24,8 +43,8 @@ export interface ExtrasState {
 
 export const DEFAULT_EXTRAS: ExtrasState = {
   cutlery: false,
-  saucesOnSide: false,
-  dips: 0,
+  sauceOnSide: false,
+  dips: [],
   useWallet: false,
   useMealPack: false,
   forSomeoneElse: false,
@@ -39,17 +58,25 @@ export const DEFAULT_EXTRAS: ExtrasState = {
   gstin: '',
 };
 
-export const clampDips = (n: number): number => Math.min(MAX_EXTRA_DIPS, Math.max(0, Math.round(n)));
+/** Adds or removes a dip; never more than MAX_DIPS, never a duplicate. */
+export function toggleDip(dips: readonly string[], name: string): string[] {
+  const clean = name.trim().slice(0, DIP_NAME_MAX);
+  if (!clean) return [...dips];
+  if (dips.includes(clean)) return dips.filter((d) => d !== clean);
+  return dips.length >= MAX_DIPS ? [...dips] : [...dips, clean];
+}
+
+const tenDigits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
 
 export type ExtrasProblem = { field: 'recipient' | 'gst' | 'table'; message: string };
 
 /** Client checks before /orders (the server re-validates everything). */
 export function extrasProblems(x: ExtrasState, fulfillment: FulfillmentType, tableNumber: string | null): ExtrasProblem[] {
   const out: ExtrasProblem[] = [];
-  if (x.forSomeoneElse && (x.recipientName.trim().length < 2 || !PHONE_REGEX.test(x.recipientPhone.replace(/\D/g, '').slice(-10)))) {
+  if (x.forSomeoneElse && (x.recipientName.trim().length < 2 || !PHONE_REGEX.test(tenDigits(x.recipientPhone)))) {
     out.push({ field: 'recipient', message: 'Add the recipient’s name and 10-digit mobile' });
   }
-  if (x.gstInvoice && (x.companyName.trim().length < 2 || !isValidGstin(x.gstin))) {
+  if (x.gstInvoice && (x.companyName.trim().length < 2 || !GSTIN_REGEX.test(normaliseGstin(x.gstin)))) {
     out.push({ field: 'gst', message: 'Enter the company name and a valid 15-character GSTIN' });
   }
   if (fulfillment === 'DINE_IN' && !TABLE_NUMBER_REGEX.test(tableNumber ?? '')) {
@@ -58,24 +85,52 @@ export function extrasProblems(x: ExtrasState, fulfillment: FulfillmentType, tab
   return out;
 }
 
+export interface QuoteExtrasInput {
+  fulfillment: FulfillmentType;
+  tableNumber: string | null;
+  /** From the cart, only while the drop's dish is in it. */
+  flashDropId?: number | null;
+  /** Wallet and meal-pack credits need a signed-in customer (the server answers 401 otherwise). */
+  signedIn: boolean;
+}
+
 /**
- * The v4.0 `CheckoutExtras` body for /quote and /orders. Only keys that differ
- * from the server defaults are sent, so a v3.x server sees an unchanged body
- * for an untouched checkout.
+ * The v4.0 `AppQuoteIn` opt-in keys for /quote and /orders. `apiVersion: 4`
+ * is always sent so the server returns the extended quote; v3.x ignores it.
  */
-export function buildExtras(x: ExtrasState, fulfillment: FulfillmentType, tableNumber: string | null): CheckoutExtras {
-  const out: CheckoutExtras = {};
-  if (fulfillment === 'DINE_IN' && tableNumber) out.tableNumber = tableNumber.toUpperCase();
-  if (x.cutlery) out.cutleryRequested = true;
-  if (x.saucesOnSide) out.saucesOnSide = true;
-  if (x.dips > 0) out.extraDips = clampDips(x.dips);
-  if (x.useWallet) out.useWallet = true;
-  if (x.useMealPack) out.useMealPackCredit = true;
+export function buildQuoteExtras(x: ExtrasState, input: QuoteExtrasInput): QuoteV4Extras {
+  const out: QuoteV4Extras = { apiVersion: QUOTE_API_VERSION };
+  if (input.fulfillment === 'DINE_IN' && input.tableNumber) out.tableNumber = input.tableNumber.trim().toUpperCase();
+  if (input.flashDropId != null) out.flashDropId = input.flashDropId;
+  if (input.signedIn && x.useWallet) out.useWalletBalance = true;
+  if (input.signedIn && x.useMealPack) out.useMealPackCredit = true;
+  return out;
+}
+
+/**
+ * The v4.0 `AppOrderIn` checkout extras. Only keys that differ from the
+ * server defaults are sent, so an untouched checkout sends none of them.
+ */
+export function buildOrderExtras(x: ExtrasState): OrderV4Extras {
+  const out: OrderV4Extras = {};
+  if (x.cutlery) out.includeCutlery = true;
+  if (x.sauceOnSide) out.sauceOnSide = true;
+  const dips = x.dips.map((d) => d.trim().slice(0, DIP_NAME_MAX)).filter(Boolean).slice(0, MAX_DIPS);
+  if (dips.length) out.dipSelections = dips;
   if (x.forSomeoneElse && x.recipientName.trim()) {
-    out.recipient = { name: x.recipientName.trim().slice(0, 80), phone: x.recipientPhone.replace(/\D/g, '').slice(-10) };
+    out.recipientName = x.recipientName.trim().slice(0, RECIPIENT_NAME_MAX);
+    out.recipientPhone = tenDigits(x.recipientPhone);
   }
-  if (x.gift) out.gift = { hidePrices: x.hidePrices, note: x.giftNote.trim().slice(0, GIFT_NOTE_MAX) };
-  if (x.gstInvoice && x.companyName.trim()) out.gstInvoice = { companyName: x.companyName.trim().slice(0, 120), gstin: normaliseGstin(x.gstin) };
+  if (x.gift) {
+    out.isGift = true;
+    const note = x.giftNote.trim().slice(0, GIFT_NOTE_MAX);
+    if (note) out.giftNote = note;
+    if (x.hidePrices) out.hidePricesOnReceipt = true;
+  }
+  if (x.gstInvoice && x.companyName.trim()) {
+    out.billingCompanyName = x.companyName.trim().slice(0, COMPANY_NAME_MAX);
+    out.billingGstin = normaliseGstin(x.gstin);
+  }
   return out;
 }
 
@@ -84,37 +139,39 @@ export function dineInFees<T extends Pick<QuoteResponse, 'deliveryFee' | 'packag
   return fulfillment === 'DINE_IN' ? { ...q, deliveryFee: 0, packagingFee: 0 } : q;
 }
 
-/** What the customer still pays after the wallet: v4.0 `amountPayable`, else grand total − wallet applied. */
-export function amountPayable(q: Pick<QuoteResponse, 'grandTotal' | 'walletApplied' | 'amountPayable'>): number {
+/** What the customer still pays after the wallet: v4.0 `amountPayable`, else grand total − walletAmountUsed. */
+export function amountPayable(q: Pick<QuoteResponse, 'grandTotal' | 'walletAmountUsed' | 'amountPayable'>): number {
   if (typeof q.amountPayable === 'number') return Math.max(0, q.amountPayable);
-  return Math.max(0, Math.round((q.grandTotal - (q.walletApplied ?? 0)) * 100) / 100);
+  return Math.max(0, Math.round((q.grandTotal - (q.walletAmountUsed ?? 0)) * 100) / 100);
 }
 
 /** Pass / pack benefit line for the bill, verified by the quote. */
-export function benefitLine(q: Pick<QuoteResponse, 'passFreeDelivery' | 'mealPackCreditApplied' | 'mealsRemaining'>): string | null {
-  if (q.mealPackCreditApplied) {
-    return typeof q.mealsRemaining === 'number' ? `Lunch Pack meal applied · ${q.mealsRemaining} left` : 'Lunch Pack meal applied';
-  }
-  if (q.passFreeDelivery) return 'Sandos Pass · Free delivery applied';
+export function benefitLine(q: Pick<QuoteResponse, 'deliveryFeeWaivedByPass' | 'mealPackDiscount'>): string | null {
+  if ((q.mealPackDiscount ?? 0) > 0) return 'Meal pack credit applied';
+  if (q.deliveryFeeWaivedByPass) return 'Sandos Pass · Free delivery applied';
   return null;
 }
 
-/** One-tap rider notes; toggled in and out of the delivery instructions text. */
-export const DELIVERY_PRESETS = ['Leave at Security', 'Don’t Ring Bell', 'Call on Arrival', 'Avoid Dogs'] as const;
-export const INSTRUCTIONS_MAX = 160;
+/**
+ * v4.0 rider presets (`DELIVERY_PRESETS` codes). They live on the address
+ * (`deliveryPresets`), so the rider app shows them on every order to it.
+ */
+export const PRESET_LABEL: Record<DeliveryPreset, string> = {
+  LEAVE_AT_SECURITY: 'Leave at Security',
+  LEAVE_AT_DOOR: 'Leave at Door',
+  NO_BELL: 'Don’t Ring Bell',
+  CALL_ON_ARRIVAL: 'Call on Arrival',
+  HAND_TO_ME: 'Hand it to Me',
+  PET_AT_HOME: 'Pet at Home',
+};
 
-const splitNotes = (text: string) =>
-  text
-    .split(/\s*·\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-export const hasPreset = (text: string, preset: string): boolean => splitNotes(text).includes(preset);
-
-/** Adds the preset (joined with " · ") or removes it if present; never exceeds the 160-char server limit. */
-export function togglePreset(text: string, preset: string): string {
-  const notes = splitNotes(text);
-  const next = notes.includes(preset) ? notes.filter((n) => n !== preset) : [...notes, preset];
-  const joined = next.join(' · ');
-  return joined.length > INSTRUCTIONS_MAX ? text : joined;
+/** Toggles a preset code; keeps the server's order and its limit of MAX_DELIVERY_PRESETS. */
+export function togglePreset(current: readonly DeliveryPreset[] | null | undefined, preset: DeliveryPreset): DeliveryPreset[] {
+  const have = new Set(current ?? []);
+  if (have.has(preset)) have.delete(preset);
+  else if (have.size < MAX_DELIVERY_PRESETS) have.add(preset);
+  return DELIVERY_PRESETS.filter((p) => have.has(p));
 }
+
+/** `deliveryInstructions` limit on AppOrderIn. */
+export const INSTRUCTIONS_MAX = 160;

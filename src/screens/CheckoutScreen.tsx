@@ -23,21 +23,21 @@ import {
 } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { placeOrder } from '@/api/endpoints';
-import type { PaymentMethod, PlaceOrderBody } from '@/api/types';
+import { DELIVERY_PRESETS, type PaymentMethod, type PlaceOrderBody } from '@/api/types';
 import { remainingFor, toOrderLines, type CartLine } from '@/domain/cart';
 import {
-  DELIVERY_PRESETS,
   INSTRUCTIONS_MAX,
+  PRESET_LABEL,
   amountPayable,
-  buildExtras,
+  buildOrderExtras,
+  buildQuoteExtras,
   dineInFees,
   extrasProblems,
-  hasPreset,
   togglePreset,
 } from '@/domain/checkoutExtras';
 import { buildBillRows, freeDeliveryProgress } from '@/domain/quote';
 import { SCHEDULE_CHOICES, scheduleLabel, scheduledForValue, type ScheduleChoice } from '@/domain/schedule';
-import { upsertOrderCache, useAddresses, useIsAuthed } from '@/hooks/useAccount';
+import { upsertOrderCache, useAddresses, useIsAuthed, useSaveAddress } from '@/hooks/useAccount';
 import { useMenu } from '@/hooks/useCatalog';
 import { useCartActions } from '@/hooks/useCartActions';
 import { useQuote } from '@/hooks/useQuote';
@@ -47,7 +47,7 @@ import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
 import { formatIstTime, parseIst } from '@/domain/time';
 import { startOnlinePayment } from '@/lib/payments';
-import { useCart } from '@/store/cart';
+import { activeFlashDropId, useCart } from '@/store/cart';
 import { extrasSnapshot, useCheckoutExtras } from '@/store/checkoutExtras';
 import { useGroupSeat } from '@/store/group';
 import { usePrefs } from '@/store/prefs';
@@ -157,6 +157,7 @@ export function CheckoutScreen() {
   const groupSeat = useGroupSeat((s) => s.seat);
   const quote = useQuote();
   const addresses = useAddresses();
+  const saveAddress = useSaveAddress();
 
   const [walletOpen, setWalletOpen] = useState(false);
   const [addressOpen, setAddressOpen] = useState(false);
@@ -242,7 +243,8 @@ export function CheckoutScreen() {
   const payable = priced ? amountPayable(priced) : 0;
   const problems = extrasProblems(extras, fulfillment, tableNumber);
   const preorderLabel = preorderAt ? formatIstTime(parseIst(preorderAt) ?? new Date()) : null;
-  const dineInOn = store?.dineInEnabled !== false;
+  // v4.0 accepts DINE_IN everywhere; a v3.x kitchen answers 422 and the order falls back to pickup.
+  const dineInOn = true;
   const points = customer?.loyaltyPoints ?? 0;
   const belowMin = fulfillment === 'DELIVERY' && !!store && !!q && q.subtotal < store.minDeliveryOrder;
   const needsAddress = fulfillment === 'DELIVERY' && authed && !selectedAddress;
@@ -286,7 +288,13 @@ export function CheckoutScreen() {
       addressId: fulfillment === 'DELIVERY' ? selectedAddress?.id ?? null : null,
       scheduledFor: fulfillment === 'DINE_IN' ? null : preorderAt ?? scheduledForValue(schedule),
       deliveryInstructions: fulfillment === 'DELIVERY' && instructions.trim() ? instructions.trim() : null,
-      ...buildExtras(extrasSnapshot(extras), fulfillment, tableNumber),
+      ...buildQuoteExtras(extrasSnapshot(extras), {
+        fulfillment,
+        tableNumber,
+        flashDropId: activeFlashDropId(cart.flashDrop, cart.lines),
+        signedIn: true,
+      }),
+      ...buildOrderExtras(extrasSnapshot(extras)),
     });
   };
 
@@ -444,17 +452,25 @@ export function CheckoutScreen() {
               <Button label="Add delivery address" variant="secondary" size="md" icon={<MapPin size={16} color={c.accent} />} onPress={() => router.push('/addresses')} />
             )}
             {unserviceable && zone.data ? <ServiceabilityNotice result={zone.data} pincode={selectedAddress?.pincode} pickupAvailable={!!store?.pickupEnabled} onSwitchToPickup={switchToPickup} /> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-              {DELIVERY_PRESETS.map((p) => (
-                <Chip
-                  key={p}
-                  testID={`preset-${p.replace(/\W+/g, '-').toLowerCase()}`}
-                  label={p}
-                  selected={hasPreset(instructions, p)}
-                  onPress={() => setInstructions((t) => togglePreset(t, p))}
-                />
-              ))}
-            </View>
+            {selectedAddress ? (
+              // Saved on the address (v4.0 `deliveryPresets`), so the rider sees them on this and every later order.
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                {DELIVERY_PRESETS.map((p) => (
+                  <Chip
+                    key={p}
+                    testID={`preset-${p}`}
+                    label={PRESET_LABEL[p]}
+                    selected={(selectedAddress.deliveryPresets ?? []).includes(p)}
+                    onPress={() =>
+                      saveAddress.mutate(
+                        { id: selectedAddress.id, input: { deliveryPresets: togglePreset(selectedAddress.deliveryPresets, p) } },
+                        { onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not save that preset', 'error') },
+                      )
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
             <TextField
               placeholder="Delivery instructions (gate code, landmark…)"
               value={instructions}
@@ -521,7 +537,7 @@ export function CheckoutScreen() {
           </Card>
         ) : null}
 
-        <KitchenExtrasCard quote={q} />
+        <KitchenExtrasCard />
         {authed ? <WalletPlanCard quote={q} fulfillment={fulfillment} /> : null}
         <RecipientGiftGstCard problems={problems} />
 

@@ -31,29 +31,36 @@ import {
   type StoresResponse,
   type UpdateMeBody,
   type VerifyOtpResponse,
+  type ActivatePlanBody,
   type ActivatePlanResponse,
   type AddonResponse,
   type ArrivalSignal,
   type ArrivalSignalResponse,
-  type ChatMessage,
-  type ChatResponse,
   type CreateGroupCartBody,
-  type CustomerPhotoPurpose,
   type CustomerPhotoUpload,
-  type DishPhotosResponse,
+  type FlashDropsResponse,
   type GroupCartResponse,
   type GroupCheckoutBody,
   type GroupCheckoutResponse,
-  type GroupMembership,
+  type GroupItemAdded,
+  type GroupItemBody,
+  type MySubscriptionsResponse,
   type OrderLineInput,
+  type OrderMessage,
+  type OrderMessageResponse,
+  type OrderMessagesResponse,
   type PlansResponse,
   type SavedCreation,
   type SavedCreationInput,
+  type SavedCreationResponse,
   type SavedCreationsResponse,
   type SupportTicket,
   type SupportTicketBody,
+  type SupportTicketResponse,
   type SupportTicketsResponse,
   type WalletSummary,
+  CATALOG_API_VERSION,
+  GROUP_EDIT_KEY_HEADER,
 } from './types';
 
 /* Auth */
@@ -83,8 +90,11 @@ export async function fetchCatalog(
   etag?: string | null,
 ): Promise<CatalogFetchResult> {
   const res = await apiRaw<CatalogResponse>(Endpoints.catalog, {
-    query: { store_code: storeCode },
+    // v4.0 opt-in: v4 dish fields, daypart context, live flash drops and the caller's tier.
+    // The body then varies by Authorization, so the call sends the token when there is one.
+    query: { store_code: storeCode, apiVersion: CATALOG_API_VERSION },
     headers: etag ? { 'If-None-Match': etag } : undefined,
+    auth: 'optional',
   });
   if (res.status === 304) return { notModified: true };
   return { notModified: false, data: res.data as CatalogResponse, etag: res.headers.get('ETag') };
@@ -198,42 +208,52 @@ export const fetchRewards = () => optional(() => api<RewardsSummary>(Endpoints.r
 export const applyReferralCode = (code: string) =>
   api<ApplyReferralResponse>(Endpoints.applyReferral, { method: 'POST', body: { code }, auth: 'required' });
 
-/* ── v4.0 flagship — every call is optional (null on a server without the route) ── */
+/* ── v4.0 flagship (sandos-backend 11429a2) — every call is optional (null on a server without the route) ── */
+
+export const fetchFlashDrops = (storeCode: string) =>
+  optional(() => api<FlashDropsResponse>(Endpoints.flashDrops, { query: { store_code: storeCode }, timeoutMs: 8_000 }));
 
 export const fetchSavedCreations = () =>
   optional(() => api<SavedCreationsResponse>(Endpoints.savedCreations, { auth: 'required' }));
 
 export const saveCreation = (input: SavedCreationInput) =>
-  optional(async () => (await api<{ creation: SavedCreation }>(Endpoints.savedCreations, { method: 'POST', body: input, auth: 'required' })).creation);
+  optional(async (): Promise<SavedCreation> =>
+    (await api<SavedCreationResponse>(Endpoints.savedCreations, { method: 'POST', body: input, auth: 'required' }))
+      .creation,
+  );
 
+/** 204, empty body. */
 export const deleteCreation = (id: number) =>
-  optional(() => api<OkResponse>(Endpoints.savedCreation(id), { method: 'DELETE', auth: 'required' }));
+  optional(async () => {
+    await api<null>(Endpoints.savedCreation(id), { method: 'DELETE', auth: 'required' });
+    return true as const;
+  });
 
-export const fetchDishPhotos = (menuItemId: number) =>
-  optional(() => api<DishPhotosResponse>(Endpoints.dishPhotos(menuItemId), { auth: 'optional', timeoutMs: 8_000 }));
-
-/** A local image (`file://…`) from the picker, sent as multipart `file` + `purpose`. */
+/** A local image (`file://…`) from the picker, sent as the multipart field `file` (the only field). */
 export interface LocalPhoto {
   uri: string;
   mimeType?: string | null;
   fileName?: string | null;
 }
 
-export function photoForm(photo: LocalPhoto, purpose: CustomerPhotoPurpose): FormData {
+/** The server checks the bytes: JPEG, PNG or WEBP only. */
+const PHOTO_TYPES = /^image\/(jpeg|png|webp)$/;
+
+export function photoForm(photo: LocalPhoto): FormData {
   const form = new FormData();
-  const type = photo.mimeType && /^image\/(jpeg|png|webp|heic)$/.test(photo.mimeType) ? photo.mimeType : 'image/jpeg';
-  const ext = type.split('/')[1] === 'jpeg' ? 'jpg' : (type.split('/')[1] as string);
-  // React Native's FormData takes a { uri, name, type } file descriptor.
-  form.append('file', { uri: photo.uri, name: `${purpose.toLowerCase()}.${ext}`, type } as unknown as Blob);
-  form.append('purpose', purpose);
+  const type = photo.mimeType && PHOTO_TYPES.test(photo.mimeType) ? photo.mimeType : 'image/jpeg';
+  const ext = type === 'image/jpeg' ? 'jpg' : (type.split('/')[1] as string);
+  // React Native's FormData takes a { uri, name, type } file descriptor. The
+  // name is fixed: the server stores the file under a random name anyway.
+  form.append('file', { uri: photo.uri, name: `photo.${ext}`, type } as unknown as Blob);
   return form;
 }
 
-export const uploadCustomerPhoto = (photo: LocalPhoto, purpose: CustomerPhotoPurpose) =>
+export const uploadCustomerPhoto = (photo: LocalPhoto) =>
   optional(() =>
     api<CustomerPhotoUpload>(Endpoints.customerPhoto, {
       method: 'POST',
-      form: photoForm(photo, purpose),
+      form: photoForm(photo),
       auth: 'required',
       timeoutMs: 30_000,
     }),
@@ -241,10 +261,18 @@ export const uploadCustomerPhoto = (photo: LocalPhoto, purpose: CustomerPhotoPur
 
 export const fetchWallet = () => optional(() => api<WalletSummary>(Endpoints.wallet, { auth: 'required' }));
 
-export const fetchPlans = () => optional(() => api<PlansResponse>(Endpoints.plans, { auth: 'optional' }));
+export const fetchPlans = () => optional(() => api<PlansResponse>(Endpoints.plans));
 
-export const activatePlan = (code: string) =>
-  api<ActivatePlanResponse>(Endpoints.activatePlan(code), { method: 'POST', body: {}, auth: 'required' });
+export const fetchMySubscriptions = () =>
+  optional(() => api<MySubscriptionsResponse>(Endpoints.mySubscriptions, { auth: 'required' }));
+
+/** 201; 409 when the wallet is short or a pass is already active. */
+export const activateSubscription = (planCode: string, paymentMode: ActivatePlanBody['paymentMode'] = 'WALLET') =>
+  api<ActivatePlanResponse>(Endpoints.activateSubscription, {
+    method: 'POST',
+    body: { planCode, paymentMode } satisfies ActivatePlanBody,
+    auth: 'required',
+  });
 
 export const postOrderAddon = (orderId: number, items: OrderLineInput[]) =>
   api<AddonResponse>(Endpoints.orderAddon(orderId), { method: 'POST', body: { items }, auth: 'required' });
@@ -252,33 +280,44 @@ export const postOrderAddon = (orderId: number, items: OrderLineInput[]) =>
 export const sendArrivalSignal = (orderId: number, signal: ArrivalSignal) =>
   api<ArrivalSignalResponse>(Endpoints.arrivalSignal(orderId), { method: 'POST', body: { signal }, auth: 'required' });
 
-export const fetchChat = (orderId: number) =>
-  optional(() => api<ChatResponse>(Endpoints.orderChat(orderId), { auth: 'required' }));
+export const fetchOrderMessages = (orderId: number) =>
+  optional(() => api<OrderMessagesResponse>(Endpoints.orderMessages(orderId), { auth: 'required' }));
 
-export const sendChat = async (orderId: number, text: string): Promise<ChatMessage> =>
-  (await api<{ message: ChatMessage }>(Endpoints.orderChat(orderId), { method: 'POST', body: { text }, auth: 'required' })).message;
+export const sendOrderMessage = async (orderId: number, body: string): Promise<OrderMessage> =>
+  (
+    await api<OrderMessageResponse>(Endpoints.orderMessages(orderId), {
+      method: 'POST',
+      body: { body },
+      auth: 'required',
+    })
+  ).message;
 
-export const fetchSupportTickets = (orderId: number) =>
-  optional(() => api<SupportTicketsResponse>(Endpoints.orderSupport(orderId), { auth: 'required' }));
+/** Every ticket of the signed-in customer (newest first), joined with its order. */
+export const fetchMySupportTickets = () =>
+  optional(() => api<SupportTicketsResponse>(Endpoints.mySupport, { auth: 'required' }));
 
 export const openSupportTicket = async (orderId: number, body: SupportTicketBody): Promise<SupportTicket> =>
-  (await api<{ ticket: SupportTicket }>(Endpoints.orderSupport(orderId), { method: 'POST', body, auth: 'required' })).ticket;
+  (await api<SupportTicketResponse>(Endpoints.orderSupport(orderId), { method: 'POST', body, auth: 'required' }))
+    .ticket;
 
 export const createGroupCart = (body: CreateGroupCartBody) =>
-  api<GroupMembership>(Endpoints.groupCarts, { method: 'POST', body, auth: 'required' });
+  api<GroupCartResponse>(Endpoints.groupCarts, { method: 'POST', body, auth: 'required' });
 
 export const fetchGroupCart = (code: string) =>
   optional(() => api<GroupCartResponse>(Endpoints.groupCart(code), { auth: 'optional' }));
 
-export const joinGroupCart = (code: string, name: string) =>
-  api<GroupMembership>(Endpoints.joinGroupCart(code), { method: 'POST', body: { name }, auth: 'optional' });
+/** Anyone holding the code (signed in or not). Keep the returned editKey to remove the line later. */
+export const addGroupItem = (code: string, body: GroupItemBody) =>
+  api<GroupItemAdded>(Endpoints.groupItems(code), { method: 'POST', body, auth: 'optional' });
 
-export const putGroupItems = (code: string, memberId: number, memberSecret: string, items: OrderLineInput[]) =>
-  api<GroupCartResponse>(Endpoints.groupItems(code, memberId), {
-    method: 'PUT',
-    body: { memberSecret, items },
+/** Host, the signed-in customer who added it, or the holder of its edit key. */
+export const removeGroupItem = (code: string, itemId: number, editKey?: string | null) =>
+  api<GroupCartResponse>(Endpoints.groupItem(code, itemId), {
+    method: 'DELETE',
     auth: 'optional',
+    headers: editKey ? { [GROUP_EDIT_KEY_HEADER]: editKey } : undefined,
   });
 
+/** Host only; idempotent per clientOrderId. */
 export const checkoutGroupCart = (code: string, body: GroupCheckoutBody) =>
   api<GroupCheckoutResponse>(Endpoints.groupCheckout(code), { method: 'POST', body, auth: 'required', timeoutMs: 20_000 });

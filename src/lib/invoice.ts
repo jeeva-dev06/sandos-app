@@ -25,14 +25,26 @@ export type InvoiceResult = { ok: true } | { ok: false; reason: 'unavailable' | 
 export const invoiceFileName = (invoiceNumber: string): string =>
   `Sandos-${(invoiceNumber || 'invoice').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'invoice'}.pdf`;
 
-export async function shareInvoicePdf(orderId: number, invoiceNumber: string): Promise<InvoiceResult> {
+/**
+ * `GET /orders/{id}/invoice.pdf` (Bearer). `giftReceipt` asks for the
+ * amount-free gift receipt (`?gift_receipt=true`) of a gift order.
+ */
+export const invoicePdfPath = (orderId: number, giftReceipt = false): string =>
+  `${Endpoints.invoicePdf(orderId)}${giftReceipt ? '?gift_receipt=true' : ''}`;
+
+export async function shareInvoicePdf(
+  orderId: number,
+  invoiceNumber: string,
+  opts: { giftReceipt?: boolean } = {},
+): Promise<InvoiceResult> {
+  const giftReceipt = opts.giftReceipt === true;
   const F = fs();
   const S = sharing();
   if (!F || !S || !(await S.isAvailableAsync().catch(() => false))) {
     return { ok: false, reason: 'unavailable', message: 'Sharing files isn’t available here — open the receipt instead.' };
   }
-  const url = absoluteUrl(Endpoints.invoicePdf(orderId));
-  const target = new F.File(F.Paths.cache, invoiceFileName(invoiceNumber));
+  const url = absoluteUrl(invoicePdfPath(orderId, giftReceipt));
+  const target = new F.File(F.Paths.cache, invoiceFileName(giftReceipt ? `${invoiceNumber}-gift` : invoiceNumber));
   const attempt = async (token: string | null) =>
     F.File.downloadFileAsync(url, target, {
       headers: { Accept: 'application/pdf', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -48,7 +60,7 @@ export async function shareInvoicePdf(orderId: number, invoiceNumber: string): P
       if (!fresh) return { ok: false, reason: 'auth', message: 'Please sign in again to download the invoice.' };
       file = await attempt(fresh);
     }
-    await S.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'GST invoice' });
+    await S.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: giftReceipt ? 'Gift receipt' : 'GST invoice' });
     return { ok: true };
   } catch (e) {
     if (/40[45]|501/.test(String(e))) {

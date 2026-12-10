@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { Copy, Crown, Flame, Gift, History, Share2, Sparkles, Users } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { LOYALTY_TIERS, type LoyaltyTransaction, type RewardsSummary } from '@/api/types';
-import { TIER_LABEL, streakView, tierAtLeast, tierFraction } from '@/domain/tiers';
+import { TIER_LABEL, streakFromMe, streakView, tierAtLeast, tierFraction, tierProgressFromMe, type CravingStreak, type TierProgress } from '@/domain/tiers';
 import {
   KIND_LABEL,
   POINT_VALUE_LINE,
@@ -48,12 +48,12 @@ export async function shareReferralCode(code: string, bonus: number): Promise<vo
 
 const TIER_COLOR = { BRONZE: '#B07A4A', SILVER: '#8E9AA6', GOLD: '#D4A017' } as const;
 
-/** Bronze → Silver → Gold ladder with progress to the next tier (server-computed). */
-function TierCard({ rewards }: { rewards: RewardsSummary }) {
+/** Bronze → Silver → Gold ladder with progress to the next tier (GET /me, server-computed). */
+function TierCard({ progress }: { progress: TierProgress }) {
   const c = useColors();
-  const tier = rewards.tierProgress?.current ?? rewards.tier ?? 'BRONZE';
-  const next = rewards.tierProgress?.next ?? null;
-  const fill = tierFraction(rewards.tierProgress);
+  const tier = progress.current;
+  const next = progress.next;
+  const fill = tierFraction(progress);
   return (
     <Card testID="tier-card" style={{ gap: space.sm }}>
       <View style={styles.inline}>
@@ -75,13 +75,13 @@ function TierCard({ rewards }: { rewards: RewardsSummary }) {
           );
         })}
       </View>
-      {next && rewards.tierProgress ? (
+      {next ? (
         <>
           <View style={[styles.track, { backgroundColor: c.cardSunken }]}>
             <View style={{ width: `${fill * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: TIER_COLOR[next] }} />
           </View>
           <Txt variant="caption" tone="muted" tabular testID="tier-next">
-            {rewards.tierProgress.ordersToNext} more {rewards.tierProgress.ordersToNext === 1 ? 'order' : 'orders'} to {TIER_LABEL[next]} — unlocks secret-menu dishes
+            {progress.ordersToNext} more {progress.ordersToNext === 1 ? 'order' : 'orders'} to {TIER_LABEL[next]} — unlocks secret-menu dishes
           </Txt>
         </>
       ) : (
@@ -94,9 +94,9 @@ function TierCard({ rewards }: { rewards: RewardsSummary }) {
 }
 
 /** Craving Streak: N circles, filled per qualifying order in the window. */
-function StreakCard({ rewards }: { rewards: RewardsSummary }) {
+function StreakCard({ streak }: { streak: CravingStreak }) {
   const c = useColors();
-  const v = streakView(rewards.streak);
+  const v = streakView(streak);
   if (!v) return null;
   return (
     <Card testID="streak-card" style={{ gap: space.sm }}>
@@ -115,7 +115,7 @@ function StreakCard({ rewards }: { rewards: RewardsSummary }) {
         ))}
       </View>
       <Txt variant="caption" tone={v.done ? 'veg' : 'muted'} tabular testID="streak-label">
-        {v.done ? `Streak complete — ${rewards.streak?.rewardPoints ?? 0} pts on the way` : v.label}
+        {v.done ? `Streak complete — ${streak.bonusPoints} pts on the way` : v.label}
       </Txt>
     </Card>
   );
@@ -276,6 +276,9 @@ export function RewardsScreen() {
   const customer = useSession((s) => s.customer);
   const q = useRewards();
   const rewards = q.data ?? null;
+  // v4.0: tier ladder and craving streak live on GET /me, not /rewards.
+  const tierProgress = tierProgressFromMe(customer);
+  const streak = streakFromMe(customer);
   const ledger = rewards ? sortLedger(rewards.transactions) : [];
 
   return (
@@ -300,8 +303,8 @@ export function RewardsScreen() {
             points={rewards?.loyaltyPoints ?? customer?.loyaltyPoints ?? 0}
             referrals={rewards ? rewards.totalReferrals : null}
           />
-          {rewards?.tierProgress || rewards?.tier ? <TierCard rewards={rewards} /> : null}
-          {streakView(rewards?.streak) ? <StreakCard rewards={rewards as RewardsSummary} /> : null}
+          {tierProgress ? <TierCard progress={tierProgress} /> : null}
+          {streak && streakView(streak) ? <StreakCard streak={streak} /> : null}
           {rewards ? <ReferCard rewards={rewards} /> : null}
           {rewards && canApplyReferral(rewards) ? <ApplyReferralBox ownCode={rewards.referralCode} /> : null}
 

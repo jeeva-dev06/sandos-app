@@ -6,6 +6,7 @@ export const KIND_LABEL: Record<LoyaltyTxType, string> = {
   CANCEL_REVERSAL: 'Reversed — order cancelled',
   REFERRAL_BONUS: 'Referral bonus',
   ADMIN_ADJUST: 'Adjusted by Sandos',
+  STREAK_BONUS: 'Craving streak bonus',
 };
 
 /** "+50" / "-20" / "0" — always signed, so the ledger reads at a glance. */

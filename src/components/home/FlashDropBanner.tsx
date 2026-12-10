@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { Plus, Zap } from 'lucide-react-native';
 import type { FlashDrop, MenuItem } from '@/api/types';
 import { quantityOfItem } from '@/domain/cart';
-import { flashCountdown, flashRoom, flashSavingsPercent, liveDrops } from '@/domain/flash';
+import { flashCountdown, flashPreviewPrice, flashRoom, liveDrops } from '@/domain/flash';
 import { useT, useLocalised } from '@/i18n';
 import { draftFor, useCartActions } from '@/hooks/useCartActions';
 import { useNow } from '@/hooks/useNow';
@@ -21,16 +21,20 @@ function DropRow({ drop, item, now }: { drop: FlashDrop; item: MenuItem | undefi
   const { add } = useCartActions();
   const inCart = useCart((s) => quantityOfItem(s.lines, drop.menuItemId));
   const room = flashRoom(drop, inCart);
-  const off = flashSavingsPercent(drop);
+  const off = drop.discountPercent;
+  const setFlashDrop = useCart((s) => s.setFlashDrop);
+  const flashPrice = item ? flashPreviewPrice(item.price, drop) : null;
   const canAdd = !!item && item.isAvailable && room > 0 && !item.modifierGroups.some((g) => g.isRequired || g.minSelect > 0);
 
   const onAdd = () => {
     if (!item || !canAdd) return;
-    // Preview price only — the server applies the flash price on /quote.
-    const r = add({ ...draftFor(item), unitPrice: drop.flashPrice });
+    // Preview price only — /quote and /orders carry flashDropId and the server prices the drop.
+    const price = flashPreviewPrice(item.price, drop);
+    const r = add({ ...draftFor(item), unitPrice: price });
     if (r.ok) {
+      setFlashDrop({ id: drop.id, menuItemId: drop.menuItemId });
       haptics.success();
-      toast(`${L.name(item)} added at ${formatINR(drop.flashPrice)}`, 'success');
+      toast(`${L.name(item)} added at ${formatINR(price)}`, 'success');
     }
   };
 
@@ -45,20 +49,22 @@ function DropRow({ drop, item, now }: { drop: FlashDrop; item: MenuItem | undefi
           </Txt>
         </View>
         <Txt variant="bodyStrong" numberOfLines={1}>
-          {item ? L.name(item) : drop.title}
+          {item ? L.name(item) : (drop.itemName ?? drop.title)}
         </Txt>
         <Txt variant="caption" tone="muted" tabular testID={`flash-meta-${drop.id}`}>
-          {t('flash.left', { n: drop.stockLeft })} · {t('flash.endsIn', { time: flashCountdown(drop, now) })}
+          {t('flash.left', { n: drop.remainingQty })} · {t('flash.endsIn', { time: flashCountdown(drop, now) })}
         </Txt>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <View style={{ alignItems: 'flex-end' }}>
-          <Txt variant="bodyStrong" tabular>
-            {formatINR(drop.flashPrice)}
-          </Txt>
-          {off > 0 ? (
+          {flashPrice !== null ? (
+            <Txt variant="bodyStrong" tabular>
+              {formatINR(flashPrice)}
+            </Txt>
+          ) : null}
+          {off > 0 && item ? (
             <Txt variant="caption" tone="subtle" strike tabular>
-              {formatINR(drop.originalPrice)}
+              {formatINR(item.price)}
             </Txt>
           ) : null}
         </View>

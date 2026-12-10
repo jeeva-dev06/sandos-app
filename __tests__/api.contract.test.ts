@@ -37,7 +37,7 @@ describe('v3.0 endpoint contract', () => {
     expect(WS_PATH).toBe('/ws/app');
   });
 
-  test('WebSocket event guard accepts only the five server events', () => {
+  test('WebSocket event guard accepts only known /ws/app server events', () => {
     expect(isWsServerEvent({ event: 'STATUS_UPDATED', orderId: 1, status: 'PREPARING' })).toBe(true);
     expect(isWsServerEvent({ event: 'CATALOG_UPDATED', storeCode: 'ANN' })).toBe(true);
     expect(isWsServerEvent({ event: 'PONG' })).toBe(false);

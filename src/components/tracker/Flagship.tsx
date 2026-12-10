@@ -19,7 +19,7 @@ import {
 } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { postOrderAddon, sendArrivalSignal, uploadCustomerPhoto } from '@/api/endpoints';
-import { CHAT_MAX_LEN, type ArrivalSignal, type CustomerOrder, type OrderLineSummary, type SupportIssue } from '@/api/types';
+import { MESSAGE_MAX_LEN, type ArrivalSignal, type CustomerOrder, type SupportIssue } from '@/api/types';
 import {
   CHAT_PRESETS,
   SUPPORT_ISSUES,
@@ -31,12 +31,13 @@ import {
   graceSecondsLeft,
   shareTrackMessage,
   shareTrackUrl,
+  supportTargets,
   ticketLine,
 } from '@/domain/orderExtras';
-import { formatIstTime, parseIst } from '@/domain/time';
+import { formatIstTime } from '@/domain/time';
 import { upsertOrderCache } from '@/hooks/useAccount';
 import { useMenu } from '@/hooks/useCatalog';
-import { useChat, useOpenTicket, useSendChat, useSupportTickets } from '@/hooks/useFlagship';
+import { ticketsForOrder, useMySupportTickets, useOpenTicket, useOrderMessages, useSendOrderMessage } from '@/hooks/useFlagship';
 import { useIstHour } from '@/hooks/useIstHour';
 import { useNow } from '@/hooks/useNow';
 import { useT } from '@/i18n';
@@ -73,10 +74,12 @@ export function GraceAddon({ order }: { order: CustomerOrder }) {
     mutationFn: () => postOrderAddon(order.id, lines),
     onSuccess: (res) => {
       haptics.success();
+      // The server recomputes the bill (no extra delivery / packaging fee) and answers {order}.
+      const added = Math.max(0, Math.round((res.order.grandTotal - order.grandTotal) * 100) / 100);
       upsertOrderCache(qc, res.order);
       setOpen(false);
       setPicks({});
-      toast(`Added ${formatINR(res.addonTotal)} to your order · ₹0 extra delivery`, 'success');
+      toast(`Added ${formatINR(added)} to your order · ₹0 extra delivery`, 'success');
     },
     onError: (e) => {
       haptics.error();
@@ -165,14 +168,13 @@ export function ArrivalButtons({ order }: { order: CustomerOrder }) {
   const c = useColors();
   const t = useT();
   const qc = useQueryClient();
-  const [sent, setSent] = useState<ArrivalSignal | null>(order.arrivalSignal ?? null);
+  const sent: ArrivalSignal | null = order.pickupArrivalSignal ?? null;
   const signal = useMutation({
     mutationFn: (s: ArrivalSignal) => sendArrivalSignal(order.id, s),
     onSuccess: (res) => {
       haptics.success();
-      setSent(res.signal);
-      upsertOrderCache(qc, { ...order, arrivalSignal: res.signal });
-      toast(res.signal === 'ARRIVED' ? 'The counter knows you’re here' : 'The kitchen will time your order', 'success');
+      upsertOrderCache(qc, res.order);
+      toast(res.order.pickupArrivalSignal === 'ARRIVED' ? 'The counter knows you’re here' : 'The kitchen will time your order', 'success');
     },
     onError: (e) => {
       haptics.error();
@@ -243,23 +245,29 @@ export function SealBadge() {
 }
 
 export function riderLine(distanceKm: number | null | undefined, etaMins: number | null | undefined): string {
-  const parts: string[] = [];
-  if (typeof distanceKm === 'number' && Number.isFinite(distanceKm)) parts.push(`${distanceKm.toFixed(1)} km away`);
-  if (typeof etaMins === 'number' && Number.isFinite(etaMins)) parts.push(`~${Math.max(1, Math.round(etaMins))} min`);
-  return parts.join(' · ') || 'Your rider is on the way';
+  const hasKm = typeof distanceKm === 'number' && Number.isFinite(distanceKm);
+  const eta = typeof etaMins === 'number' && Number.isFinite(etaMins) ? `~${Math.max(1, Math.round(etaMins))} min` : null;
+  if (hasKm) return [`${distanceKm.toFixed(1)} km away`, eta].filter(Boolean).join(' · ');
+  return eta ? `Your rider is ${eta} away` : 'Your rider is on the way';
 }
 
-export function RiderTelemetry({ orderId }: { orderId: number }) {
+/**
+ * Live rider fix: the newest `RIDER_LOCATION` frame, else the order's own
+ * `riderLocation`. The server sends no distance; the ETA is the order's `etaMins`.
+ */
+export function RiderTelemetry({ order }: { order: Pick<CustomerOrder, 'id' | 'riderLocation' | 'etaMins'> }) {
   const c = useColors();
-  const fix = useRiderFixes((s) => s.byOrder[orderId]);
-  if (!fix) return null;
-  const at = parseIst(fix.updatedAtIst);
+  const live = useRiderFixes((s) => s.byOrder[order.id]);
+  const stamp = live?.at ?? order.riderLocation?.updatedAtIst ?? null;
+  if (!live && !order.riderLocation) return null;
+  const parsed = stamp ? new Date(stamp) : null;
+  const at = parsed && Number.isFinite(parsed.getTime()) ? parsed : null;
   return (
     <Card testID="rider-telemetry" style={styles.rowCard}>
       <Bike size={20} color={c.accent} />
       <View style={{ flex: 1 }}>
         <Txt variant="bodyStrong" tabular>
-          {riderLine(fix.distanceKm, fix.etaMins)}
+          {riderLine(null, order.etaMins)}
         </Txt>
         <Txt variant="caption" tone="muted">
           Live from your rider{at ? ` · updated ${formatIstTime(at)}` : ''}
@@ -278,10 +286,10 @@ export function DoorstepPhoto({ url }: { url: string }) {
   );
 }
 
-export function DelayApology({ order }: { order: CustomerOrder }) {
+/** The delay monitor's apology; `amount` is its APOLOGY_CREDIT wallet row (0 = apology without credit). */
+export function DelayApology({ amount }: { amount: number }) {
   const c = useColors();
   const t = useT();
-  const amount = order.delayApologyCredit ?? 0;
   return (
     <View testID="delay-apology" style={[styles.badge, { backgroundColor: c.amberTint, borderColor: c.amber }]}>
       <HeartHandshake size={16} color={c.amber} />
@@ -294,26 +302,42 @@ export function DelayApology({ order }: { order: CustomerOrder }) {
 
 /* ── #20 GST PDF ─────────────────────────────────────────────────────────── */
 
-export function GstPdfButton({ order }: { order: CustomerOrder }) {
+/** GST tax invoice PDF, plus the amount-free gift receipt (`?gift_receipt=true`) for gift orders. */
+export function GstPdfButton({ order }: { order: Pick<CustomerOrder, 'id' | 'invoiceNumber' | 'isGift'> }) {
   const c = useColors();
   const t = useT();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'invoice' | 'gift' | null>(null);
+  const download = async (giftReceipt: boolean) => {
+    setBusy(giftReceipt ? 'gift' : 'invoice');
+    const res = await shareInvoicePdf(order.id, order.invoiceNumber, { giftReceipt });
+    setBusy(null);
+    if (!res.ok) toast(res.message, 'error');
+  };
   return (
-    <Button
-      testID="gst-pdf"
-      label={t('tracker.gstPdf')}
-      variant="ghost"
-      size="md"
-      loading={busy}
-      loadingLabel="Preparing PDF…"
-      icon={<FileDown size={16} color={c.accent} />}
-      onPress={async () => {
-        setBusy(true);
-        const res = await shareInvoicePdf(order.id, order.invoiceNumber);
-        setBusy(false);
-        if (!res.ok) toast(res.message, 'error');
-      }}
-    />
+    <>
+      <Button
+        testID="gst-pdf"
+        label={t('tracker.gstPdf')}
+        variant="ghost"
+        size="md"
+        loading={busy === 'invoice'}
+        loadingLabel="Preparing PDF…"
+        icon={<FileDown size={16} color={c.accent} />}
+        onPress={() => void download(false)}
+      />
+      {order.isGift ? (
+        <Button
+          testID="gift-receipt-pdf"
+          label="Gift receipt (no prices)"
+          variant="ghost"
+          size="md"
+          loading={busy === 'gift'}
+          loadingLabel="Preparing PDF…"
+          icon={<FileDown size={16} color={c.accent} />}
+          onPress={() => void download(true)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -325,12 +349,13 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const active = chatOpen(order);
-  const chat = useChat(order.id, open && active);
-  const send = useSendChat(order.id);
+  const chat = useOrderMessages(order.id, open && active);
+  const send = useSendOrderMessage(order.id);
   if (!active) return null;
   const messages = chat.data?.messages ?? [];
+  const presets = chat.data?.presets?.length ? chat.data.presets.slice(0, 6) : [...CHAT_PRESETS];
   const submit = (text: string) => {
-    const clean = cleanChat(text, CHAT_MAX_LEN);
+    const clean = cleanChat(text, MESSAGE_MAX_LEN);
     if (!clean || send.isPending) return;
     send.mutate(clean, {
       onSuccess: () => {
@@ -366,8 +391,8 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
                 testID="chat-input"
                 placeholder="Type a short message"
                 value={draft}
-                onChangeText={(v) => setDraft(v.slice(0, CHAT_MAX_LEN))}
-                maxLength={CHAT_MAX_LEN}
+                onChangeText={(v) => setDraft(v.slice(0, MESSAGE_MAX_LEN))}
+                maxLength={MESSAGE_MAX_LEN}
                 onSubmitEditing={() => submit(draft)}
                 returnKeyType="send"
               />
@@ -385,7 +410,7 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
         }
       >
         <View style={styles.chips}>
-          {CHAT_PRESETS.map((p, i) => (
+          {presets.map((p, i) => (
             <Chip key={p} testID={`chat-preset-${i}`} label={p} onPress={() => submit(p)} />
           ))}
         </View>
@@ -395,7 +420,7 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
           </Txt>
         ) : (
           messages.map((m) => {
-            const mine = m.sender === 'CUSTOMER';
+            const mine = m.senderRole === 'CUSTOMER';
             return (
               <View
                 key={m.id}
@@ -404,11 +429,11 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
               >
                 {!mine ? (
                   <Txt variant="micro" tone="muted">
-                    {m.sender === 'RIDER' ? 'RIDER' : 'KITCHEN'}
+                    {(m.senderLabel?.trim() || (m.senderRole === 'RIDER' ? 'Rider' : 'Kitchen')).toUpperCase()}
                   </Txt>
                 ) : null}
                 <Txt variant="body" color={mine ? c.onAccent : c.ink}>
-                  {m.text}
+                  {m.body}
                 </Txt>
               </View>
             );
@@ -425,14 +450,16 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
   const c = useColors();
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [line, setLine] = useState<OrderLineSummary | null>(null);
+  /** A dish name from this order, or "Whole order" (`affectedItemName`). */
+  const [line, setLine] = useState<string | null>(null);
   const [issue, setIssue] = useState<SupportIssue | null>(null);
   const [note, setNote] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const tickets = useSupportTickets(order.id, true);
+  const tickets = useMySupportTickets(true);
   const openTicket = useOpenTicket(order.id);
-  const list = tickets.data?.tickets ?? [];
+  const list = ticketsForOrder(tickets.data, order.id);
+  const targets = supportTargets(order);
 
   const reset = () => {
     setLine(null);
@@ -449,7 +476,7 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
         if (!picked.cancelled && picked.message) toast(picked.message, 'error');
         return;
       }
-      const up = await uploadCustomerPhoto(picked.photo, 'SUPPORT');
+      const up = await uploadCustomerPhoto(picked.photo);
       if (up) setPhotoUrl(up.url);
       else toast('Photo upload isn’t available at this kitchen yet', 'error');
     } catch {
@@ -462,7 +489,12 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
   const submit = () => {
     if (!line || !issue) return;
     openTicket.mutate(
-      { orderLineId: line.id, issue, note: note.trim() || undefined, photoUrl },
+      {
+        affectedItemName: line,
+        issueType: issue,
+        ...(note.trim() ? { description: note.trim().slice(0, 400) } : {}),
+        ...(photoUrl ? { photoUrl } : {}),
+      },
       {
         onSuccess: () => {
           haptics.success();
@@ -489,9 +521,9 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
       />
       {list.map((tk) => (
         <View key={tk.id} testID={`support-ticket-${tk.id}`} style={[styles.badge, { borderColor: c.hairline, backgroundColor: c.card }]}>
-          {tk.status === 'RESOLVED' ? <CheckCircle2 size={16} color={c.veg} /> : <Clock size={16} color={c.amber} />}
+          {tk.status === 'OPEN' ? <Clock size={16} color={c.amber} /> : <CheckCircle2 size={16} color={tk.status === 'REJECTED' ? c.inkMuted : c.veg} />}
           <Txt variant="caption" style={{ flex: 1 }}>
-            {SUPPORT_ISSUES.find((s) => s.issue === tk.issue)?.label} · {ticketLine(tk)}
+            {SUPPORT_ISSUES.find((s) => s.issue === tk.issueType)?.label} · {tk.affectedItemName} · {ticketLine(tk)}
           </Txt>
         </View>
       ))}
@@ -501,7 +533,7 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
           setOpen(false);
           reset();
         }}
-        title={line ? line.name : 'Which item?'}
+        title={line ?? 'Which item?'}
         subtitle={line ? 'What went wrong?' : 'Step 1 of 2 — pick the item'}
         testID="support-sheet"
         footer={
@@ -511,13 +543,10 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
         }
       >
         {!line ? (
-          order.items.map((l) => (
-            <Tap key={l.id} testID={`support-item-${l.id}`} onPress={() => setLine(l)} style={[styles.choice, { borderColor: c.hairline, backgroundColor: c.card }]}>
+          targets.map((name, i) => (
+            <Tap key={name} testID={`support-item-${i}`} onPress={() => setLine(name)} style={[styles.choice, { borderColor: c.hairline, backgroundColor: c.card }]}>
               <Txt variant="bodyStrong" style={{ flex: 1 }}>
-                {l.quantity} × {l.name}
-              </Txt>
-              <Txt variant="caption" tone="muted" tabular>
-                {formatINR(l.totalPrice)}
+                {name}
               </Txt>
             </Tap>
           ))
@@ -528,7 +557,7 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
                 <Chip key={s.issue} testID={`support-issue-${s.issue}`} label={s.label} selected={issue === s.issue} onPress={() => setIssue(s.issue)} />
               ))}
             </View>
-            <TextField testID="support-note" placeholder="Anything else? (optional)" value={note} onChangeText={(v) => setNote(v.slice(0, 240))} multiline />
+            <TextField testID="support-note" placeholder="Anything else? (optional)" value={note} onChangeText={(v) => setNote(v.slice(0, 400))} maxLength={400} multiline />
             {photoUrl ? (
               <View style={styles.row}>
                 <DishImage uri={photoUrl} size={56} />

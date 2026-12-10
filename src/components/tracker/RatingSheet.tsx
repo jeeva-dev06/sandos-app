@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Camera, Star, ThumbsDown, ThumbsUp } from 'lucide-react-native';
 import { uploadCustomerPhoto } from '@/api/endpoints';
-import type { DishRatingInput, FulfillmentType, OrderLineSummary, ReviewBody } from '@/api/types';
+import type { DishFeedbackInput, FulfillmentType, OrderLineSummary, ReviewBody } from '@/api/types';
 import { DISH_FEEDBACK_TAGS } from '@/domain/orderExtras';
 import { pickPhoto } from '@/lib/photos';
 import { toast } from '@/store/toast';
@@ -37,9 +37,24 @@ function Stars({ value, onChange, label }: { value: number; onChange: (n: number
 
 type DishVote = { thumbsUp: boolean; tags: string[] };
 
-/** Only dishes the customer actually voted on are sent (private to the kitchen). */
-export function dishRatingsBody(votes: Record<string, DishVote>): DishRatingInput[] {
-  return Object.entries(votes).map(([orderLineId, v]) => ({ orderLineId, thumbsUp: v.thumbsUp, tags: v.tags }));
+/**
+ * v4.0 `dishFeedback`: only dishes the customer voted on, keyed by the
+ * line's numeric `menuItemId` (lines without one — combos — are skipped),
+ * one entry per dish, ≤ 6 tags each, ≤ 30 entries.
+ */
+export function dishFeedbackBody(
+  votes: Record<string, DishVote>,
+  lines: readonly Pick<OrderLineSummary, 'id' | 'menuItemId'>[],
+): DishFeedbackInput[] {
+  const out: DishFeedbackInput[] = [];
+  const seen = new Set<number>();
+  for (const [lineId, v] of Object.entries(votes)) {
+    const menuItemId = lines.find((l) => l.id === lineId)?.menuItemId;
+    if (typeof menuItemId !== 'number' || seen.has(menuItemId)) continue;
+    seen.add(menuItemId);
+    out.push({ menuItemId, isPositive: v.thumbsUp, tags: v.tags.slice(0, 6) });
+  }
+  return out.slice(0, 30);
 }
 
 function DishFeedback({
@@ -114,7 +129,7 @@ export function RatingSheet({
         if (!picked.cancelled && picked.message) toast(picked.message, 'error');
         return;
       }
-      const up = await uploadCustomerPhoto(picked.photo, 'REVIEW');
+      const up = await uploadCustomerPhoto(picked.photo);
       if (up) setPhotoUrl(up.url);
       else toast('Photo reviews aren’t available at this kitchen yet', 'error');
     } catch {
@@ -157,8 +172,8 @@ export function RatingSheet({
               tags,
               comment: comment.trim() || null,
               // v4.0 keys only when used — a v3.x server sees the same body as before.
-              ...(Object.keys(votes).length ? { dishRatings: dishRatingsBody(votes) } : {}),
-              ...(photoUrl ? { photoUrl } : {}),
+              ...(Object.keys(votes).length ? { dishFeedback: dishFeedbackBody(votes, lines) } : {}),
+              ...(photoUrl ? { photos: [photoUrl] } : {}),
             })
           }
         />
@@ -176,10 +191,10 @@ export function RatingSheet({
           />
         ))}
       </View>
-      {lines.length ? (
+      {lines.some((l) => typeof l.menuItemId === 'number') ? (
         <View style={{ gap: space.sm }} testID="dish-feedback">
           <Txt variant="subheading">Each dish (private to the kitchen)</Txt>
-          {lines.map((l) => (
+          {lines.filter((l) => typeof l.menuItemId === 'number').map((l) => (
             <DishFeedback
               key={l.id}
               line={l}

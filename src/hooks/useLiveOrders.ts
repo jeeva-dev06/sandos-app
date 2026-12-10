@@ -3,7 +3,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/api/queryClient';
 import { refreshAccessToken } from '@/api/client';
 import { OrderSocket, type SocketFactory } from '@/api/socket';
-import type { ChatMessage, ChatResponse, CustomerOrder, WsServerEvent } from '@/api/types';
+import type { CustomerOrder, OrderMessage, OrderMessagesResponse, WsServerEvent } from '@/api/types';
 import { getAccessToken } from '@/auth/tokenStorage';
 import { useServerConfig } from '@/config/serverUrl';
 import { applyStatus } from '@/domain/tracker';
@@ -13,12 +13,16 @@ import { useSession } from '@/store/session';
 import { updateLiveProgress } from '@/lib/liveProgress';
 import { upsertOrderCache } from './useAccount';
 
-/** Adds a quick-chat message to its order's thread (deduped by id, oldest first). */
-export function appendChat(qc: QueryClient, orderId: number, message: ChatMessage): void {
-  qc.setQueryData<ChatResponse | null>(queryKeys.chat(orderId), (prev) => {
+/** Adds a quick-chat message to its order's thread (deduped by id, oldest first; presets kept). */
+export function appendMessage(qc: QueryClient, orderId: number, message: OrderMessage): void {
+  qc.setQueryData<OrderMessagesResponse | null>(queryKeys.messages(orderId), (prev) => {
     const list = prev?.messages ?? [];
-    if (list.some((m) => m.id === message.id)) return prev ?? { messages: list };
-    return { messages: [...list, message].sort((a, b) => (a.createdAtIst < b.createdAtIst ? -1 : a.createdAtIst > b.createdAtIst ? 1 : a.id - b.id)) };
+    const presets = prev?.presets ?? [];
+    if (list.some((m) => m.id === message.id)) return prev ?? { messages: list, presets };
+    const messages = [...list, message].sort((a, b) =>
+      a.createdAtIst < b.createdAtIst ? -1 : a.createdAtIst > b.createdAtIst ? 1 : a.id - b.id,
+    );
+    return { messages, presets };
   });
 }
 
@@ -26,12 +30,18 @@ export function appendChat(qc: QueryClient, orderId: number, message: ChatMessag
 export function applyLiveEvent(qc: QueryClient, ev: WsServerEvent): void {
   if (ev.event === 'READY') return;
   if (ev.event === 'RIDER_LOCATION') {
-    const { lat, lng, distanceKm, etaMins, updatedAtIst } = ev;
-    if (Number.isFinite(lat) && Number.isFinite(lng)) useRiderFixes.getState().set(ev.orderId, { lat, lng, distanceKm, etaMins, updatedAtIst });
+    const { lat, lng, at } = ev;
+    if (Number.isFinite(lat) && Number.isFinite(lng)) useRiderFixes.getState().set(ev.orderId, { lat, lng, at });
     return;
   }
-  if (ev.event === 'CHAT_MESSAGE') {
-    appendChat(qc, ev.orderId, ev.message);
+  if (ev.event === 'ORDER_MESSAGE') {
+    appendMessage(qc, ev.orderId, ev.message);
+    return;
+  }
+  if (ev.event === 'PICKUP_ARRIVAL_SIGNAL') {
+    // Echo of this customer's own signal (the KDS got the same frame).
+    const cur = qc.getQueryData<CustomerOrder>(queryKeys.order(ev.orderId));
+    if (cur) upsertOrderCache(qc, { ...cur, pickupArrivalSignal: ev.signal, pickupArrivalAtIst: cur.pickupArrivalAtIst ?? null });
     return;
   }
   if (ev.event === 'CATALOG_UPDATED' || ev.event === 'OFFERS_UPDATED') {
@@ -55,7 +65,11 @@ export function applyLiveEvent(qc: QueryClient, ev: WsServerEvent): void {
   if (ev.event === 'STATUS_UPDATED') next = applyStatus(cur, ev.status, ev.updatedAtIst);
   else if (ev.event === 'ORDER_CANCELLED') next = applyStatus(cur, 'CANCELLED');
   else if (ev.event === 'ORDER_PAID') next = { ...cur, paymentStatus: ev.paymentStatus };
-  else if (ev.event === 'NEW_ORDER') return;
+  else if (ev.event === 'NEW_ORDER' || ev.event === 'ORDER_UPDATED' || ev.event === 'ORDER_ADDON') {
+    // These always carry `order` from a v4.0 server; without it, refetch.
+    void qc.invalidateQueries({ queryKey: queryKeys.order(ev.orderId) });
+    return;
+  }
   if (next !== cur) upsertOrderCache(qc, next);
 }
 

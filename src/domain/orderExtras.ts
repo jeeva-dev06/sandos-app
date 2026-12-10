@@ -1,6 +1,9 @@
 import {
+  GRACE_ADDON_MAX,
   GRACE_ADDON_SECONDS,
+  MESSAGE_MAX_LEN,
   SUPPORT_WINDOW_HOURS,
+  WHOLE_ORDER,
   trackPagePath,
   type Category,
   type CustomerOrder,
@@ -8,18 +11,24 @@ import {
   type SupportIssue,
   type SupportStatus,
   type SupportTicket,
+  type WalletTransaction,
 } from '@/api/types';
 import { availabilityOf, isOrderable } from './availability';
 import { parseIst } from './time';
 
 /* ── 3-minute grace add-on ───────────────────────────────────────────────── */
 
-/** Seconds left to add items to a just-placed order; 0 once the window closed or the kitchen moved on. */
+/**
+ * Seconds left to add items to a just-placed order; 0 once the window closed,
+ * the kitchen moved on, or the server says no (`canAddItems` false: paid,
+ * or GRACE_ADDON_MAX add-ons already made).
+ */
 export function graceSecondsLeft(
-  order: Pick<CustomerOrder, 'status' | 'createdAtIst' | 'addonWindowEndsAtIst'>,
+  order: Pick<CustomerOrder, 'status' | 'createdAtIst' | 'addonWindowEndsAtIst' | 'canAddItems' | 'addonCount'>,
   now: Date,
 ): number {
   if (order.status !== 'NEW' && order.status !== 'PREPARING') return 0;
+  if (order.canAddItems === false || (order.addonCount ?? 0) >= GRACE_ADDON_MAX) return 0;
   const explicit = parseIst(order.addonWindowEndsAtIst);
   const created = parseIst(order.createdAtIst);
   const end = explicit ?? (created ? new Date(created.getTime() + GRACE_ADDON_SECONDS * 1000) : null);
@@ -33,16 +42,22 @@ export const showGraceAddon = (order: Parameters<typeof graceSecondsLeft>[0], no
 
 /* ── Pickup arrival signal ───────────────────────────────────────────────── */
 
+/** The server takes signals for SELF_PICKUP / TAKEAWAY orders still NEW, PREPARING or READY (409 otherwise). */
 export function showArrivalSignal(order: Pick<CustomerOrder, 'fulfillmentType' | 'status'>): boolean {
-  return order.fulfillmentType === 'SELF_PICKUP' && (order.status === 'NEW' || order.status === 'PREPARING' || order.status === 'READY');
+  const pickup = order.fulfillmentType === 'SELF_PICKUP' || (order.fulfillmentType as string) === 'TAKEAWAY';
+  return pickup && (order.status === 'NEW' || order.status === 'PREPARING' || order.status === 'READY');
 }
 
 /* ── Share live tracking ─────────────────────────────────────────────────── */
 
-/** `<server>/track/<token>` — null when the server issued no share token. */
+/**
+ * `<server>/track/<token>` from the order's `shareTrackToken` (≥ 24 url-safe
+ * chars) — null when the server issued none. Built from the token rather than
+ * trusting `shareTrackUrl`, so the link can only ever point at the app's own server.
+ */
 export function shareTrackUrl(baseUrl: string, token: string | null | undefined): string | null {
   const t = (token ?? '').trim();
-  if (!t || !/^[A-Za-z0-9_-]{8,128}$/.test(t)) return null;
+  if (!t || !/^[A-Za-z0-9_-]{24,128}$/.test(t)) return null;
   return `${baseUrl.replace(/\/+$/, '')}${trackPagePath(t)}`;
 }
 
@@ -58,26 +73,38 @@ export const showSealBadge = (order: Pick<CustomerOrder, 'sealVerified' | 'statu
 export const showDoorstepPhoto = (order: Pick<CustomerOrder, 'status' | 'doorstepPhotoUrl' | 'fulfillmentType'>): boolean =>
   order.status === 'COMPLETED' && order.fulfillmentType === 'DELIVERY' && !!order.doorstepPhotoUrl?.trim();
 
-export const showDelayApology = (order: Pick<CustomerOrder, 'delayApologySentAt'>): boolean => !!order.delayApologySentAt;
+/**
+ * The delay monitor's apology for this order: the APOLOGY_CREDIT wallet row
+ * with its orderId (the customer order itself carries no apology field).
+ * Null when there was none — or the branch apologises without a credit.
+ */
+export function delayApologyFor(orderId: number, txs: readonly WalletTransaction[] | null | undefined): WalletTransaction | null {
+  return (txs ?? []).find((t) => t.type === 'APOLOGY_CREDIT' && t.orderId === orderId && t.amountDelta > 0) ?? null;
+}
 
-/** Quick chat stays open on any active order (not completed / cancelled). */
+/** Quick chat stays open on any active order (the server refuses new messages once COMPLETED). */
 export const chatOpen = (order: Pick<CustomerOrder, 'status'>): boolean =>
   order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
 
-export const CHAT_PRESETS = ['Please leave with security', 'Coming down in 2 mins', 'Extra napkins please'] as const;
+/** Fallback one-tap phrases; GET …/messages sends the server's own `presets`. */
+export const CHAT_PRESETS = ['Please add extra napkins', 'Running 5 minutes late', 'Ring the bell, please'] as const;
 
-/** Trims, collapses whitespace, caps at the server limit. Empty → null. */
-export function cleanChat(text: string, max = 120): string | null {
+/** Trims, collapses whitespace (as the server does), caps at 240. Empty → null. */
+export function cleanChat(text: string, max = MESSAGE_MAX_LEN): string | null {
   const t = text.replace(/\s+/g, ' ').trim().slice(0, max);
   return t.length ? t : null;
 }
 
 /* ── Self-service support (2-hour window) ────────────────────────────────── */
 
-/** Support opens on a completed order for 2 hours after completion (falls back to its last update). */
-export function supportOpen(order: Pick<CustomerOrder, 'status' | 'completedAtIst' | 'updatedAtIst'>, now: Date): boolean {
+/**
+ * Support opens on a completed order for 2 hours after completion. The
+ * customer order carries no completion time, so its last update stands in;
+ * the server checks the real `completed_at` (409 after the window).
+ */
+export function supportOpen(order: Pick<CustomerOrder, 'status' | 'updatedAtIst'>, now: Date): boolean {
   if (order.status !== 'COMPLETED') return false;
-  const done = parseIst(order.completedAtIst) ?? parseIst(order.updatedAtIst);
+  const done = parseIst(order.updatedAtIst);
   if (!done) return false;
   const age = now.getTime() - done.getTime();
   return age >= 0 && age <= SUPPORT_WINDOW_HOURS * 3_600_000;
@@ -88,22 +115,29 @@ export const SUPPORT_ISSUES: { issue: SupportIssue; label: string }[] = [
   { issue: 'SPILLED', label: 'Spilled' },
   { issue: 'WRONG_ITEM', label: 'Wrong Item' },
   { issue: 'COLD', label: 'Cold' },
+  { issue: 'OTHER', label: 'Other' },
 ];
+
+/** The dishes a ticket may name: each line of the order, then "Whole order" (server-matched, case-insensitive). */
+export function supportTargets(order: Pick<CustomerOrder, 'items'>): string[] {
+  const names = order.items.map((l) => l.name.trim()).filter(Boolean);
+  return [...new Set(names), WHOLE_ORDER];
+}
 
 const STATUS_LINE: Record<SupportStatus, string> = {
   OPEN: 'Received — the kitchen is reviewing it',
-  IN_REVIEW: 'The kitchen is looking into it',
-  RESOLVED: 'Resolved',
+  RESOLVED_WALLET: 'Refunded to your Sandos Wallet',
+  RESOLVED_NOTE: 'Resolved',
   REJECTED: 'Closed after review',
 };
 
-/** The server's resolution text when present ("₹149 credited to your Sandos Wallet"), else a status line. */
-export function ticketLine(t: Pick<SupportTicket, 'status' | 'resolution' | 'creditAmount'>): string {
-  const r = t.resolution?.trim();
-  if (r) return r;
-  if (t.status === 'RESOLVED' && typeof t.creditAmount === 'number' && t.creditAmount > 0) {
-    return `₹${Math.round(t.creditAmount)} credited to your Sandos Wallet`;
+/** "₹90.00 credited to your Sandos Wallet" for a wallet refund; else the kitchen's note, else a status line. */
+export function ticketLine(t: Pick<SupportTicket, 'status' | 'resolutionNote' | 'refundAmount'>): string {
+  if (t.status === 'RESOLVED_WALLET' && typeof t.refundAmount === 'number' && t.refundAmount > 0) {
+    return `₹${t.refundAmount.toFixed(2)} credited to your Sandos Wallet`;
   }
+  const note = t.resolutionNote?.trim();
+  if (note && t.status !== 'OPEN') return note;
   return STATUS_LINE[t.status];
 }
 
@@ -124,13 +158,13 @@ export function addonCandidates(
   limit = 8,
 ): MenuItem[] {
   return items
-    .filter((i) => !i.memberTier && !i.modifierGroups.some((g) => g.isRequired || g.minSelect > 0))
+    .filter((i) => (i.minLoyaltyTier ?? 'BRONZE') === 'BRONZE' && !i.modifierGroups.some((g) => g.isRequired || g.minSelect > 0))
     .filter((i) => isOrderable(availabilityOf(i, categoriesById.get(i.categoryId), istHour)))
     .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name))
     .slice(0, limit);
 }
 
-/** Picked quantities → add-on lines (no options, no KOT tag). */
+/** Picked quantities → `AddonIn.items` (no options, no KOT tag). */
 export function addonLines(picks: Record<number, number>): { menuItemId: number; quantity: number; optionIds: number[]; tag: string }[] {
   return Object.entries(picks)
     .map(([id, q]) => ({ menuItemId: Number(id), quantity: Math.max(0, Math.floor(q)), optionIds: [], tag: '' }))

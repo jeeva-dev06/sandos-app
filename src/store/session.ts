@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { fetchMe, logoutRequest, patchMe } from '@/api/endpoints';
 import type { CustomerProfile, VerifyOtpResponse } from '@/api/types';
 import { sessionEnded } from '@/auth/events';
+import { useGroupSeat } from './group';
 import { clearTokens, getRefreshToken, hasSession, setTokens } from '@/auth/tokenStorage';
 import { ApiError } from '@/api/client';
 import { getBaseUrl } from '@/config/serverUrl';
@@ -74,4 +75,5 @@ sessionEnded.on((reason) => {
   // Personal details never outlive the session on a shared phone.
   usePassport.getState().reset();
   useRiderFixes.getState().clear();
+  useGroupSeat.getState().leave();
 });

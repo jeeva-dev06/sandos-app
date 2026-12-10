@@ -69,39 +69,42 @@ app-exclusive offers and KDS-synced live order tracking.
    loaded lazily) and manual table entry. Delivery and packaging show ₹0, and payment is at the
    table.
 4. **Kitchen Flash Drops.** "Only 2 left · 34:12 left", with a ticking countdown and one-tap add
-   capped by drop stock.
+   capped by `remainingQty`. The drop rides to `/quote` as `flashDropId`.
 5. **My Usual.** Saved creations replay your exact options. The dish sheet has a *Save as My
    Usual* toggle.
-6. **Dietary Passport.** Eggless / Jain / High-Protein / Nut-Free chips, plus portion and macro
-   pills, allergen warnings, a default spice level and a verified customer-photo gallery.
+6. **Dietary Passport.** The nine server diet tags (Eggless, Jain, High-Protein, Nut-Free, Vegan,
+   Gluten-Free, Dairy-Free, Low-Carb, Veg-Only), portion text and kcal/protein pills, allergen
+   warnings, a default spice level and the dish's verified photos.
 
 **Checkout and ordering**
 
-7. **Group orders.** A 6-character code with Share, join by name, a per-person budget bar, picks
-   grouped by person, host-only checkout with KOT name tags, and a WhatsApp/UPI split.
-8. **Cutlery, sauces and dips.** Cutlery is off by default (eco).
+7. **Group orders.** An `SND-XXXXXX` code with Share, join by name, live updates over
+   `/ws/group/{code}`, a per-person budget bar, picks grouped by person, per-line edit keys,
+   host-only checkout, and the server's per-person split to share on WhatsApp/UPI.
+8. **Cutlery, sauce on the side and named dips** (up to 5). Cutlery is off by default (eco).
 9. **Sandos Wallet split, Pass free delivery and Lunch Pack meal credits,** all confirmed by
    `/quote`.
 10. **Ordering for someone else.** The rider calls the recipient.
 11. **Smart addresses.** *Use Current GPS Location* drops a pin and runs a live zone check.
-    There are rider presets (Leave at Security, Don't Ring Bell, Call on Arrival, Avoid Dogs)
-    and a gate photo.
+    Rider presets (Leave at Security, Leave at Door, Don't Ring Bell, Call on Arrival, Hand it
+    to Me, Pet at Home) are saved on the address, plus a gate photo.
 12. **Wallet screen.** Balance plus a signed ledger of refunds, apology credits and payments.
 13. **Gift mode.** Hide prices and add a gift note.
 
 **After the order is placed**
 
 14. **"Forgot Something?"** For the first 180 s, add items with ₹0 extra delivery.
-15. **Tracker trust.** Share-link tracking, a tamper-seal badge, live rider distance and ETA, a
-    doorstep photo and a delay-apology credit banner.
+15. **Tracker trust.** Share-link tracking, a tamper-seal badge, the live rider position and
+    ETA, a doorstep photo and the delay-apology wallet credit.
 16. **Pickup arrival.** "I'm 5 mins away" and "I'm here" alerts for the counter.
 17. **Quick chat** with the kitchen and rider: presets plus short custom messages.
-18. **Self-service help.** Within 2 h of completion: pick the item, pick the issue (Missing,
-    Spilled, Wrong Item, Cold), add an optional photo and follow the live resolution. Ratings
-    gain per-dish thumbs, private tags and a photo.
+18. **Self-service help.** Within 2 h of completion: pick a dish or "Whole order", pick the
+    issue (Missing, Spilled, Wrong Item, Cold, Other), add an optional photo and follow the
+    resolution. Ratings gain per-dish thumbs, private tags and a photo.
 19. **Sandos Pass and 5-Meal Office Packs** with one-tap activation, plus a lock-screen order
     progress notification.
-20. **GST PDF** download and share, authenticated with a header and never a token in the URL.
+20. **GST PDF** (and an amount-free gift receipt for gift orders) download and share,
+    authenticated with a header and never a token in the URL.
 
 **Loyalty and language**
 
@@ -113,10 +116,11 @@ app-exclusive offers and KDS-synced live order tracking.
     `nameTa`/`descriptionTa` and falls back to English. Tamil glyphs render with the system
     font, because Plus Jakarta Sans has no Tamil.
 
-**Backend compatibility.** v3.1 is reconciled key for key. The v4.0 routes and fields were
-designed ahead of the backend, so they are not yet verified. Every v3.1 and v4.0 route is
-optional: if a backend answers `404`, `405` or `501`, the matching feature hides itself and the
-rest of the app keeps working. An untouched checkout sends a byte-identical v3.1 body. See
+**Backend compatibility.** v3.1 and v4.0 are both verified key for key against
+`sandos-backend` `11429a2`. The app opts into v4.0 with `?apiVersion=4` on `/catalog`,
+`apiVersion: 4` on `/quote` and `/orders`, and `pushPayloadVersion: 2` on `PATCH /me`; v3.x
+servers ignore all three. Every v3.1 and v4.0 route is optional: if a backend answers `404`,
+`405` or `501`, the matching feature hides itself and the rest of the app keeps working. See
 [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md).
 
 **Native capabilities stay Expo Go safe.** Camera, location, image picker, speech recognition,
@@ -133,7 +137,7 @@ npm run android      # open on an Android device/emulator
 npm run ios          # open on an iOS simulator (macOS)
 ```
 
-The app talks to `sandos-backend` v3.0 / v3.1, plus v4.0 where available:
+The app talks to `sandos-backend` v3.0 / v3.1 / v4.0 (verified against `11429a2`):
 
 - **Development builds** default to `http://192.168.1.6:8000`.
 - **Release builds** use `expo.extra.productionApiUrl` in `app.json`.
@@ -168,8 +172,8 @@ app/                       File-based routes (Expo Router)
   search.tsx  checkout.tsx  addresses.tsx  auth.tsx (modal)  tracker/[id].tsx
   notifications.tsx  rewards.tsx  wallet.tsx  pass.tsx  passport.tsx  group/[code].tsx
 src/
-  api/                     types.ts (v3.0 + v3.1 contract, optional v4.0 flagship), client.ts (fetch + single-flight refresh),
-                           endpoints.ts, socket.ts (/ws/app), queryClient.ts
+  api/                     types.ts (v3.0 + v3.1 + v4.0 contract, verified against 11429a2), client.ts (fetch + single-flight refresh),
+                           endpoints.ts, socket.ts (/ws/app + /ws/group/{code}), queryClient.ts
   auth/                    tokenStorage.ts (expo-secure-store only), session events
   config/serverUrl.ts      strict URL validation, host-change token wipe
   domain/                  pure logic: cart caps, pricing, availability, offers, combos,
@@ -246,5 +250,8 @@ Coverage includes:
 - v2.0: all 24 flagship features, as pure domain rules (`v20.domain.test.ts`) and rendered
   screens hitting the exact request bodies (`v20.screens.test.tsx`), plus the v3.1 graceful
   degradation and no-persistence guardrails
+- v4.0 wire contract (`v40.contract.test.ts`): `?apiVersion=4`, `apiVersion: 4`,
+  `pushPayloadVersion: 2`, the multipart `file` upload, the group-cart `X-Edit-Key` delete and
+  the token-free `/ws/group/{code}` socket
 
-165 tests in 9 suites.
+194 tests in 10 suites.

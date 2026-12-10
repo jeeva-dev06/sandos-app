@@ -7,7 +7,8 @@ import { effectivePrice, isRadioGroup, modifierLabels, unitPriceWithModifiers, v
 import { creationName } from '@/domain/creations';
 import { macroLine, passportConflicts, portionLine, spiceDefaultOption } from '@/domain/passport';
 import { useIsAuthed } from '@/hooks/useAccount';
-import { useDishPhotos, useSaveCreation } from '@/hooks/useFlagship';
+import { useActiveStoreCode } from '@/hooks/useCatalog';
+import { useSaveCreation } from '@/hooks/useFlagship';
 import { useLocalised, useT } from '@/i18n';
 import { resolveMediaUrl } from '@/lib/media';
 import { getBaseUrl } from '@/config/serverUrl';
@@ -38,12 +39,12 @@ export function defaultSelection(item: MenuItem, spiceLevel?: string | null): Se
   });
 }
 
-function DishPhotos({ menuItemId, enabled }: { menuItemId: number; enabled: boolean }) {
+/** v4.0 `verifiedPhotos`: newest customer photos from 4–5★ reviews, straight from the catalog. */
+function DishPhotos({ urls }: { urls: readonly string[] | undefined }) {
   const c = useColors();
   const t = useT();
-  const { data } = useDishPhotos(menuItemId, enabled);
   const base = getBaseUrl();
-  const photos = (data?.photos ?? []).map((p) => ({ ...p, src: resolveMediaUrl(p.url, base) })).filter((p) => !!p.src);
+  const photos = [...new Set(urls ?? [])].map((url) => ({ url, src: resolveMediaUrl(url, base) })).filter((p) => !!p.src);
   if (!photos.length) return null;
   return (
     <View testID="dish-photos" style={{ gap: space.xs }}>
@@ -54,8 +55,8 @@ function DishPhotos({ menuItemId, enabled }: { menuItemId: number; enabled: bool
         </Txt>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
-        {photos.slice(0, 12).map((p) => (
-          <DishImage key={p.id} testID={`dish-photo-${p.id}`} uri={p.url} size={88} radius={radius.md} />
+        {photos.slice(0, 12).map((p, i) => (
+          <DishImage key={p.url} testID={`dish-photo-${i}`} uri={p.url} size={88} radius={radius.md} />
         ))}
       </ScrollView>
     </View>
@@ -79,9 +80,10 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
   const t = useT();
   const L = useLocalised();
   const authed = useIsAuthed();
-  const passportTags = usePassport((s) => s.dietaryTags);
+  const passportTags = usePassport((s) => s.dietaryPrefs);
   const spiceLevel = usePassport((s) => s.defaultSpiceLevel);
   const save = useSaveCreation();
+  const storeCode = useActiveStoreCode();
   const lines = useCart((s) => s.lines);
   const [selected, setSelected] = useState<SelectedModifier[]>([]);
   const [tag, setTag] = useState<string>('');
@@ -114,13 +116,14 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
 
   const confirm = () => {
     const itemTag = normaliseTag(tag);
-    if (saveUsual && authed) {
+    if (saveUsual && authed && storeCode) {
       save.mutate(
         {
-          name: creationName({ name: L.name(item) }, modifierLabels(item, selected)),
+          storeCode,
+          label: creationName({ name: L.name(item) }, modifierLabels(item, selected)),
           menuItemId: item.id,
           optionIds: [...new Set(selected.map((m) => m.optionId))],
-          tag: itemTag ?? '',
+          itemTag: itemTag ? itemTag.slice(0, 80) : null,
         },
         {
           onSuccess: (created) => toast(created ? t('menu.savedUsual') : 'My Usual isn’t available on this kitchen yet', created ? 'success' : 'neutral'),
@@ -213,7 +216,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
           </Txt>
         </View>
       ) : null}
-      <DishPhotos menuItemId={item.id} enabled={item.photoCount !== 0} />
+      <DishPhotos urls={item.verifiedPhotos} />
       {remaining > 0 && remaining <= 5 ? (
         <Txt variant="caption" tone="amber">
           Only {remaining} more can be added — live kitchen stock

@@ -260,6 +260,9 @@ export const homeAddress: Address = {
   lat: null,
   lng: null,
   isDefault: true,
+  // v4.0 address_to_dict always carries these
+  deliveryPresets: [],
+  gatePhotoUrl: null,
 };
 
 export const rewards: RewardsSummary = {
@@ -290,3 +293,108 @@ export function makeNotification(over: Partial<CustomerNotification> = {}): Cust
     ...over,
   };
 }
+
+/* ── v4.0 fixtures: exact shapes of sandos-backend 11429a2 serializers ──────── */
+
+/** `order_v4_fields` for a fresh, unpaid DELIVERY order (services/app_orders.py). */
+export function orderV4Fields(): Required<
+  Pick<
+    CustomerOrder,
+    | 'tableNumber'
+    | 'walletAmountUsed'
+    | 'amountPayable'
+    | 'flashDiscount'
+    | 'mealPackDiscount'
+    | 'includeCutlery'
+    | 'sauceOnSide'
+    | 'dipSelections'
+    | 'isGift'
+    | 'giftNote'
+    | 'hidePricesOnReceipt'
+    | 'billingCompanyName'
+    | 'billingGstin'
+    | 'recipientName'
+    | 'recipientPhone'
+    | 'shareTrackToken'
+    | 'shareTrackUrl'
+    | 'pickupArrivalSignal'
+    | 'pickupArrivalAtIst'
+    | 'sealVerified'
+    | 'packingVerifiedAtIst'
+    | 'quotedEtaMins'
+    | 'progressPercent'
+    | 'stageLabel'
+    | 'etaMins'
+    | 'addonCount'
+    | 'canAddItems'
+    | 'addonWindowEndsAtIst'
+    | 'riderLocation'
+    | 'doorstepPhotoUrl'
+    | 'invoicePdfUrl'
+  >
+> {
+  return {
+    tableNumber: null,
+    walletAmountUsed: 0,
+    amountPayable: 438.9,
+    flashDiscount: 0,
+    mealPackDiscount: 0,
+    includeCutlery: false,
+    sauceOnSide: false,
+    dipSelections: [],
+    isGift: false,
+    giftNote: null,
+    hidePricesOnReceipt: false,
+    billingCompanyName: null,
+    billingGstin: null,
+    recipientName: null,
+    recipientPhone: null,
+    shareTrackToken: 'tok_ABCdef12-345678901234',
+    shareTrackUrl: '/track/tok_ABCdef12-345678901234',
+    pickupArrivalSignal: null,
+    pickupArrivalAtIst: null,
+    sealVerified: false,
+    packingVerifiedAtIst: null,
+    quotedEtaMins: 32,
+    progressPercent: 10,
+    stageLabel: 'Order received',
+    etaMins: 32,
+    addonCount: 0,
+    canAddItems: true,
+    addonWindowEndsAtIst: '2026-12-09T19:45:10+05:30',
+    riderLocation: null,
+    doorstepPhotoUrl: null,
+    invoicePdfUrl: '/api/v1/app/orders/9001/invoice.pdf',
+  };
+}
+
+/** A customer order exactly as `GET /orders/{id}` returns it at 11429a2. */
+export const makeV4Order = (over: Partial<CustomerOrder> = {}): CustomerOrder => makeOrder({ ...orderV4Fields(), ...over });
+
+/** `item_to_app_v4` additions (services/catalog.py). */
+export const itemV4Fields: Required<
+  Pick<MenuItem, 'nameTa' | 'descriptionTa' | 'dietaryTags' | 'allergens' | 'portionInfo' | 'caloriesKcal' | 'proteinG' | 'minLoyaltyTier' | 'verifiedPhotos'>
+> = {
+  nameTa: null,
+  descriptionTa: null,
+  dietaryTags: [],
+  allergens: [],
+  portionInfo: '',
+  caloriesKcal: null,
+  proteinG: null,
+  minLoyaltyTier: 'BRONZE',
+  verifiedPhotos: [],
+};
+
+/** `POST /quote` with `apiVersion: 4` (services/app_orders.py `quote`). */
+export const quoteV4: QuoteResponse = {
+  ...quote,
+  flashDropId: null,
+  flashDropDiscount: 0,
+  mealPackDiscount: 0,
+  deliveryFeeWaivedByPass: false,
+  walletBalance: 0,
+  walletAmountUsed: 0,
+  amountPayable: 281.4,
+  customerTier: 'BRONZE',
+};

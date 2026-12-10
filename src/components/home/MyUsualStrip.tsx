@@ -99,7 +99,7 @@ export function MyUsualStrip({
               testID={`creation-${c.id}`}
               item={item}
               saved
-              title={c.name.trim() || L.name(item)}
+              title={c.label.trim() || L.name(item)}
               meta={`${formatINR(price)} · ${ready.ok ? 'your way' : 'pick options'}`}
               onPress={() => (ready.ok ? onAddCreation(c) : onReorder(item))}
             />

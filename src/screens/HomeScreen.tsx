@@ -20,10 +20,9 @@ import { formatHour, isWithinHours } from '@/domain/time';
 import { kitchenState, resolveDaypart, shortcutCategoryId } from '@/domain/daypart';
 import { resolveCreation } from '@/domain/creations';
 import { matchesDietFilters, menuHasDietData } from '@/domain/passport';
-import { isSecretDish } from '@/domain/tiers';
+import { isSecretDish, tierProgressFromMe } from '@/domain/tiers';
 import { useLocalised, useT } from '@/i18n';
 import { useLoyaltyTier, useSavedCreations } from '@/hooks/useFlagship';
-import { useRewards } from '@/hooks/useRewards';
 import { usePassport } from '@/store/passport';
 import { useAddresses, useIsAuthed, useOrders } from '@/hooks/useAccount';
 import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
@@ -72,8 +71,7 @@ export function HomeScreen() {
   const L = useLocalised();
   const creations = useSavedCreations();
   const tier = useLoyaltyTier();
-  const rewards = useRewards();
-  const passportTags = usePassport((s) => s.dietaryTags);
+  const passportTags = usePassport((s) => s.dietaryPrefs);
   const cartCount = useCart((s) => s.lines.length);
   const offerCode = useCart((s) => s.offerCode);
   const setOfferCode = useCart((s) => s.setOfferCode);
@@ -120,10 +118,10 @@ export function HomeScreen() {
   const shortcutId = shortcutCategoryId(
     daypart.daypart,
     visibleSections.map((s) => s.category),
-    daypart.categoryId,
   );
-  const daypartLabel = daypart.label ?? t(`home.daypart.${daypart.daypart}`);
-  const dineInOffered = store?.dineInEnabled !== false;
+  const daypartLabel = t(`home.daypart.${daypart.daypart}`);
+  // The v4 store payload carries no dine-in flag: every branch offers tables.
+  const dineInOffered = true;
   const selectedAddress =
     addresses.data?.find((a) => a.id === addressId) ?? addresses.data?.find((a) => a.isDefault) ?? addresses.data?.[0];
 
@@ -214,7 +212,7 @@ export function HomeScreen() {
     }
     if (add(draftFor(ready.item, ready.modifiers, ready.tag)).ok) {
       haptics.success();
-      toast(`${cr.name || L.name(ready.item)} added`, 'success');
+      toast(`${cr.label || L.name(ready.item)} added`, 'success');
     }
   };
   const locationTitle =
@@ -437,7 +435,7 @@ export function HomeScreen() {
             <SecretMenuStrip
               items={secretItems}
               tier={tier}
-              progress={rewards.data?.tierProgress}
+              progress={tierProgressFromMe(customer)}
               onAdd={(item) => {
                 if (item.modifierGroups.length) h.setCustomizing(item);
                 else if (add(draftFor(item)).ok) haptics.success();

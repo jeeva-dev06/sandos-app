@@ -1,12 +1,14 @@
 import type { WalletTransaction, WalletTxType } from '@/api/types';
 import { formatINR } from '@/lib/format';
 
+/** Every `WALLET_TX_TYPES` value (models/commerce.py). */
 export const WALLET_LABEL: Record<WalletTxType, string> = {
   SUPPORT_REFUND: 'Support refund',
   ORDER_PAYMENT: 'Paid for order',
-  APOLOGY_CREDIT: 'Apology credit — late order',
   CANCEL_REFUND: 'Refund — order cancelled',
-  ADMIN_ADJUST: 'Adjusted by Sandos',
+  ADMIN_CREDIT: 'Credited by Sandos',
+  APOLOGY_CREDIT: 'Apology credit — late order',
+  SUBSCRIPTION_PURCHASE: 'Plan purchase',
 };
 
 /** "+₹149" / "−₹80" — always signed. */

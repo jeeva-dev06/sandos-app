@@ -17,8 +17,23 @@ export function trackerHrefForPush(data: PushData | Record<string, unknown> | nu
 /** App routes a push or inbox row may open. Anything else in `data.route` is ignored. */
 const SAFE_ROUTE = /^\/(?:tracker\/\d{1,10}|rewards|wallet|pass|notifications|orders)$/;
 
+/**
+ * Server routes (backend 11429a2) that name a screen by another path:
+ * plan activation → "/subscriptions", a new flash drop → "/flash-drops"
+ * (shown on Home), a support note → "/support" (the order's tracker, when
+ * the payload names the order; else Orders).
+ */
+const SERVER_ROUTE_ALIAS: Record<string, string> = {
+  '/subscriptions': '/pass',
+  '/flash-drops': '/',
+  '/support': '/orders',
+};
+
 export function safeRoute(route: unknown): string | null {
-  return typeof route === 'string' && SAFE_ROUTE.test(route.trim()) ? route.trim() : null;
+  if (typeof route !== 'string') return null;
+  const r = route.trim();
+  if (SAFE_ROUTE.test(r)) return r;
+  return SERVER_ROUTE_ALIAS[r] ?? null;
 }
 
 /** Tracker for order rows, else the server's `data.route` if it is one of ours. */

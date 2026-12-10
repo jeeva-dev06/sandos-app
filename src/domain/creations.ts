@@ -21,10 +21,13 @@ export function resolveCreation(c: SavedCreation, itemsById: Map<number, MenuIte
   if (!item) return { ok: false, item: null, reason: 'missing' };
   const modifiers = modifiersFromOptionIds(item, c.optionIds);
   if (!validateModifiers(item, modifiers).ok) return { ok: false, item, reason: 'needs-choice' };
-  return { ok: true, item, modifiers, tag: c.tag?.trim() ? c.tag.trim() : null };
+  return { ok: true, item, modifiers, tag: c.itemTag?.trim() ? c.itemTag.trim() : null };
 }
 
-/** "Paneer Tikka Sando" + ["Extra cheese"] → "Paneer Tikka Sando · Extra cheese" (≤ 60 chars). */
+/** `SavedCreationIn.label` limit. */
+export const CREATION_LABEL_MAX = 120;
+
+/** "Paneer Tikka Sando" + ["Extra cheese"] → "Paneer Tikka Sando · Extra cheese" (≤ 120 chars). */
 export function creationName(item: Pick<MenuItem, 'name'>, labels: string[]): string {
-  return [item.name, ...labels].join(' · ').slice(0, 60);
+  return [item.name, ...labels].join(' · ').slice(0, CREATION_LABEL_MAX);
 }

@@ -97,7 +97,7 @@ export function PinCard({
   );
 }
 
-/** Gate / entrance photo so riders find the right door. Uploads to /uploads/customer-photo (purpose GATE). */
+/** Gate / entrance photo so riders find the right door. Uploads to /uploads/customer-photo; the address keeps the returned `/uploads/c_…` url as `gatePhotoUrl`. */
 export function GatePhoto({ url, onChange }: { url: string | null | undefined; onChange: (url: string | null) => void }) {
   const c = useColors();
   const [busy, setBusy] = useState<PhotoSource | null>(null);
@@ -110,7 +110,7 @@ export function GatePhoto({ url, onChange }: { url: string | null | undefined; o
         if (!picked.cancelled && picked.message) toast(picked.message, 'error');
         return;
       }
-      const up = await uploadCustomerPhoto(picked.photo, 'GATE');
+      const up = await uploadCustomerPhoto(picked.photo);
       if (!up) {
         toast('Gate photos aren’t supported by this kitchen yet', 'error');
         return;

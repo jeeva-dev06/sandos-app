@@ -5,8 +5,8 @@ import { postQuote } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryClient';
 import type { QuoteRequest } from '@/api/types';
 import { toOrderLines } from '@/domain/cart';
-import { buildExtras } from '@/domain/checkoutExtras';
-import { useCart } from '@/store/cart';
+import { buildQuoteExtras } from '@/domain/checkoutExtras';
+import { activeFlashDropId, useCart } from '@/store/cart';
 import { extrasSnapshot, useCheckoutExtras } from '@/store/checkoutExtras';
 import { usePrefs } from '@/store/prefs';
 import { useSession } from '@/store/session';
@@ -17,6 +17,7 @@ export function useQuoteRequest(): QuoteRequest | null {
   const lines = useCart((s) => s.lines);
   const offerCode = useCart((s) => s.offerCode);
   const redeem = useCart((s) => s.redeemPoints);
+  const flashDrop = useCart((s) => s.flashDrop);
   const fulfillmentType = usePrefs((s) => s.fulfillment);
   const tableNumber = usePrefs((s) => s.tableNumber);
   const storeCode = useActiveStoreCode();
@@ -26,8 +27,14 @@ export function useQuoteRequest(): QuoteRequest | null {
 
   return useMemo(() => {
     if (!storeCode || lines.length === 0) return null;
-    // Wallet and pass/pack credits belong to an account; guests never send them.
-    const x = buildExtras(authed ? extras : { ...extras, useWallet: false, useMealPack: false }, fulfillmentType, tableNumber);
+    // v4.0 opt-in (apiVersion 4) + flashDropId; wallet and meal-pack credits belong to an
+    // account, so guests never send them (the server would answer 401).
+    const x = buildQuoteExtras(extras, {
+      fulfillment: fulfillmentType,
+      tableNumber,
+      flashDropId: activeFlashDropId(flashDrop, lines),
+      signedIn: authed,
+    });
     return {
       storeCode,
       fulfillmentType,
@@ -36,7 +43,7 @@ export function useQuoteRequest(): QuoteRequest | null {
       redeemPoints: authed && redeem ? points : 0,
       ...x,
     };
-  }, [storeCode, lines, fulfillmentType, tableNumber, offerCode, redeem, points, authed, extras]);
+  }, [storeCode, lines, fulfillmentType, tableNumber, offerCode, redeem, points, authed, extras, flashDrop]);
 }
 
 /** Server-authoritative pricing; keeps the previous quote on screen while revalidating. */

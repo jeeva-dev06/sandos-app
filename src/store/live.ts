@@ -7,7 +7,8 @@ export const useLiveStatus = create<{ connected: boolean; set: (c: boolean) => v
   set: (connected) => set({ connected }),
 }));
 
-export type RiderFix = Pick<WsRiderLocation, 'lat' | 'lng' | 'distanceKm' | 'etaMins' | 'updatedAtIst'>;
+/** `RIDER_LOCATION {lat, lng, at}` — `at` is the server's UTC ISO time of the fix. */
+export type RiderFix = Pick<WsRiderLocation, 'lat' | 'lng' | 'at'>;
 
 /** Latest rider position per order, from v4.0 `RIDER_LOCATION` frames (memory only, never persisted). */
 export const useRiderFixes = create<{

@@ -8,11 +8,12 @@ import { ApiError } from '@/api/client';
 import { canRate, canSelfCancel, statusHeadline, trackerSteps, currentStepIndex } from '@/domain/tracker';
 import { formatIstStamp } from '@/domain/time';
 import { showDeliveryHandoff } from '@/domain/handoff';
-import { showArrivalSignal, showDelayApology, showDoorstepPhoto, showSealBadge, supportOpen } from '@/domain/orderExtras';
+import { delayApologyFor, showArrivalSignal, showDoorstepPhoto, showSealBadge, supportOpen } from '@/domain/orderExtras';
 import { useNow } from '@/hooks/useNow';
 import { updateLiveProgress } from '@/lib/liveProgress';
 import { useCancelOrder, useOrder, useReviewOrder } from '@/hooks/useAccount';
 import { useReorder } from '@/hooks/useReorder';
+import { useWallet } from '@/hooks/useFlagship';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
 import { toast } from '@/store/toast';
@@ -62,10 +63,13 @@ export function TrackerView({
   const done = order.status === 'COMPLETED';
   // Minute clock is enough for the 2-hour support window.
   const now = useNow(60_000, done);
+  // The delay monitor's apology lands as an APOLOGY_CREDIT row in the wallet.
+  const wallet = useWallet();
+  const apology = delayApologyFor(order.id, wallet.data?.transactions);
 
   return (
     <View style={{ gap: space.md }}>
-      {showDelayApology(order) && !cancelled ? <DelayApology order={order} /> : null}
+      {apology && !cancelled ? <DelayApology amount={apology.amountDelta} /> : null}
       {cancelled ? (
         <View testID="cancelled-banner" style={[styles.banner, { backgroundColor: c.dangerTint, borderColor: c.danger }]}>
           <Ban size={20} color={c.danger} />
@@ -151,7 +155,7 @@ export function TrackerView({
 
       {showArrivalSignal(order) ? <ArrivalButtons order={order} /> : null}
       {showSealBadge(order) ? <SealBadge /> : null}
-      {order.status === 'OUT_FOR_DELIVERY' ? <RiderTelemetry orderId={order.id} /> : null}
+      {order.status === 'OUT_FOR_DELIVERY' ? <RiderTelemetry order={order} /> : null}
       {showDeliveryHandoff(order) ? <DeliveryHandoffCard order={order} /> : null}
 
       {!cancelled ? (

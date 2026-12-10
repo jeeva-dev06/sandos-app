@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
-import { BadgeCheck, Building2, Gift, Leaf, Minus, Plus, Ticket, UserRound, Wallet } from 'lucide-react-native';
+import { BadgeCheck, Building2, Gift, Leaf, Ticket, UserRound, Wallet } from 'lucide-react-native';
 import type { FulfillmentType, QuoteResponse } from '@/api/types';
-import { MAX_EXTRA_DIPS, clampDips, GIFT_NOTE_MAX } from '@/domain/checkoutExtras';
+import { COMPANY_NAME_MAX, DIP_OPTIONS, GIFT_NOTE_MAX, MAX_DIPS, RECIPIENT_NAME_MAX, toggleDip } from '@/domain/checkoutExtras';
 import { isValidGstin } from '@/domain/passport';
 import { useActivePlans, useWalletBalance } from '@/hooks/useFlagship';
 import { useT } from '@/i18n';
@@ -12,7 +12,7 @@ import { useCheckoutExtras } from '@/store/checkoutExtras';
 import { usePassport } from '@/store/passport';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Card, Divider, Tap, TextField, Txt } from '@/components/ui';
+import { Card, Chip, Divider, TextField, Txt } from '@/components/ui';
 
 function ToggleRow({
   testID,
@@ -59,14 +59,14 @@ function ToggleRow({
   );
 }
 
-/** #8 Cutlery (off = eco default), sauces on the side, extra dips. */
-export function KitchenExtrasCard({ quote }: { quote?: QuoteResponse }) {
+/** #8 Cutlery (off = eco default), sauce on the side, dips by name (`dipSelections`, ≤ 5). */
+export function KitchenExtrasCard() {
   const c = useColors();
   const t = useT();
-  const { cutlery, saucesOnSide, dips, patch } = useCheckoutExtras();
-  const step = (d: number) => {
-    const next = clampDips(dips + d);
-    if (next !== dips) {
+  const { cutlery, sauceOnSide, dips, patch } = useCheckoutExtras();
+  const pick = (name: string) => {
+    const next = toggleDip(dips, name);
+    if (next.length !== dips.length) {
       haptics.tap();
       patch({ dips: next });
     }
@@ -82,32 +82,29 @@ export function KitchenExtrasCard({ quote }: { quote?: QuoteResponse }) {
         value={cutlery}
         onChange={(v) => patch({ cutlery: v })}
       />
-      <ToggleRow testID="toggle-sauces" title={t('checkout.saucesSide')} value={saucesOnSide} onChange={(v) => patch({ saucesOnSide: v })} />
-      <View style={styles.row} testID="dips-stepper">
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">{t('checkout.dips')}</Txt>
-          {quote?.extraDipsFee ? (
-            <Txt variant="caption" tone="muted" tabular>
-              {formatINR(quote.extraDipsFee)}
-            </Txt>
-          ) : null}
-        </View>
-        <View style={[styles.stepper, { borderColor: c.hairline }]}>
-          <Tap testID="dips-minus" accessibilityLabel="Fewer dips" disabled={dips <= 0} onPress={() => step(-1)} style={styles.stepBtn}>
-            <Minus size={16} color={dips <= 0 ? c.inkSubtle : c.accent} />
-          </Tap>
-          <Txt variant="bodyStrong" tabular testID="dips-count" style={{ minWidth: 20, textAlign: 'center' }}>
-            {dips}
+      <ToggleRow testID="toggle-sauces" title={t('checkout.saucesSide')} value={sauceOnSide} onChange={(v) => patch({ sauceOnSide: v })} />
+      <View style={{ gap: space.xs }} testID="dips-picker">
+        <View style={styles.inline}>
+          <Txt variant="bodyStrong" style={{ flex: 1 }}>
+            {t('checkout.dips')}
           </Txt>
-          <Tap
-            testID="dips-plus"
-            accessibilityLabel="More dips"
-            disabled={dips >= MAX_EXTRA_DIPS}
-            onPress={() => step(1)}
-            style={styles.stepBtn}
-          >
-            <Plus size={16} color={dips >= MAX_EXTRA_DIPS ? c.inkSubtle : c.accent} />
-          </Tap>
+          <Txt variant="caption" tone="muted" tabular testID="dips-count">
+            {dips.length}/{MAX_DIPS}
+          </Txt>
+        </View>
+        <View style={styles.chips}>
+          {DIP_OPTIONS.map((d) => {
+            const on = dips.includes(d);
+            return (
+              <Chip
+                key={d}
+                testID={`dip-${d.replace(/\W+/g, '-').toLowerCase()}`}
+                label={d}
+                selected={on}
+                onPress={() => pick(d)}
+              />
+            );
+          })}
         </View>
       </View>
     </Card>
@@ -125,11 +122,12 @@ export function WalletPlanCard({ quote, fulfillment }: { quote?: QuoteResponse; 
   const showPass = !!pass && fulfillment === 'DELIVERY';
   if (!showWallet && !showPass && !pack) return null;
 
+  const used = quote?.walletAmountUsed ?? 0;
   const walletHint =
-    useWallet && quote?.walletApplied
-      ? `${formatINR(quote.walletApplied)} applied · ${formatINR(Math.max(0, (balance ?? 0) - quote.walletApplied))} left`
+    useWallet && used > 0
+      ? `${formatINR(used)} applied · ${formatINR(Math.max(0, (quote?.walletBalance ?? balance ?? 0) - used))} left`
       : t('checkout.walletBalance', { amount: formatINR(balance ?? 0) });
-  const packLeft = quote?.mealsRemaining ?? pack?.mealsRemaining ?? 0;
+  const packLeft = pack?.remainingMeals ?? 0;
 
   return (
     <Card style={{ gap: space.sm }} testID="wallet-plan-card">
@@ -148,7 +146,7 @@ export function WalletPlanCard({ quote, fulfillment }: { quote?: QuoteResponse; 
         <View style={[styles.badge, { backgroundColor: c.vegTint, borderColor: c.veg }]} testID="pass-badge">
           <BadgeCheck size={16} color={c.veg} />
           <Txt variant="caption" color={c.veg} style={{ flex: 1, fontWeight: '700' }}>
-            {quote?.passFreeDelivery ? t('checkout.passFree') : 'Sandos Pass · checking free delivery…'}
+            {quote?.deliveryFeeWaivedByPass ? t('checkout.passFree') : 'Sandos Pass · checking free delivery…'}
           </Txt>
         </View>
       ) : null}
@@ -158,7 +156,7 @@ export function WalletPlanCard({ quote, fulfillment }: { quote?: QuoteResponse; 
           icon={<Ticket size={18} color={c.accent} />}
           title={t('checkout.mealPack')}
           hint={
-            useMealPack && quote && quote.mealPackCreditApplied === false
+            useMealPack && quote && typeof quote.mealPackDiscount === 'number' && quote.mealPackDiscount <= 0
               ? 'Not valid for this cart'
               : t('checkout.mealPackLeft', { n: String(packLeft) })
           }
@@ -194,7 +192,7 @@ export function RecipientGiftGstCard({ problems }: { problems: { field: string; 
             testID="recipient-name"
             placeholder="Recipient name"
             value={x.recipientName}
-            onChangeText={(v) => x.patch({ recipientName: v.slice(0, 80) })}
+            onChangeText={(v) => x.patch({ recipientName: v.slice(0, RECIPIENT_NAME_MAX) })}
             autoComplete="off"
           />
           <TextField
@@ -255,7 +253,7 @@ export function RecipientGiftGstCard({ problems }: { problems: { field: string; 
             testID="gst-company"
             placeholder={t('checkout.company')}
             value={x.companyName}
-            onChangeText={(v) => x.patch({ companyName: v.slice(0, 120) })}
+            onChangeText={(v) => x.patch({ companyName: v.slice(0, COMPANY_NAME_MAX) })}
           />
           <TextField
             testID="gst-gstin"
@@ -274,7 +272,7 @@ export function RecipientGiftGstCard({ problems }: { problems: { field: string; 
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48 },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.pill, gap: 2 },
-  stepBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   badge: { flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: space.sm, borderRadius: radius.md, borderWidth: 1 },
 });

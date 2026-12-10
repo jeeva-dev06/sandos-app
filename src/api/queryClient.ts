@@ -14,12 +14,14 @@ export const queryKeys = {
   rewards: ['rewards'] as const,
   upsells: (payload: string) => ['upsells', payload] as const,
   /* v4.0 */
+  flashDrops: (storeCode: string) => ['flashDrops', storeCode] as const,
   savedCreations: ['savedCreations'] as const,
-  dishPhotos: (menuItemId: number) => ['dishPhotos', menuItemId] as const,
   wallet: ['wallet'] as const,
   plans: ['plans'] as const,
-  chat: (orderId: number) => ['chat', orderId] as const,
-  support: (orderId: number) => ['support', orderId] as const,
+  mySubscriptions: ['mySubscriptions'] as const,
+  messages: (orderId: number) => ['messages', orderId] as const,
+  /** GET /support — every ticket of the customer. */
+  support: ['support'] as const,
   groupCart: (code: string) => ['groupCart', code] as const,
   serviceability: (storeCode: string, pincode: string, lat: number | null = null, lng: number | null = null) =>
     ['serviceability', storeCode, pincode, lat === null ? null : lat.toFixed(4), lng === null ? null : lng.toFixed(4)] as const,

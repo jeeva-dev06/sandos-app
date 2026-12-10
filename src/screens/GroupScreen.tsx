@@ -1,30 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown, Share2, ShoppingBag, Users } from 'lucide-react-native';
+import { Crown, Share2, ShoppingBag, Users, X } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
-import { checkoutGroupCart, createGroupCart, fetchGroupCart, joinGroupCart, putGroupItems } from '@/api/endpoints';
+import { addGroupItem, checkoutGroupCart, createGroupCart, fetchGroupCart, removeGroupItem } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryClient';
-import type { GroupCart, GroupMembership, GroupSplitShare, PaymentMethod } from '@/api/types';
-import { cartPreviewTotal, toOrderLines } from '@/domain/cart';
+import { GroupSocket } from '@/api/socket';
+import type { GroupCart, GroupCartResponse, GroupFulfillment, GroupSplitShare, PaymentMethod } from '@/api/types';
+import { cartPreviewTotal } from '@/domain/cart';
 import {
   budgetFraction,
   canCheckoutGroup,
   checkBudget,
   groupInviteMessage,
-  groupTag,
-  isHostMember,
-  membersWithPicks,
+  groupItemsFromCart,
+  groupTotals,
+  groupTotalsError,
+  hasPicks,
+  lineLabel,
   normaliseGroupCode,
-  roundedSplit,
+  participantFor,
+  removableLineIds,
   splitShareMessage,
 } from '@/domain/group';
 import { upsertOrderCache, useAddresses, useIsAuthed } from '@/hooks/useAccount';
 import { useMenu } from '@/hooks/useCatalog';
+import { useServerConfig } from '@/config/serverUrl';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
+import { newClientOrderId } from '@/lib/ids';
 import { useCart } from '@/store/cart';
 import { useGroupSeat } from '@/store/group';
 import { usePrefs } from '@/store/prefs';
@@ -32,7 +38,7 @@ import { useSession } from '@/store/session';
 import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Button, Card, Chip, Divider, EmptyState, ScreenHeader, Sheet, Shimmer, TextField, Txt } from '@/components/ui';
+import { Button, Card, Chip, Divider, EmptyState, ScreenHeader, Sheet, Shimmer, Tap, TextField, Txt } from '@/components/ui';
 
 const BUDGETS = [null, 150, 250, 400] as const;
 
@@ -71,14 +77,14 @@ function StartGroup() {
     mutationFn: () =>
       createGroupCart({
         storeCode: store?.code ?? '',
-        fulfillmentType: fulfillment === 'DINE_IN' ? 'DINE_IN' : fulfillment,
-        hostName: name.trim(),
-        budgetPerPerson: budget,
+        fulfillmentType: fulfillment as GroupFulfillment,
+        hostName: name.trim().slice(0, 60),
+        ...(budget ? { perPersonBudgetCap: budget } : {}),
       }),
-    onSuccess: (m: GroupMembership) => {
+    onSuccess: ({ groupCart }) => {
       haptics.success();
-      joinSeat({ code: m.cart.code, memberId: m.memberId, memberSecret: m.memberSecret, name: name.trim() });
-      router.replace({ pathname: '/group/[code]', params: { code: m.cart.code } });
+      joinSeat(groupCart.code, name.trim());
+      router.replace({ pathname: '/group/[code]', params: { code: groupCart.code } });
     },
     onError: (e) => {
       haptics.error();
@@ -103,7 +109,7 @@ function StartGroup() {
     const ok = normaliseGroupCode(code);
     if (!ok) {
       haptics.warn();
-      toast('Group codes are 6 letters or numbers', 'error');
+      toast('Group codes look like SND-7K2QXM', 'error');
       return;
     }
     router.replace({ pathname: '/group/[code]', params: { code: ok } });
@@ -119,7 +125,7 @@ function StartGroup() {
         <Txt variant="caption" tone="muted">
           Everyone picks on their own phone. You check out once — each plate gets a name tag on the kitchen ticket.
         </Txt>
-        <TextField testID="host-name" placeholder="Your name" value={name} onChangeText={(v) => setName(v.slice(0, 40))} />
+        <TextField testID="host-name" placeholder="Your name" value={name} onChangeText={(v) => setName(v.slice(0, 60))} />
         <Txt variant="label" tone="muted">
           Budget per person (optional)
         </Txt>
@@ -140,10 +146,10 @@ function StartGroup() {
         <Txt variant="subheading">Have a code?</Txt>
         <TextField
           testID="join-code"
-          placeholder="6-character code, e.g. K7Q2XM"
+          placeholder="e.g. SND-7K2QXM"
           autoCapitalize="characters"
           value={code}
-          onChangeText={(v) => setCode(v.toUpperCase().slice(0, 8))}
+          onChangeText={(v) => setCode(v.toUpperCase().slice(0, 12))}
         />
         <Button testID="go-join" label="Join group" variant="secondary" onPress={join} />
       </Card>
@@ -151,42 +157,55 @@ function StartGroup() {
   );
 }
 
+/** Joining needs no server call: you just pick the name your dishes go under. */
 function JoinForm({ code, cart }: { code: string; cart: GroupCart }) {
   const customer = useSession((s) => s.customer);
   const joinSeat = useGroupSeat((s) => s.join);
-  const qc = useQueryClient();
   const [name, setName] = useState(customer?.name ?? '');
-  const join = useMutation({
-    mutationFn: () => joinGroupCart(code, name.trim()),
-    onSuccess: (m) => {
-      haptics.success();
-      joinSeat({ code, memberId: m.memberId, memberSecret: m.memberSecret, name: name.trim() });
-      qc.setQueryData(queryKeys.groupCart(code), { cart: m.cart });
-    },
-    onError: (e) => {
-      haptics.error();
-      toast(errText(e, 'Could not join this group'), 'error');
-    },
-  });
-  const host = cart.members.find((m) => m.isHost)?.name ?? 'A friend';
+  const host = cart.participants[0]?.participantName ?? 'a friend';
+  const taken = !!participantFor(cart, name) && name.trim().length > 0;
   return (
     <Card style={{ gap: space.sm }} testID="group-join">
       <Txt variant="subheading">Join {host}’s group</Txt>
-      {cart.budgetPerPerson ? (
+      {cart.perPersonBudgetCap ? (
         <Txt variant="caption" tone="muted" tabular>
-          Budget {formatINR(cart.budgetPerPerson)} per person
+          Budget {formatINR(cart.perPersonBudgetCap)} per person
         </Txt>
       ) : null}
-      <TextField testID="member-name" placeholder="Your name" value={name} onChangeText={(v) => setName(v.slice(0, 40))} />
+      <TextField testID="member-name" placeholder="Your name" value={name} onChangeText={(v) => setName(v.slice(0, 60))} />
+      {taken ? (
+        <Txt variant="caption" tone="amber" testID="name-taken">
+          Someone already picks as “{name.trim()}” — your dishes would join theirs.
+        </Txt>
+      ) : null}
       <Button
         testID="join-group"
         label="Join group"
-        loading={join.isPending}
-        disabled={name.trim().length < 2}
-        onPress={() => join.mutate()}
+        disabled={name.trim().length < 1}
+        onPress={() => {
+          haptics.success();
+          joinSeat(code, name.trim());
+        }}
       />
     </Card>
   );
+}
+
+/** Live `/ws/group/{code}` updates (no token): every change re-GETs the cart. */
+function useGroupLive(code: string | null, open: boolean) {
+  const qc = useQueryClient();
+  const baseUrl = useServerConfig((s) => s.baseUrl);
+  useEffect(() => {
+    if (!code || !open) return;
+    const socket = new GroupSocket({
+      baseUrl,
+      code,
+      onUpdate: () => void qc.invalidateQueries({ queryKey: queryKeys.groupCart(code) }),
+      onGone: () => void qc.invalidateQueries({ queryKey: queryKeys.groupCart(code) }),
+    });
+    socket.start();
+    return () => socket.stop();
+  }, [code, open, baseUrl, qc]);
 }
 
 export function GroupScreen() {
@@ -198,49 +217,79 @@ export function GroupScreen() {
   const isNew = raw.toLowerCase() === 'new';
   const code = isNew ? null : normaliseGroupCode(raw);
   const seat = useGroupSeat((s) => s.seat);
+  const rememberKey = useGroupSeat((s) => s.rememberKey);
+  const forgetKey = useGroupSeat((s) => s.forgetKey);
   const mine = seat && seat.code === code ? seat : null;
   const cartLines = useCart((s) => s.lines);
-  const clearCart = useCart((s) => s.clear);
+  const removeLine = useCart((s) => s.remove);
   const addresses = useAddresses();
   const fulfillment = usePrefs((s) => s.fulfillment);
+  const tableNumber = usePrefs((s) => s.tableNumber);
   const [payOpen, setPayOpen] = useState(false);
+  const [checkoutId] = useState(() => newClientOrderId());
   const [split, setSplit] = useState<{ token: string; orderId: number; shares: GroupSplitShare[] } | null>(null);
 
   const group = useQuery({
     queryKey: queryKeys.groupCart(code ?? ''),
     queryFn: () => fetchGroupCart(code ?? ''),
     enabled: !!code,
-    // Live picks from everyone at the table.
-    refetchInterval: (q) => (q.state.data?.cart.status === 'OPEN' ? 5_000 : false),
+    // The socket pushes changes; a slow poll covers a dropped connection.
+    refetchInterval: (q) => (q.state.data?.groupCart.status === 'OPEN' ? 30_000 : false),
   });
-  const cart = group.data?.cart ?? null;
+  const cart = group.data?.groupCart ?? null;
+  useGroupLive(code, cart?.status === 'OPEN');
+
+  const setCart = (res: GroupCartResponse) => qc.setQueryData(queryKeys.groupCart(code ?? ''), { groupCart: res.groupCart });
 
   const sync = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (!mine || !code) throw new Error('not joined');
-      const tagged = cartLines.map((l) => ({ ...l, itemTag: groupTag(mine.name) }));
-      return putGroupItems(code, mine.memberId, mine.memberSecret, toOrderLines(tagged));
+      const { bodies, skipped } = groupItemsFromCart(cartLines, mine.name);
+      let added = 0;
+      // One line per POST; each answer carries that line's edit key.
+      for (const [i, body] of bodies.entries()) {
+        const res = await addGroupItem(code, body);
+        rememberKey(res.itemId, res.editKey);
+        setCart(res);
+        const line = cartLines.filter((l) => !l.isCombo)[i];
+        if (line) removeLine(line.key);
+        added += 1;
+      }
+      return { added, skipped };
     },
-    onSuccess: (res) => {
+    onSuccess: ({ added, skipped }) => {
       haptics.success();
-      qc.setQueryData(queryKeys.groupCart(code ?? ''), res);
-      clearCart();
-      toast('Your picks are in the group', 'success');
+      toast(skipped ? `${added} added — combos can’t go in a group order` : 'Your picks are in the group', skipped ? 'neutral' : 'success');
     },
     onError: (e) => {
       haptics.error();
+      void qc.invalidateQueries({ queryKey: queryKeys.groupCart(code ?? '') });
       toast(errText(e, 'Could not add your picks'), 'error');
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: (itemId: number) => removeGroupItem(code ?? '', itemId, mine?.editKeys[itemId]),
+    onSuccess: (res, itemId) => {
+      haptics.tap();
+      forgetKey(itemId);
+      setCart(res);
+    },
+    onError: (e) => {
+      haptics.error();
+      toast(errText(e, 'Could not remove that dish'), 'error');
     },
   });
 
   const checkout = useMutation({
     mutationFn: (paymentMethod: PaymentMethod) => {
-      if (!mine || !code || !cart) throw new Error('not host');
+      if (!code || !cart) throw new Error('not host');
       const addr = (addresses.data ?? []).find((a) => a.isDefault) ?? addresses.data?.[0];
       return checkoutGroupCart(code, {
-        memberSecret: mine.memberSecret,
+        clientOrderId: checkoutId,
         paymentMethod,
         addressId: cart.fulfillmentType === 'DELIVERY' ? addr?.id ?? null : null,
+        tableNumber: cart.fulfillmentType === 'DINE_IN' ? tableNumber : null,
       });
     },
     onSuccess: (res) => {
@@ -248,7 +297,7 @@ export function GroupScreen() {
       upsertOrderCache(qc, res.order);
       void qc.invalidateQueries({ queryKey: queryKeys.groupCart(code ?? '') });
       setPayOpen(false);
-      setSplit({ token: formatToken(res.order.tokenNumber), orderId: res.order.id, shares: roundedSplit(res.split, res.order.grandTotal) });
+      setSplit({ token: formatToken(res.order.tokenNumber), orderId: res.order.id, shares: res.splitSummary });
     },
     onError: (e) => {
       haptics.error();
@@ -274,7 +323,7 @@ export function GroupScreen() {
         <EmptyState
           icon={<Users size={28} color={c.accent} />}
           title={code ? 'Group not found' : 'That code doesn’t look right'}
-          body="Group orders need a 6-character code from the host. This kitchen may not offer group orders yet."
+          body="Group codes look like SND-7K2QXM. This kitchen may not offer group orders yet."
           actionLabel="Start a new group"
           onAction={() => router.replace({ pathname: '/group/[code]', params: { code: 'new' } })}
         />
@@ -294,16 +343,19 @@ export function GroupScreen() {
     );
   }
 
-  const host = isHostMember(cart, mine?.memberId);
-  const me = cart.members.find((m) => m.id === mine?.memberId);
+  const host = cart.isHost;
+  const me = mine ? participantFor(cart, mine.name) : null;
   const pendingTotal = cartPreviewTotal(cartLines);
-  const picks = membersWithPicks(cart);
-  const groupTotal = picks.reduce((n, m) => n + m.subtotal, 0);
-  const hostName = cart.members.find((m) => m.isHost)?.name ?? '';
+  const totals = groupTotals(cart);
+  const totalsError = groupTotalsError(cart);
+  const groupTotal = totals?.grandTotal ?? cart.participants.reduce((n, p) => n + p.itemsTotal, 0);
+  const hostName = cart.participants[0]?.participantName ?? '';
+  const removable = removableLineIds(cart, mine?.editKeys ?? {});
+  const within = checkBudget(cart.perPersonBudgetCap, me?.itemsTotal ?? 0, pendingTotal).ok;
 
   const share = () => {
     haptics.tap();
-    void Share.share({ message: groupInviteMessage(cart.code, hostName, cart.budgetPerPerson) }).catch(() => undefined);
+    void Share.share({ message: groupInviteMessage(cart.code, hostName, cart.perPersonBudgetCap) }).catch(() => undefined);
   };
 
   const paymentMethods: { method: PaymentMethod; label: string }[] =
@@ -326,20 +378,20 @@ export function GroupScreen() {
             GROUP CODE
           </Txt>
           <View style={styles.row}>
-            <Txt variant="display" tone="accent" tabular testID="group-code" style={{ flex: 1, letterSpacing: 4 }}>
+            <Txt variant="display" tone="accent" tabular testID="group-code" style={{ flex: 1, letterSpacing: 2 }}>
               {cart.code}
             </Txt>
             <Button testID="share-group" label="Share" size="md" variant="secondary" icon={<Share2 size={16} color={c.accent} />} onPress={share} />
           </View>
           <Txt variant="caption" tone="muted" tabular>
-            {cart.members.length} {cart.members.length === 1 ? 'person' : 'people'} · {formatINR(groupTotal)} so far
-            {cart.budgetPerPerson ? ` · ${formatINR(cart.budgetPerPerson)} each` : ''}
+            {cart.participants.length} {cart.participants.length === 1 ? 'person' : 'people'} · {formatINR(groupTotal)} so far
+            {cart.perPersonBudgetCap ? ` · ${formatINR(cart.perPersonBudgetCap)} each` : ''}
           </Txt>
         </Card>
 
         {cart.status !== 'OPEN' ? (
           <Card testID="group-closed" style={{ gap: space.xs }}>
-            <Txt variant="subheading">This group has been ordered</Txt>
+            <Txt variant="subheading">{cart.status === 'EXPIRED' ? 'This group has expired' : 'This group has been ordered'}</Txt>
             {cart.orderId && host ? (
               <Button label="Track order" size="md" onPress={() => router.replace({ pathname: '/tracker/[id]', params: { id: String(cart.orderId) } })} />
             ) : null}
@@ -349,13 +401,13 @@ export function GroupScreen() {
         ) : (
           <Card style={{ gap: space.sm }} testID="my-picks">
             <Txt variant="subheading">Your picks · {mine.name}</Txt>
-            <BudgetBar budget={cart.budgetPerPerson} subtotal={(me?.subtotal ?? 0) + pendingTotal} />
+            <BudgetBar budget={cart.perPersonBudgetCap} subtotal={(me?.itemsTotal ?? 0) + pendingTotal} />
             {cartLines.length ? (
               <Button
                 testID="sync-picks"
                 label={`Add my ${cartLines.length} ${cartLines.length === 1 ? 'pick' : 'picks'} · ${formatINR(pendingTotal)}`}
                 loading={sync.isPending}
-                disabled={!checkBudget(cart.budgetPerPerson, (me?.subtotal ?? 0) + pendingTotal).ok}
+                disabled={!within}
                 onPress={() => sync.mutate()}
               />
             ) : (
@@ -371,28 +423,49 @@ export function GroupScreen() {
           </Card>
         )}
 
-        {picks.length ? (
+        {hasPicks(cart) ? (
           <Card style={{ gap: space.sm }} testID="group-picks">
             <Txt variant="subheading">Everyone’s picks</Txt>
-            {picks.map((m, i) => (
-              <View key={m.id} style={{ gap: 4 }} testID={`member-${m.id}`}>
-                {i > 0 ? <Divider /> : null}
-                <View style={styles.row}>
-                  {m.isHost ? <Crown size={14} color={c.amber} /> : null}
-                  <Txt variant="bodyStrong" style={{ flex: 1 }}>
-                    {m.name}
-                  </Txt>
-                  <Txt variant="bodyStrong" tabular>
-                    {formatINR(m.subtotal)}
-                  </Txt>
+            {cart.participants
+              .filter((p) => p.items.length)
+              .map((p, i) => (
+                <View key={p.participantName} style={{ gap: 4 }} testID={`participant-${i}`}>
+                  {i > 0 ? <Divider /> : null}
+                  <View style={styles.row}>
+                    {i === 0 && p.participantName === hostName ? <Crown size={14} color={c.amber} /> : null}
+                    <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                      {p.participantName}
+                    </Txt>
+                    <Txt variant="bodyStrong" tabular>
+                      {formatINR(p.itemsTotal)}
+                    </Txt>
+                  </View>
+                  {p.items.map((l) => (
+                    <View key={l.id} style={styles.row}>
+                      <Txt variant="caption" tone="muted" tabular style={{ flex: 1 }}>
+                        {lineLabel(l)} · {formatINR(l.lineTotal)}
+                        {l.note ? ` · ${l.note}` : ''}
+                      </Txt>
+                      {cart.status === 'OPEN' && removable.has(l.id) ? (
+                        <Tap
+                          testID={`remove-line-${l.id}`}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${l.name ?? 'dish'}`}
+                          onPress={() => remove.mutate(l.id)}
+                        >
+                          <X size={16} color={c.inkMuted} />
+                        </Tap>
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
-                {m.items.map((l, j) => (
-                  <Txt key={`${l.menuItemId}-${j}`} variant="caption" tone="muted" tabular>
-                    {l.quantity} × {l.name} · {formatINR(l.lineTotal)}
-                  </Txt>
-                ))}
-              </View>
-            ))}
+              ))}
+            {totalsError ? (
+              <Txt variant="caption" tone="amber" testID="group-totals-error">
+                {totalsError}
+              </Txt>
+            ) : null}
           </Card>
         ) : null}
       </ScrollView>
@@ -402,7 +475,7 @@ export function GroupScreen() {
           <Button
             testID="group-checkout"
             label={`Checkout Group Order · ${formatINR(groupTotal)}`}
-            disabled={!canCheckoutGroup(cart, mine?.memberId)}
+            disabled={!canCheckoutGroup(cart) || !!totalsError}
             onPress={() => setPayOpen(true)}
           />
         </View>
@@ -437,13 +510,16 @@ export function GroupScreen() {
         subtitle={split ? `Order ${split.token} is with the kitchen` : undefined}
         testID="split-sheet"
       >
-        {split?.shares.map((s) => (
-          <View key={s.memberId} style={styles.row} testID={`split-${s.memberId}`}>
-            <Txt variant="bodyStrong" style={{ flex: 1 }}>
-              {s.name}
-            </Txt>
+        {split?.shares.map((s, i) => (
+          <View key={s.participantName} style={styles.row} testID={`split-${i}`}>
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">{s.participantName}</Txt>
+              <Txt variant="caption" tone="muted" tabular>
+                {formatINR(s.itemsTotal)} + {formatINR(s.shareOfFeesAndTax)} fees & tax
+              </Txt>
+            </View>
             <Txt variant="bodyStrong" tabular>
-              {formatINR(s.amount)}
+              {formatINR(s.totalOwed)}
             </Txt>
           </View>
         ))}

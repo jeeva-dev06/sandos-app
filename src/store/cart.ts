@@ -25,6 +25,11 @@ interface CartState {
   redeemPoints: boolean;
   /** Idempotency key for the pending checkout; reset on any cart change. */
   clientOrderId: string | null;
+  /**
+   * v4.0 flash drop claimed from the home banner. Sent as `flashDropId` on
+   * /quote and /orders while the dish is in the cart; the server prices it.
+   */
+  flashDrop: CartFlashDrop | null;
 
   add: (draft: CartLineDraft, capOf: CapLookup) => AddResult;
   addMany: (drafts: CartLineDraft[], capOf: CapLookup) => number;
@@ -34,9 +39,24 @@ interface CartState {
   setTag: (key: string, tag: string | null) => void;
   setOfferCode: (code: string | null) => void;
   setRedeemPoints: (on: boolean) => void;
+  setFlashDrop: (drop: CartFlashDrop | null) => void;
   bindStore: (storeCode: string) => void;
   clear: () => void;
   ensureClientOrderId: () => string;
+}
+
+export interface CartFlashDrop {
+  id: number;
+  menuItemId: number;
+}
+
+/** The flashDropId to send: only while the drop's dish is still in the cart. */
+export function activeFlashDropId(
+  drop: CartFlashDrop | null | undefined,
+  lines: Pick<CartLine, 'menuItemId' | 'isCombo'>[],
+): number | null {
+  if (!drop) return null;
+  return lines.some((l) => !l.isCombo && l.menuItemId === drop.menuItemId) ? drop.id : null;
 }
 
 function limitFailure(line: Pick<CartLine, 'isCombo' | 'menuItemId' | 'comboItems'>, capOf: CapLookup): AddResult {
@@ -53,6 +73,7 @@ export const useCart = create<CartState>()(
       offerCode: null,
       redeemPoints: false,
       clientOrderId: null,
+      flashDrop: null,
 
       add: (draft, capOf) => {
         const itemTag = normaliseTag(draft.itemTag);
@@ -119,12 +140,14 @@ export const useCart = create<CartState>()(
 
       setRedeemPoints: (on) => set({ redeemPoints: on, clientOrderId: null }),
 
+      setFlashDrop: (drop) => set({ flashDrop: drop, clientOrderId: null }),
+
       bindStore: (storeCode) => {
         if (get().storeCode === storeCode) return;
-        set({ storeCode, lines: [], offerCode: null, redeemPoints: false, clientOrderId: null });
+        set({ storeCode, lines: [], offerCode: null, redeemPoints: false, clientOrderId: null, flashDrop: null });
       },
 
-      clear: () => set({ lines: [], offerCode: null, redeemPoints: false, clientOrderId: null }),
+      clear: () => set({ lines: [], offerCode: null, redeemPoints: false, clientOrderId: null, flashDrop: null }),
 
       ensureClientOrderId: () => {
         const existing = get().clientOrderId;
@@ -144,6 +167,7 @@ export const useCart = create<CartState>()(
         offerCode: s.offerCode,
         redeemPoints: s.redeemPoints,
         clientOrderId: s.clientOrderId,
+        flashDrop: s.flashDrop,
       }),
     },
   ),

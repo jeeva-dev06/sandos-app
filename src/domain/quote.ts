@@ -23,7 +23,7 @@ type BillSource = Pick<
   | 'sgst'
   | 'grandTotal'
 > &
-  Partial<Pick<QuoteResponse, 'extraDipsFee' | 'mealPackDiscount' | 'walletApplied' | 'amountPayable'>> & {
+  Partial<Pick<QuoteResponse, 'mealPackDiscount' | 'walletAmountUsed' | 'amountPayable'>> & {
     appliedOfferCode?: string | null;
   };
 
@@ -52,7 +52,7 @@ export function buildBillRows(
     rows.push({ key: 'loyalty', label: 'Sandos Rewards', amount: src.loyaltyDiscount, kind: 'discount' });
   }
   if ((src.mealPackDiscount ?? 0) > 0) {
-    rows.push({ key: 'mealpack', label: 'Lunch Pack Meal Credit', amount: src.mealPackDiscount ?? 0, kind: 'discount' });
+    rows.push({ key: 'mealpack', label: 'Meal Pack Credit', amount: src.mealPackDiscount ?? 0, kind: 'discount' });
   }
   if (fulfillment === 'DELIVERY') {
     if (src.deliveryFee > 0) {
@@ -70,12 +70,9 @@ export function buildBillRows(
   if (src.packagingFee > 0) {
     rows.push({ key: 'packaging', label: 'Packaging Fee', amount: src.packagingFee, kind: 'charge' });
   }
-  if ((src.extraDipsFee ?? 0) > 0) {
-    rows.push({ key: 'dips', label: 'Extra Dips', amount: src.extraDipsFee ?? 0, kind: 'charge' });
-  }
   rows.push({ key: 'cgst', label: 'CGST 2.5%', amount: src.cgst, kind: 'tax' });
   rows.push({ key: 'sgst', label: 'SGST 2.5%', amount: src.sgst, kind: 'tax' });
-  const wallet = src.walletApplied ?? 0;
+  const wallet = src.walletAmountUsed ?? 0;
   if (wallet > 0) {
     // Grand total stays the tax-invoice value; the wallet only changes what is still to pay.
     rows.push({ key: 'grand', label: 'Grand Total', amount: src.grandTotal, kind: 'charge' });
@@ -121,6 +118,15 @@ export function directSavingsMessage(quote: Pick<QuoteResponse, 'directSavingsVs
   return `You save ${formatINR(quote.directSavingsVsAggregator)} vs. aggregator apps — ₹0 platform fee & direct store prices`;
 }
 
-export function totalSavings(quote: Pick<QuoteResponse, 'comboDiscount' | 'offerDiscount' | 'loyaltyDiscount'>): number {
-  return quote.comboDiscount + quote.offerDiscount + quote.loyaltyDiscount;
+/**
+ * Everything the customer saved. The flash-drop cut is already inside the
+ * server's subtotal (so it has no bill row) but still counts as a saving.
+ */
+export function totalSavings(
+  quote: Pick<QuoteResponse, 'comboDiscount' | 'offerDiscount' | 'loyaltyDiscount'> &
+    Partial<Pick<QuoteResponse, 'flashDropDiscount' | 'mealPackDiscount'>>,
+): number {
+  const sum =
+    quote.comboDiscount + quote.offerDiscount + quote.loyaltyDiscount + (quote.flashDropDiscount ?? 0) + (quote.mealPackDiscount ?? 0);
+  return Math.round(sum * 100) / 100;
 }
