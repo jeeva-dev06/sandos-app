@@ -25,7 +25,7 @@ export function searchItems(items: MenuItem[], query: string): MenuItem[] {
   const terms = q.split(/\s+/);
   return items
     .map((i) => {
-      const hay = `${i.name} ${i.description}`.toLowerCase();
+      const hay = `${i.name} ${i.description} ${i.nameTa ?? ''} ${i.descriptionTa ?? ''}`.toLowerCase();
       if (!terms.every((t) => hay.includes(t))) return null;
       const score = (i.name.toLowerCase().startsWith(q) ? 3 : 0) + (i.name.toLowerCase().includes(q) ? 2 : 0) + (i.isBestseller ? 1 : 0);
       return { i, score };

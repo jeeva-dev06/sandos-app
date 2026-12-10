@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import type { MenuItem, UpsellItem } from '@/api/types';
 import { availabilityOf, isOrderable } from '@/domain/availability';
-import { upsellLabel, visibleUpsells } from '@/domain/upsells';
+import { unlocksFreeDelivery, upsellLabel, visibleUpsells } from '@/domain/upsells';
 import { useMenu } from '@/hooks/useCatalog';
 import { draftFor, useCartActions } from '@/hooks/useCartActions';
 import { useIstHour } from '@/hooks/useIstHour';
@@ -23,9 +23,9 @@ export function oneTapAddable(item: MenuItem | undefined): item is MenuItem {
 
 function UpsellCard({ u, onAdd }: { u: UpsellItem; onAdd: () => void }) {
   const c = useColors();
-  const freeDelivery = u.highlight === 'UNLOCKS_FREE_DELIVERY';
+  const freeDelivery = unlocksFreeDelivery(u);
   return (
-    <View testID={`upsell-${u.menuItemId}`} style={[styles.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
+    <View testID={`upsell-${u.id}`} style={[styles.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
       <DishImage uri={u.imageUrl} size={UPSELL_CARD_WIDTH - space.sm * 2} radius={radius.md} />
       <Tag label={upsellLabel(u).toUpperCase()} tone={freeDelivery ? 'veg' : 'accent'} />
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start' }}>
@@ -36,10 +36,10 @@ function UpsellCard({ u, onAdd }: { u: UpsellItem; onAdd: () => void }) {
       </View>
       <View style={styles.foot}>
         <Txt variant="bodyStrong" tabular>
-          {formatINR(u.price)}
+          {formatINR(u.effectivePrice)}
         </Txt>
         <Tap
-          testID={`upsell-add-${u.menuItemId}`}
+          testID={`upsell-add-${u.id}`}
           haptic={false}
           hitSlop={8}
           onPress={onAdd}
@@ -84,10 +84,10 @@ export function UpsellRail() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
         {list.map((u) => (
           <UpsellCard
-            key={u.menuItemId}
+            key={u.id}
             u={u}
             onAdd={() => {
-              const item = menu.itemsById.get(u.menuItemId);
+              const item = menu.itemsById.get(u.id);
               if (!item) return;
               haptics.tap();
               add(draftFor(item)); // the cart change re-keys /quote, so totals refresh at once

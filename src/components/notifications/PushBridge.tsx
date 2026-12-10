@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { patchMe } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryClient';
 import { useServerConfig } from '@/config/serverUrl';
-import { trackerHrefForPush } from '@/domain/notifications';
+import { pushHref } from '@/domain/notifications';
 import { configureNotificationHandling, subscribeToNotifications, syncPushToken } from '@/lib/notifications';
 import { useBanner } from '@/store/banner';
 import { useSession } from '@/store/session';
@@ -28,10 +28,10 @@ export function PushBridge() {
     return subscribeToNotifications({
       onForeground: (n) => {
         void qc.invalidateQueries({ queryKey: queryKeys.notifications });
-        useBanner.getState().show({ title: n.title, body: n.body, href: trackerHrefForPush(n.data) });
+        useBanner.getState().show({ title: n.title, body: n.body, href: pushHref(n.data) });
       },
       onOpen: (n) => {
-        const href = trackerHrefForPush(n.data);
+        const href = pushHref(n.data);
         void qc.invalidateQueries({ queryKey: queryKeys.notifications });
         if (href) router.push(href);
       },

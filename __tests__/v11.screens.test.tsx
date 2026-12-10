@@ -95,7 +95,7 @@ describe('checkout: serviceability & upsells', () => {
     const fetchMock = installFetch((url) => {
       if (url.endsWith('/api/v1/app/quote')) return { body: quote };
       if (url.endsWith('/api/v1/app/serviceability'))
-        return { body: { serviceable: false, storeCode: 'ANN', pincode: '600040', reason: 'Outside our 6 km delivery radius', pickupAvailable: true } };
+        return { body: { serviceable: false, liveDeliveryEtaMins: 38, deliveryFee: 30, freeDeliveryAbove: 299, reason: 'Outside our 6 km delivery radius' } };
       return undefined;
     });
     const client = seedBrowse(testQueryClient());
@@ -126,8 +126,8 @@ describe('checkout: serviceability & upsells', () => {
         return {
           body: {
             items: [
-              { menuItemId: fries.id, name: fries.name, price: 99, imageUrl: '/uploads/dishes/fries.jpg', isVeg: true, highlight: 'UNLOCKS_FREE_DELIVERY' },
-              { menuItemId: paneer.id, name: paneer.name, price: 189, isVeg: true, highlight: 'PAIRS_WELL' }, // already in cart
+              { ...fries, imageUrl: '/uploads/dishes/fries.jpg', upsellTag: 'Unlocks Free Delivery', effectivePrice: 99 },
+              { ...paneer, upsellTag: 'Pairs Well', effectivePrice: 189 }, // already in cart
             ],
           },
         };
@@ -139,7 +139,8 @@ describe('checkout: serviceability & upsells', () => {
     expect(within(rail).getByText('UNLOCKS FREE DELIVERY')).toBeTruthy();
     expect(screen.queryByTestId(`upsell-${paneer.id}`)).toBeNull();
     const upsellBody = bodyOf(fetchMock.mock.calls.find(([u]) => String(u).endsWith('/upsells'))?.[1]);
-    expect(upsellBody).toEqual({ storeCode: 'ANN', fulfillmentType: 'DELIVERY', items: [{ menuItemId: 101, quantity: 1, optionIds: [11], tag: '' }] });
+    expect(upsellBody).toMatchObject({ storeCode: 'ANN', fulfillmentType: 'DELIVERY', cartItemIds: [101] });
+    expect(typeof (upsellBody as { currentSubtotal: unknown }).currentSubtotal).toBe('number');
 
     await fireEvent.press(screen.getByTestId(`upsell-add-${fries.id}`));
     expect(useCart.getState().lines.map((l) => l.menuItemId)).toEqual([paneer.id, fries.id]);
@@ -185,7 +186,7 @@ describe('tracker: delivery handoff & merchant reply', () => {
       makeOrder({
         status: 'COMPLETED',
         hasReview: true,
-        review: { id: 3, orderId: 9001, foodRating: 4, tags: [], comment: 'Loved the sourdough', createdAtIst: '2026-12-09T21:00:00+05:30', merchantReply: 'Thank you, Priya — see you soon!' },
+        review: { id: 3, orderId: 9001, foodRating: 4, tags: [], comment: 'Loved the sourdough', createdAtIst: '2026-12-09T21:00:00+05:30', merchantReply: 'Thank you, Priya — see you soon!', repliedAtIst: '2026-12-09T21:30:00+05:30' },
       }),
     );
     expect(screen.getByTestId('your-review')).toHaveTextContent(/Loved the sourdough/);
@@ -212,9 +213,9 @@ describe('rewards & referrals', () => {
     expect(within(screen.getByTestId('txn-3')).getByText('Bal 130')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('copy-referral'));
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith('SANDOS-PR1234');
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith('SANDOS-PR2345');
     await fireEvent.press(screen.getByTestId('share-referral'));
-    expect(share).toHaveBeenCalledWith({ message: expect.stringContaining('SANDOS-PR1234') });
+    expect(share).toHaveBeenCalledWith({ message: expect.stringContaining('SANDOS-PR2345') });
     share.mockRestore();
   });
 
@@ -222,7 +223,7 @@ describe('rewards & referrals', () => {
     await signIn();
     const fetchMock = installFetch((url) =>
       url.endsWith('/api/v1/app/referrals/apply')
-        ? { body: { ok: true, message: 'Code applied!', rewards: { ...rewards, canApplyReferral: false, appliedReferralCode: 'SANDOS-AB12CD' } } }
+        ? { body: { ok: true, referrerName: 'Arun', bonusPoints: 50, message: 'Code applied!' } }
         : url.endsWith('/api/v1/app/me')
           ? { body: customer }
           : undefined,
@@ -250,7 +251,7 @@ describe('notifications inbox', () => {
     const today = `${istDateKey()}T10:00:00+05:30`;
     const inbox = [
       makeNotification({ id: 11, createdAtIst: today }),
-      makeNotification({ id: 12, kind: 'OFFER', title: 'APPFIRST is live', orderId: null, createdAtIst: today }),
+      makeNotification({ id: 12, type: 'PROMO', title: 'APPFIRST is live', orderId: null, data: null, createdAtIst: today }),
       makeNotification({ id: 13, isRead: true, title: 'Delivered', createdAtIst: '2026-01-02T20:00:00+05:30' }),
     ];
     let readAll = false;

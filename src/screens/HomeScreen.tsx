@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -12,11 +12,19 @@ import {
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Bike, ChevronDown, CloudOff, Gift, Layers, Search, Store, UtensilsCrossed } from 'lucide-react-native';
-import type { Offer } from '@/api/types';
+import { Bike, ChevronDown, CloudOff, Gift, Layers, Search, Store, Users, UtensilsCrossed, Zap } from 'lucide-react-native';
+import { DIETARY_TAGS, type DietaryTag, type FulfillmentType, type Offer, type SavedCreation } from '@/api/types';
 import { availabilityOf, isOrderable } from '@/domain/availability';
 import { FILTERS, matchesFilters, type FilterKey } from '@/domain/filters';
 import { formatHour, isWithinHours } from '@/domain/time';
+import { kitchenState, resolveDaypart, shortcutCategoryId } from '@/domain/daypart';
+import { resolveCreation } from '@/domain/creations';
+import { matchesDietFilters, menuHasDietData } from '@/domain/passport';
+import { isSecretDish } from '@/domain/tiers';
+import { useLocalised, useT } from '@/i18n';
+import { useLoyaltyTier, useSavedCreations } from '@/hooks/useFlagship';
+import { useRewards } from '@/hooks/useRewards';
+import { usePassport } from '@/store/passport';
 import { useAddresses, useIsAuthed, useOrders } from '@/hooks/useAccount';
 import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
 import { useActiveStore, useMenu, usePersistActiveStore, useStores } from '@/hooks/useCatalog';
@@ -37,7 +45,12 @@ import { DirectAdvantageStrip } from '@/components/menu/DirectAdvantageStrip';
 import { DishCard } from '@/components/menu/DishCard';
 import { LocationSheet, storeFacts } from '@/components/menu/LocationSheet';
 import { OfferCarousel } from '@/components/menu/OfferCarousel';
-import { YourUsualStrip } from '@/components/menu/YourUsualStrip';
+import { FlashDropBanner } from '@/components/home/FlashDropBanner';
+import { KitchenClosedBanner } from '@/components/home/KitchenClosedBanner';
+import { LanguagePill } from '@/components/home/LanguagePill';
+import { MyUsualStrip } from '@/components/home/MyUsualStrip';
+import { SecretMenuStrip } from '@/components/home/SecretMenuStrip';
+import { TableSheet } from '@/components/dinein/TableSheet';
 import { KitchenPulsePill } from '@/components/kitchen/KitchenPulsePill';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { Chip, EmptyState, HomeSkeleton, Segmented, Tap, Txt } from '@/components/ui';
@@ -54,13 +67,24 @@ export function HomeScreen() {
   const customer = useSession((s) => s.customer);
   const orders = useOrders();
   const addresses = useAddresses();
-  const { fulfillment, setFulfillment, addressId } = usePrefs();
+  const { fulfillment, setFulfillment, addressId, tableNumber, setTableNumber } = usePrefs();
+  const t = useT();
+  const L = useLocalised();
+  const creations = useSavedCreations();
+  const tier = useLoyaltyTier();
+  const rewards = useRewards();
+  const passportTags = usePassport((s) => s.dietaryTags);
+  const cartCount = useCart((s) => s.lines.length);
   const offerCode = useCart((s) => s.offerCode);
   const setOfferCode = useCart((s) => s.setOfferCode);
   const { add, addMany } = useCartActions();
   const h = useMenuHandlers();
 
   const [filters, setFilters] = useState<Set<FilterKey>>(new Set());
+  const [diet, setDiet] = useState<Set<DietaryTag>>(() => new Set(passportTags));
+  const [tableOpen, setTableOpen] = useState(false);
+  // Diet chips are seeded from the passport whenever it changes (editable in Profile).
+  useEffect(() => setDiet(new Set(passportTags)), [passportTags]);
   const [comboOpen, setComboOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [activeCat, setActiveCat] = useState<number | null>(null);
@@ -73,17 +97,33 @@ export function HomeScreen() {
   const scrollY = useSharedValue(0);
   const catStripRef = useRef<ScrollViewInstance>(null);
 
+  const showDiet = useMemo(() => menuHasDietData(menu.items), [menu.items]);
+  const activeDiet = useMemo(() => (showDiet ? [...diet] : []), [showDiet, diet]);
+  // Secret-menu dishes live in their own strip, never in the open sections.
+  const secretItems = useMemo(() => menu.items.filter(isSecretDish), [menu.items]);
   const visibleSections = useMemo(
     () =>
       menu.sections
-        .map((s) => ({ ...s, items: s.items.filter((i) => matchesFilters(i, filters)) }))
+        .map((s) => ({
+          ...s,
+          items: s.items.filter((i) => !isSecretDish(i) && matchesFilters(i, filters) && matchesDietFilters(i, activeDiet)),
+        }))
         .filter((s) => s.items.length > 0),
-    [menu.sections, filters],
+    [menu.sections, filters, activeDiet],
   );
 
   const liveStore = useActiveStore();
   const store = liveStore ?? menu.store;
   const pulse = kitchenPulse(store, fulfillment);
+  const kitchen = kitchenState(menu.data, store);
+  const daypart = resolveDaypart(menu.data?.daypartContext, istHour);
+  const shortcutId = shortcutCategoryId(
+    daypart.daypart,
+    visibleSections.map((s) => s.category),
+    daypart.categoryId,
+  );
+  const daypartLabel = daypart.label ?? t(`home.daypart.${daypart.daypart}`);
+  const dineInOffered = store?.dineInEnabled !== false;
   const selectedAddress =
     addresses.data?.find((a) => a.id === addressId) ?? addresses.data?.find((a) => a.isDefault) ?? addresses.data?.[0];
 
@@ -146,7 +186,37 @@ export function HomeScreen() {
     setRefreshing(false);
   };
 
-  const greeting = customer?.name ? `Hi ${customer.name.split(' ')[0]}` : 'Order direct';
+  const salutation = daypart.greeting ?? t(`home.greeting.${daypart.daypart}`);
+  const greeting = customer?.name ? `${salutation}, ${customer.name.split(' ')[0]}` : salutation;
+
+  const onMode = (mode: FulfillmentType) => {
+    if (mode === 'DINE_IN' && !tableNumber) {
+      setTableOpen(true);
+      return;
+    }
+    setFulfillment(mode);
+  };
+
+  const toggleDiet = (tag: DietaryTag) =>
+    setDiet((prev) => {
+      const next = new Set(prev);
+      if (next.has(tag)) next.delete(tag);
+      else next.add(tag);
+      return next;
+    });
+
+  const onAddCreation = (cr: SavedCreation) => {
+    const ready = resolveCreation(cr, menu.itemsById);
+    if (!ready.ok) {
+      if (ready.item) h.setCustomizing(ready.item);
+      else toast('That creation is off the menu right now');
+      return;
+    }
+    if (add(draftFor(ready.item, ready.modifiers, ready.tag)).ok) {
+      haptics.success();
+      toast(`${cr.name || L.name(ready.item)} added`, 'success');
+    }
+  };
   const locationTitle =
     fulfillment === 'DELIVERY'
       ? selectedAddress
@@ -154,9 +224,11 @@ export function HomeScreen() {
         : store
           ? `Delivering from ${store.name}`
           : 'Choose your kitchen'
-      : store
-        ? `Pickup · ${store.name}`
-        : 'Choose your kitchen';
+      : fulfillment === 'DINE_IN' && store
+        ? `${t('checkout.table', { n: tableNumber ?? '–' })} · ${store.name}`
+        : store
+          ? `Pickup · ${store.name}`
+          : 'Choose your kitchen';
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="home-screen">
@@ -180,10 +252,16 @@ export function HomeScreen() {
           <View style={styles.topRow}>
             <Tap testID="location-button" onPress={() => setLocationOpen(true)} style={styles.locRow} scaleTo={0.99}>
               <View style={[styles.locIcon, { backgroundColor: c.accentTint }]}>
-                {fulfillment === 'DELIVERY' ? <Bike size={18} color={c.accent} /> : <Store size={18} color={c.accent} />}
+                {fulfillment === 'DELIVERY' ? (
+                  <Bike size={18} color={c.accent} />
+                ) : fulfillment === 'DINE_IN' ? (
+                  <UtensilsCrossed size={18} color={c.accent} />
+                ) : (
+                  <Store size={18} color={c.accent} />
+                )}
               </View>
               <View style={{ flex: 1 }}>
-                <Txt variant="caption" tone="muted">
+                <Txt variant="caption" tone="muted" testID="home-greeting">
                   {greeting}
                 </Txt>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -206,8 +284,10 @@ export function HomeScreen() {
                 ) : null}
               </View>
             </Tap>
-            {authed ? (
-              <View style={styles.actionsRow}>
+            <View style={styles.actionsRow}>
+              <LanguagePill />
+              {authed ? (
+                <>
                 <Tap
                   testID="loyalty-chip"
                   onPress={() => router.push('/rewards')}
@@ -221,26 +301,35 @@ export function HomeScreen() {
                   </Txt>
                 </Tap>
                 <NotificationBell />
-              </View>
-            ) : null}
+                </>
+              ) : null}
+            </View>
           </View>
-          <Segmented
+          <Segmented<FulfillmentType>
             testID="fulfillment-toggle"
             value={fulfillment}
-            onChange={setFulfillment}
+            onChange={onMode}
             options={[
-              { value: 'DELIVERY', label: 'Delivery', icon: (a) => <Bike size={16} color={a ? c.accent : c.inkMuted} /> },
-              { value: 'SELF_PICKUP', label: 'Self-Pickup', icon: (a) => <Store size={16} color={a ? c.accent : c.inkMuted} /> },
+              { value: 'DELIVERY', label: t('mode.delivery'), icon: (a) => <Bike size={16} color={a ? c.accent : c.inkMuted} /> },
+              { value: 'SELF_PICKUP', label: t('mode.pickup'), icon: (a) => <Store size={16} color={a ? c.accent : c.inkMuted} /> },
+              ...(dineInOffered
+                ? [{ value: 'DINE_IN' as const, label: t('mode.dineIn'), icon: (a: boolean) => <UtensilsCrossed size={16} color={a ? c.accent : c.inkMuted} /> }]
+                : []),
             ]}
           />
-          <DirectAdvantageStrip />
-          {store && !store.isAcceptingOnlineOrders ? (
-            <View style={[styles.closed, { backgroundColor: c.amberTint }]}>
-              <Txt variant="caption" tone="amber">
-                {store.name} isn’t taking online orders right now. Browse the menu — we’ll be back shortly.
+          {fulfillment === 'DINE_IN' ? (
+            <Tap testID="table-chip" onPress={() => setTableOpen(true)} style={[styles.tableRow, { backgroundColor: c.vegTint }]}>
+              <Txt variant="caption" tone="veg" tabular>
+                {t('checkout.table', { n: tableNumber ?? '–' })} · {t('checkout.dineInFree')}
               </Txt>
-            </View>
-          ) : null}
+              <Txt variant="label" tone="accent" style={{ fontSize: 12 }}>
+                Change
+              </Txt>
+            </Tap>
+          ) : (
+            <DirectAdvantageStrip />
+          )}
+          <KitchenClosedBanner state={kitchen} hasCart={cartCount > 0} />
         </Animated.View>
 
         {/* 1 · Sticky search + filters + categories */}
@@ -260,10 +349,23 @@ export function HomeScreen() {
           >
             <Search size={18} color={c.inkMuted} />
             <Txt variant="body" tone="subtle">
-              Search “paneer sando”, “cold coffee”…
+              {t('home.searchPlaceholder')}
             </Txt>
           </Tap>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {shortcutId !== null ? (
+              <Chip
+                testID="daypart-shortcut"
+                label={daypartLabel}
+                icon={<Zap size={14} color={c.accent} />}
+                onPress={() => scrollToCategory(shortcutId)}
+              />
+            ) : null}
+            {showDiet
+              ? DIETARY_TAGS.map((tag) => (
+                  <Chip key={tag} testID={`diet-${tag}`} label={t(`diet.${tag}`)} selected={diet.has(tag)} onPress={() => toggleDiet(tag)} />
+                ))
+              : null}
             {FILTERS.map((f) => (
               <Chip
                 key={f.key}
@@ -274,6 +376,12 @@ export function HomeScreen() {
                 icon={f.key === 'combos' ? <Layers size={14} color={c.accent} /> : undefined}
               />
             ))}
+            <Chip
+              testID="group-order-chip"
+              label={t('home.groupOrder')}
+              icon={<Users size={14} color={c.accent} />}
+              onPress={() => router.push('/group/new')}
+            />
           </ScrollView>
           {visibleSections.length > 1 ? (
             <ScrollView ref={catStripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
@@ -289,7 +397,7 @@ export function HomeScreen() {
                     style={[styles.cat, { borderBottomColor: on ? c.accent : 'transparent' }]}
                   >
                     <Txt variant="bodyStrong" color={on ? c.accent : c.inkMuted}>
-                      {s.category.name}
+                      {L.name(s.category)}
                     </Txt>
                   </Tap>
                 );
@@ -300,17 +408,39 @@ export function HomeScreen() {
         </View>
 
         {/* 2+ · Content */}
-        {authed && orders.data?.yourUsual?.length ? (
+        {menu.data?.activeFlashDrops?.length ? (
           <View style={styles.block}>
-            <YourUsualStrip
-              usual={orders.data.yourUsual}
+            <FlashDropBanner drops={menu.data.activeFlashDrops} itemsById={menu.itemsById} />
+          </View>
+        ) : null}
+
+        {authed && (orders.data?.yourUsual?.length || creations.data?.creations.length) ? (
+          <View style={styles.block}>
+            <MyUsualStrip
+              creations={creations.data?.creations ?? []}
+              usual={orders.data?.yourUsual ?? []}
               itemsById={menu.itemsById}
+              onAddCreation={onAddCreation}
               onReorder={(item) => {
                 if (item.modifierGroups.length) h.setCustomizing(item);
                 else if (add(draftFor(item)).ok) {
                   haptics.success();
-                  toast(`${item.name} added`, 'success');
+                  toast(`${L.name(item)} added`, 'success');
                 }
+              }}
+            />
+          </View>
+        ) : null}
+
+        {secretItems.length ? (
+          <View style={styles.block}>
+            <SecretMenuStrip
+              items={secretItems}
+              tier={tier}
+              progress={rewards.data?.tierProgress}
+              onAdd={(item) => {
+                if (item.modifierGroups.length) h.setCustomizing(item);
+                else if (add(draftFor(item)).ok) haptics.success();
               }}
             />
           </View>
@@ -360,7 +490,10 @@ export function HomeScreen() {
             title="No dishes match"
             body="Try removing a filter to see more of the menu."
             actionLabel="Clear filters"
-            onAction={() => setFilters(new Set())}
+            onAction={() => {
+              setFilters(new Set());
+              setDiet(new Set());
+            }}
           />
         ) : null}
 
@@ -378,7 +511,7 @@ export function HomeScreen() {
               onLayout={(e) => sectionY.current.set(s.category.id, e.nativeEvent.layout.y)}
             >
               <View style={styles.sectionHead}>
-                <Txt variant="title">{s.category.name}</Txt>
+                <Txt variant="title">{L.name(s.category)}</Txt>
                 <Txt variant="caption" tone="muted" tabular>
                   {windowNote ?? `${orderableCount} available`}
                 </Txt>
@@ -428,6 +561,16 @@ export function HomeScreen() {
         }}
       />
       <LocationSheet visible={locationOpen} onClose={() => setLocationOpen(false)} />
+      <TableSheet
+        visible={tableOpen}
+        onClose={() => setTableOpen(false)}
+        storeCode={store?.code ?? null}
+        onConfirmed={(table) => {
+          setTableNumber(table);
+          setFulfillment('DINE_IN');
+          setTableOpen(false);
+        }}
+      />
     </View>
   );
 }
@@ -448,7 +591,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   locIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  closed: { borderRadius: radius.md, padding: space.sm },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 40,
+    borderRadius: radius.md,
+    paddingHorizontal: space.sm,
+  },
   sticky: { paddingTop: space.xs },
   search: {
     marginHorizontal: space.md,

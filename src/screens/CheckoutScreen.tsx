@@ -17,12 +17,24 @@ import {
   Store,
   Tag as TagIcon,
   TicketPercent,
+  Users,
+  UtensilsCrossed,
   X,
 } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { placeOrder } from '@/api/endpoints';
 import type { PaymentMethod, PlaceOrderBody } from '@/api/types';
 import { remainingFor, toOrderLines, type CartLine } from '@/domain/cart';
+import {
+  DELIVERY_PRESETS,
+  INSTRUCTIONS_MAX,
+  amountPayable,
+  buildExtras,
+  dineInFees,
+  extrasProblems,
+  hasPreset,
+  togglePreset,
+} from '@/domain/checkoutExtras';
 import { buildBillRows, freeDeliveryProgress } from '@/domain/quote';
 import { SCHEDULE_CHOICES, scheduleLabel, scheduledForValue, type ScheduleChoice } from '@/domain/schedule';
 import { upsertOrderCache, useAddresses, useIsAuthed } from '@/hooks/useAccount';
@@ -30,10 +42,14 @@ import { useMenu } from '@/hooks/useCatalog';
 import { useCartActions } from '@/hooks/useCartActions';
 import { useQuote } from '@/hooks/useQuote';
 import { ensureServiceable, isUnserviceable, useServiceability, useSwitchToPickup } from '@/hooks/useServiceability';
+import { useT } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
+import { formatIstTime, parseIst } from '@/domain/time';
 import { startOnlinePayment } from '@/lib/payments';
 import { useCart } from '@/store/cart';
+import { extrasSnapshot, useCheckoutExtras } from '@/store/checkoutExtras';
+import { useGroupSeat } from '@/store/group';
 import { usePrefs } from '@/store/prefs';
 import { useSession } from '@/store/session';
 import { toast } from '@/store/toast';
@@ -44,6 +60,8 @@ import { CouponWalletSheet } from '@/components/cart/CouponWalletSheet';
 import { FreeDeliveryBar } from '@/components/cart/FreeDeliveryBar';
 import { SavingsCard } from '@/components/cart/SavingsCard';
 import { UpsellRail } from '@/components/cart/UpsellRail';
+import { KitchenExtrasCard, RecipientGiftGstCard, WalletPlanCard } from '@/components/checkout/ExtrasCards';
+import { TableSheet } from '@/components/dinein/TableSheet';
 import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
 import { addressIcon } from '@/components/menu/LocationSheet';
 import { KOT_PRESETS } from '@/components/menu/CustomizeSheet';
@@ -133,7 +151,10 @@ export function CheckoutScreen() {
   const menu = useMenu();
   const { capOf, increment } = useCartActions();
   const cart = useCart();
-  const { fulfillment, setFulfillment, addressId, setAddressId } = usePrefs();
+  const t = useT();
+  const { fulfillment, setFulfillment, addressId, setAddressId, tableNumber, setTableNumber, preorderAt, setPreorderAt } = usePrefs();
+  const extras = useCheckoutExtras();
+  const groupSeat = useGroupSeat((s) => s.seat);
   const quote = useQuote();
   const addresses = useAddresses();
 
@@ -144,6 +165,7 @@ export function CheckoutScreen() {
   const [schedule, setSchedule] = useState<ScheduleChoice>('ASAP');
   const [instructions, setInstructions] = useState('');
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const [tableOpen, setTableOpen] = useState(false);
   const submitting = useRef(false);
 
   const store = menu.store;
@@ -157,8 +179,13 @@ export function CheckoutScreen() {
   const unserviceable = fulfillment === 'DELIVERY' && isUnserviceable(zone.data);
   const switchToPickup = useSwitchToPickup();
 
+  // Dine-in pays like pickup (counter or table), never cash-on-delivery.
   const paymentOptions = PAYMENTS.filter((p) =>
     fulfillment === 'DELIVERY' ? p.method !== 'PAY_AT_PICKUP' : p.method !== 'COD',
+  ).map((p) =>
+    fulfillment === 'DINE_IN' && p.method === 'PAY_AT_PICKUP'
+      ? { ...p, label: 'Pay at Table', hint: 'Pay by cash or UPI when you’re done' }
+      : p,
   );
   const paymentMethod: PaymentMethod =
     payment && paymentOptions.some((p) => p.method === payment) ? payment : fulfillment === 'DELIVERY' ? 'COD' : 'PAY_AT_PICKUP';
@@ -171,14 +198,22 @@ export function CheckoutScreen() {
       void qc.invalidateQueries({ queryKey: ['orders'] });
       void useSession.getState().refreshProfile();
       cart.clear();
+      useCheckoutExtras.getState().reset();
+      setPreorderAt(null);
       if (placed.paymentMethod === 'ONLINE_UPI' || placed.paymentMethod === 'ONLINE_CARD') {
         await startOnlinePayment(placed);
       }
       toast(`Order ${formatToken(placed.tokenNumber)} sent to the kitchen`, 'success');
       router.replace({ pathname: '/tracker/[id]', params: { id: String(placed.id) } });
     },
-    onError: (e) => {
+    onError: (e, body) => {
       haptics.error();
+      if (body.fulfillmentType === 'DINE_IN' && e instanceof ApiError && e.status === 422) {
+        // A kitchen without dine-in (v3.x) rejects the type — offer the closest option.
+        toast('Dine-in isn’t enabled at this kitchen yet — switched to Self-Pickup', 'error');
+        setFulfillment('SELF_PICKUP');
+        return;
+      }
       toast(e instanceof ApiError ? e.detail : 'Could not place your order', 'error');
     },
     onSettled: () => {
@@ -202,7 +237,12 @@ export function CheckoutScreen() {
   }
 
   const progress = q ? freeDeliveryProgress(q, store) : null;
-  const bill = q ? buildBillRows(q, fulfillment, store) : null;
+  const priced = q ? dineInFees(q, fulfillment) : null;
+  const bill = priced ? buildBillRows(priced, fulfillment, store) : null;
+  const payable = priced ? amountPayable(priced) : 0;
+  const problems = extrasProblems(extras, fulfillment, tableNumber);
+  const preorderLabel = preorderAt ? formatIstTime(parseIst(preorderAt) ?? new Date()) : null;
+  const dineInOn = store?.dineInEnabled !== false;
   const points = customer?.loyaltyPoints ?? 0;
   const belowMin = fulfillment === 'DELIVERY' && !!store && !!q && q.subtotal < store.minDeliveryOrder;
   const needsAddress = fulfillment === 'DELIVERY' && authed && !selectedAddress;
@@ -213,6 +253,7 @@ export function CheckoutScreen() {
   else if (belowMin && store) blocker = `Minimum ${formatINR(store.minDeliveryOrder)} for delivery`;
   else if (needsAddress) blocker = 'Add a delivery address';
   else if (unserviceable) blocker = 'This address is outside the delivery zone';
+  else if (problems[0]) blocker = problems[0].message;
   else if (!q) blocker = quote.isError ? 'Could not price your cart' : 'Calculating…';
 
   const submit = async () => {
@@ -243,8 +284,9 @@ export function CheckoutScreen() {
       offerCode: q?.appliedOfferCode ?? cart.offerCode,
       redeemPoints: cart.redeemPoints ? points : 0,
       addressId: fulfillment === 'DELIVERY' ? selectedAddress?.id ?? null : null,
-      scheduledFor: scheduledForValue(schedule),
+      scheduledFor: fulfillment === 'DINE_IN' ? null : preorderAt ?? scheduledForValue(schedule),
       deliveryInstructions: fulfillment === 'DELIVERY' && instructions.trim() ? instructions.trim() : null,
+      ...buildExtras(extrasSnapshot(extras), fulfillment, tableNumber),
     });
   };
 
@@ -262,14 +304,35 @@ export function CheckoutScreen() {
         <Segmented
           testID="checkout-fulfillment"
           value={fulfillment}
-          onChange={setFulfillment}
+          onChange={(f) => {
+            setFulfillment(f);
+            if (f === 'DINE_IN' && !tableNumber) setTableOpen(true);
+          }}
           options={[
-            { value: 'DELIVERY', label: 'Delivery', icon: (a) => <Bike size={16} color={a ? c.accent : c.inkMuted} /> },
-            { value: 'SELF_PICKUP', label: 'Self-Pickup', icon: (a) => <Store size={16} color={a ? c.accent : c.inkMuted} /> },
+            { value: 'DELIVERY', label: t('mode.delivery'), icon: (a) => <Bike size={16} color={a ? c.accent : c.inkMuted} /> },
+            { value: 'SELF_PICKUP', label: t('mode.pickup'), icon: (a) => <Store size={16} color={a ? c.accent : c.inkMuted} /> },
+            ...(dineInOn
+              ? [{ value: 'DINE_IN' as const, label: t('mode.dineIn'), icon: (a: boolean) => <UtensilsCrossed size={16} color={a ? c.accent : c.inkMuted} /> }]
+              : []),
           ]}
         />
 
         {fulfillment === 'DELIVERY' && progress ? <FreeDeliveryBar progress={progress} /> : null}
+
+        {authed ? (
+          <Tap
+            testID="cart-group-entry"
+            onPress={() => router.push({ pathname: '/group/[code]', params: { code: groupSeat?.code ?? 'new' } })}
+            scaleTo={0.99}
+            style={[styles.groupPill, { backgroundColor: c.accentTint, borderColor: c.accent }]}
+          >
+            <Users size={16} color={c.accent} />
+            <Txt variant="bodyStrong" tone="accent" style={{ flex: 1 }}>
+              {groupSeat ? `Add these to group ${groupSeat.code}` : 'Ordering for a group? Split it by person'}
+            </Txt>
+            <ChevronRight size={16} color={c.accent} />
+          </Tap>
+        ) : null}
 
         <UpsellRail />
 
@@ -380,13 +443,39 @@ export function CheckoutScreen() {
             ) : (
               <Button label="Add delivery address" variant="secondary" size="md" icon={<MapPin size={16} color={c.accent} />} onPress={() => router.push('/addresses')} />
             )}
-            {unserviceable && zone.data ? <ServiceabilityNotice result={zone.data} onSwitchToPickup={switchToPickup} /> : null}
+            {unserviceable && zone.data ? <ServiceabilityNotice result={zone.data} pincode={selectedAddress?.pincode} pickupAvailable={!!store?.pickupEnabled} onSwitchToPickup={switchToPickup} /> : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+              {DELIVERY_PRESETS.map((p) => (
+                <Chip
+                  key={p}
+                  testID={`preset-${p.replace(/\W+/g, '-').toLowerCase()}`}
+                  label={p}
+                  selected={hasPreset(instructions, p)}
+                  onPress={() => setInstructions((t) => togglePreset(t, p))}
+                />
+              ))}
+            </View>
             <TextField
               placeholder="Delivery instructions (gate code, landmark…)"
               value={instructions}
               onChangeText={setInstructions}
-              maxLength={160}
+              maxLength={INSTRUCTIONS_MAX}
               testID="instructions"
+            />
+          </Card>
+        ) : fulfillment === 'DINE_IN' ? (
+          <Card style={{ gap: space.xs }} testID="dinein-preview">
+            <Txt variant="subheading">{tableNumber ? t('checkout.table', { n: tableNumber }) : 'Pick your table'}</Txt>
+            <Txt variant="caption" tone="veg">
+              {t('checkout.dineInFree')}
+            </Txt>
+            <Button
+              testID="change-table"
+              label={tableNumber ? 'Change table' : 'Scan table QR or enter number'}
+              variant="secondary"
+              size="md"
+              icon={<UtensilsCrossed size={16} color={c.accent} />}
+              onPress={() => setTableOpen(true)}
             />
           </Card>
         ) : (
@@ -409,20 +498,32 @@ export function CheckoutScreen() {
           </Card>
         )}
 
-        <Card style={{ gap: space.sm }}>
-          <Txt variant="subheading">{fulfillment === 'DELIVERY' ? 'Deliver' : 'Ready'} by</Txt>
-          <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
-            {SCHEDULE_CHOICES.map((s) => (
-              <Chip
-                key={s}
-                testID={`schedule-${s}`}
-                label={s === 'ASAP' ? 'ASAP' : `${s}m · ${scheduleLabel(s)}`}
-                selected={schedule === s}
-                onPress={() => setSchedule(s)}
-              />
-            ))}
-          </View>
-        </Card>
+        {fulfillment !== 'DINE_IN' ? (
+          <Card style={{ gap: space.sm }}>
+            <Txt variant="subheading">{fulfillment === 'DELIVERY' ? 'Deliver' : 'Ready'} by</Txt>
+            <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+              {preorderLabel ? (
+                <Chip testID="schedule-preorder" label={`Pre-order · ${preorderLabel}`} selected onPress={() => setPreorderAt(null)} />
+              ) : null}
+              {SCHEDULE_CHOICES.map((s) => (
+                <Chip
+                  key={s}
+                  testID={`schedule-${s}`}
+                  label={s === 'ASAP' ? 'ASAP' : `${s}m · ${scheduleLabel(s)}`}
+                  selected={!preorderLabel && schedule === s}
+                  onPress={() => {
+                    setPreorderAt(null);
+                    setSchedule(s);
+                  }}
+                />
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        <KitchenExtrasCard quote={q} />
+        {authed ? <WalletPlanCard quote={q} fulfillment={fulfillment} /> : null}
+        <RecipientGiftGstCard problems={problems} />
 
         <Card style={{ gap: space.xs }}>
           <Txt variant="subheading">Payment</Txt>
@@ -474,7 +575,7 @@ export function CheckoutScreen() {
             !authed
               ? `Sign in to place order${q ? ` · ${formatINR(q.grandTotal)}` : ''}`
               : q
-                ? `Place Order · ${formatINR(q.grandTotal)}`
+                ? `Place Order · ${formatINR(payable)}`
                 : 'Calculating…'
           }
           loading={order.isPending}
@@ -483,6 +584,16 @@ export function CheckoutScreen() {
           onPress={() => void submit()}
         />
       </View>
+
+      <TableSheet
+        visible={tableOpen}
+        onClose={() => setTableOpen(false)}
+        storeCode={store?.code ?? null}
+        onConfirmed={(tbl) => {
+          setTableNumber(tbl);
+          setTableOpen(false);
+        }}
+      />
 
       <CouponWalletSheet
         visible={walletOpen}
@@ -574,5 +685,6 @@ const styles = StyleSheet.create({
   pay: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, minHeight: 56 },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: 10, height: 10, borderRadius: 5 },
+  groupPill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, minHeight: 48, borderRadius: radius.pill, borderWidth: 1 },
   footer: { paddingHorizontal: space.md, paddingTop: space.sm, borderTopWidth: 1, gap: space.xs },
 });

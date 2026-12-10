@@ -32,8 +32,10 @@ export class ApiError extends Error {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
+  /** Multipart body (photo uploads). Mutually exclusive with `body`. */
+  form?: FormData;
   auth?: AuthMode;
   headers?: Record<string, string>;
   query?: Record<string, string | number | undefined>;
@@ -85,7 +87,8 @@ async function send(
 ): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    // Multipart: let fetch set the boundary itself.
+    ...(opts.body !== undefined && !opts.form ? { 'Content-Type': 'application/json' } : {}),
     ...opts.headers,
   };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -98,7 +101,7 @@ async function send(
     return await fetch(url, {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       signal: controller.signal,
     });
   } catch {
@@ -202,6 +205,9 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   const { data } = await apiRaw<T>(path, opts);
   return data as T;
 }
+
+/** Absolute URL for an API path on the active server (downloads that bypass fetch). */
+export const absoluteUrl = (path: string) => buildUrl(path);
 
 /** Test helper. */
 export function __resetRefreshState(): void {

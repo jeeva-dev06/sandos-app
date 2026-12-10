@@ -14,10 +14,10 @@ import { radius, space } from '@/theme/tokens';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { EmptyState, ListSkeleton, ScreenHeader, Tap, Txt } from '@/components/ui';
 
-function KindIcon({ kind, color }: { kind: CustomerNotification['kind']; color: string }) {
+function KindIcon({ kind, color }: { kind: CustomerNotification['type']; color: string }) {
   if (kind === 'ORDER_STATUS') return <ChefHat size={18} color={color} />;
-  if (kind === 'OFFER') return <Sparkles size={18} color={color} />;
-  if (kind === 'REWARDS') return <Gift size={18} color={color} />;
+  if (kind === 'PROMO') return <Sparkles size={18} color={color} />;
+  if (kind === 'REWARD') return <Gift size={18} color={color} />;
   return <Info size={18} color={color} />;
 }
 
@@ -27,7 +27,7 @@ export function NotificationRow({ n }: { n: CustomerNotification }) {
   const body = (
     <>
       <View style={[styles.icon, { backgroundColor: n.isRead ? c.cardSunken : c.accentTint }]}>
-        <KindIcon kind={n.kind} color={n.isRead ? c.inkMuted : c.accent} />
+        <KindIcon kind={n.type} color={n.isRead ? c.inkMuted : c.accent} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>

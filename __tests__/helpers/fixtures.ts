@@ -15,6 +15,8 @@ export const store: StoreBranch = {
   isAcceptingOnlineOrders: true,
 };
 
+export const makeItem = (over: Partial<MenuItem> & Pick<MenuItem, 'id'>): MenuItem => base({ categoryId: 10, name: `Dish ${over.id}`, ...over });
+
 const base = (over: Partial<MenuItem> & Pick<MenuItem, 'id' | 'categoryId' | 'name'>): MenuItem => ({
   description: 'House-made, grilled to order in the Sandos kitchen.',
   price: 149,
@@ -261,27 +263,28 @@ export const homeAddress: Address = {
 };
 
 export const rewards: RewardsSummary = {
-  pointsBalance: 130,
-  pointValueInr: 1,
-  referralCode: 'SANDOS-PR1234',
-  referralCount: 2,
+  loyaltyPoints: 130,
+  referralCode: 'SANDOS-PR2345',
   referralBonusPoints: 50,
-  canApplyReferral: true,
-  appliedReferralCode: null,
+  refereeBonusPoints: 50,
+  totalReferrals: 2,
+  referredBy: false,
+  referralRewarded: false,
   transactions: [
-    { id: 1, kind: 'EARN', points: 30, balanceAfter: 100, note: 'Order #S-014', orderId: 14, createdAtIst: '2026-12-01T13:10:00+05:30' },
-    { id: 2, kind: 'REFERRAL_BONUS', points: 50, balanceAfter: 150, note: '', orderId: null, createdAtIst: '2026-12-03T18:00:00+05:30' },
-    { id: 3, kind: 'REDEEM', points: -20, balanceAfter: 130, note: 'Redeemed on #S-021', orderId: 21, createdAtIst: '2026-12-05T20:30:00+05:30' },
+    { id: 1, type: 'EARN', pointsDelta: 30, balanceAfter: 100, note: 'Earned on INV-014', orderId: 14, createdAtIst: '2026-12-01T13:10:00+05:30' },
+    { id: 2, type: 'REFERRAL_BONUS', pointsDelta: 50, balanceAfter: 150, note: '', orderId: null, createdAtIst: '2026-12-03T18:00:00+05:30' },
+    { id: 3, type: 'REDEEM', pointsDelta: -20, balanceAfter: 130, note: 'Redeemed on INV-021', orderId: 21, createdAtIst: '2026-12-05T20:30:00+05:30' },
   ],
 };
 
 export function makeNotification(over: Partial<CustomerNotification> = {}): CustomerNotification {
   return {
     id: 1,
-    kind: 'ORDER_STATUS',
+    type: 'ORDER_STATUS',
     title: 'Your order is being prepared',
-    body: 'Token #S-001 is on the grill.',
+    body: 'The kitchen has started on order S-001.',
     orderId: 9001,
+    data: { orderId: 9001, tokenNumber: 'S-001', status: 'PREPARING', route: '/tracker/9001' },
     isRead: false,
     createdAtIst: '2026-12-09T19:45:00+05:30',
     ...over,

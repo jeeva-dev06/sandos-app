@@ -13,7 +13,16 @@ export const queryKeys = {
   notifications: ['notifications'] as const,
   rewards: ['rewards'] as const,
   upsells: (payload: string) => ['upsells', payload] as const,
-  serviceability: (storeCode: string, pincode: string) => ['serviceability', storeCode, pincode] as const,
+  /* v4.0 */
+  savedCreations: ['savedCreations'] as const,
+  dishPhotos: (menuItemId: number) => ['dishPhotos', menuItemId] as const,
+  wallet: ['wallet'] as const,
+  plans: ['plans'] as const,
+  chat: (orderId: number) => ['chat', orderId] as const,
+  support: (orderId: number) => ['support', orderId] as const,
+  groupCart: (code: string) => ['groupCart', code] as const,
+  serviceability: (storeCode: string, pincode: string, lat: number | null = null, lng: number | null = null) =>
+    ['serviceability', storeCode, pincode, lat === null ? null : lat.toFixed(4), lng === null ? null : lng.toFixed(4)] as const,
 };
 
 export function createQueryClient(): QueryClient {

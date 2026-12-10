@@ -3,7 +3,7 @@
     "name": "Sandos",
     "slug": "sandos-app",
     "scheme": "sandos",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -55,6 +55,39 @@
         {
           "color": "#E8501A",
           "defaultChannel": "orders"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Sandos uses your location to drop a precise delivery pin and check that our kitchen delivers to you."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Sandos uses the camera to scan your table QR code for dine-in orders.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sandos lets you attach a photo of your building gate, a dish, or an order issue.",
+          "cameraPermission": "Sandos lets you take a photo of your building gate, a dish, or an order issue.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Sandos uses the microphone only while you hold voice search.",
+          "speechRecognitionPermission": "Sandos turns your voice into a menu search.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ]
     ],

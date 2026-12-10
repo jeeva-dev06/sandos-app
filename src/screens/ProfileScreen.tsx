@@ -4,13 +4,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Gift, LogOut, MapPin, Moon, Pencil, ReceiptText, Server, ShieldCheck, UserRound } from 'lucide-react-native';
+import {
+  ChevronRight,
+  Gift,
+  Languages,
+  Leaf,
+  LogOut,
+  MapPin,
+  Moon,
+  Pencil,
+  ReceiptText,
+  Server,
+  ShieldCheck,
+  Ticket,
+  UserRound,
+  Wallet,
+} from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { DEFAULT_SERVER_URL, useServerConfig, validateServerUrl } from '@/config/serverUrl';
 import { useIsAuthed, useUpdateMe } from '@/hooks/useAccount';
 import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
 import { haptics } from '@/lib/haptics';
-import { formatPhone } from '@/lib/format';
+import { formatINR, formatPhone } from '@/lib/format';
+import { useT } from '@/i18n';
+import { useWalletBalance } from '@/hooks/useFlagship';
+import { LanguagePill } from '@/components/home/LanguagePill';
 import { usePrefs } from '@/store/prefs';
 import { useSession } from '@/store/session';
 import { toast } from '@/store/toast';
@@ -119,7 +137,9 @@ export function ProfileScreen() {
   const authed = useIsAuthed();
   const customer = useSession((s) => s.customer);
   const signOut = useSession((s) => s.signOut);
-  const { theme, setTheme } = usePrefs();
+  const { theme, setTheme, locale } = usePrefs();
+  const t = useT();
+  const walletBalance = useWalletBalance();
   const update = useUpdateMe();
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
@@ -242,7 +262,19 @@ export function ProfileScreen() {
               <Divider style={{ marginLeft: 64 }} />
               <Row icon={<MapPin size={18} color={c.ink} />} label="Saved addresses" value="Home, Work & more" onPress={() => router.push('/addresses')} testID="row-addresses" />
               <Divider style={{ marginLeft: 64 }} />
-              <Row icon={<Gift size={18} color={c.ink} />} label="Rewards & referrals" value="Points activity · refer friends for 50 pts" onPress={() => router.push('/rewards')} testID="row-rewards" />
+              <Row icon={<Gift size={18} color={c.ink} />} label="Rewards & referrals" value="Tier, streak & points · refer friends for 50 pts" onPress={() => router.push('/rewards')} testID="row-rewards" />
+              <Divider style={{ marginLeft: 64 }} />
+              <Row
+                icon={<Wallet size={18} color={c.ink} />}
+                label={t('profile.wallet')}
+                value={typeof walletBalance === 'number' ? formatINR(walletBalance) : 'Refunds & credits'}
+                onPress={() => router.push('/wallet')}
+                testID="row-wallet"
+              />
+              <Divider style={{ marginLeft: 64 }} />
+              <Row icon={<Ticket size={18} color={c.ink} />} label={t('profile.pass')} value="Free delivery & lunch credits" onPress={() => router.push('/pass')} testID="row-pass" />
+              <Divider style={{ marginLeft: 64 }} />
+              <Row icon={<Leaf size={18} color={c.ink} />} label={t('profile.passport')} value="Diet, spice & GSTIN" onPress={() => router.push('/passport')} testID="row-passport" />
               <Divider style={{ marginLeft: 64 }} />
             </>
           ) : null}
@@ -263,6 +295,8 @@ export function ProfileScreen() {
               />
             }
           />
+          <Divider style={{ marginLeft: 64 }} />
+          <Row icon={<Languages size={18} color={c.ink} />} label={t('profile.language')} value={locale === 'ta' ? 'தமிழ்' : 'English'} right={<LanguagePill />} />
           <Divider style={{ marginLeft: 64 }} />
           <Row icon={<ShieldCheck size={18} color={c.ink} />} label="Ordering direct" value="₹0 platform fee · live kitchen prices" />
         </Card>

@@ -1,6 +1,6 @@
-import { REFERRAL_CODE_REGEX, type LoyaltyTransaction, type LoyaltyTransactionKind } from '@/api/types';
+import { REFERRAL_CODE_REGEX, type LoyaltyTransaction, type LoyaltyTxType } from '@/api/types';
 
-export const KIND_LABEL: Record<LoyaltyTransactionKind, string> = {
+export const KIND_LABEL: Record<LoyaltyTxType, string> = {
   EARN: 'Earned on order',
   REDEEM: 'Redeemed at checkout',
   CANCEL_REVERSAL: 'Reversed — order cancelled',
@@ -38,12 +38,18 @@ export function validateReferralCode(input: string, ownCode?: string | null): Re
 }
 
 export function referralShareMessage(code: string, bonus: number): string {
-  return `I order my sandos direct on the Sandos app — ₹0 platform fee. Use my code ${code} and we both get ${bonus} bonus points on your first delivered order.`;
+  return `I order my sandos direct on the Sandos app — ₹0 platform fee. Use my code ${code} and you get ${bonus} bonus points when your first order is completed.`;
 }
 
-export function pointValueLine(pointValueInr: number): string {
-  const v = Number.isFinite(pointValueInr) && pointValueInr > 0 ? pointValueInr : 1;
-  return v === 1 ? '₹1 = 1 pt' : `1 pt = ₹${v}`;
+/** Points are worth ₹1 each at checkout (server `POINT_VALUE`). */
+export const POINT_VALUE_LINE = '₹1 = 1 pt';
+
+/**
+ * Show the apply box until a code is linked. The server owns the "before your
+ * first completed order" rule and answers 409 with a clear message otherwise.
+ */
+export function canApplyReferral(r: { referredBy: boolean; referralRewarded: boolean }): boolean {
+  return !r.referredBy && !r.referralRewarded;
 }
 
 /** Newest first; ties by id so the running balance column stays monotonic. */

@@ -3,18 +3,37 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/api/queryClient';
 import { refreshAccessToken } from '@/api/client';
 import { OrderSocket, type SocketFactory } from '@/api/socket';
-import type { CustomerOrder, WsServerEvent } from '@/api/types';
+import type { ChatMessage, ChatResponse, CustomerOrder, WsServerEvent } from '@/api/types';
 import { getAccessToken } from '@/auth/tokenStorage';
 import { useServerConfig } from '@/config/serverUrl';
 import { applyStatus } from '@/domain/tracker';
 import { haptics } from '@/lib/haptics';
-import { useLiveStatus } from '@/store/live';
+import { useLiveStatus, useRiderFixes } from '@/store/live';
 import { useSession } from '@/store/session';
+import { updateLiveProgress } from '@/lib/liveProgress';
 import { upsertOrderCache } from './useAccount';
+
+/** Adds a quick-chat message to its order's thread (deduped by id, oldest first). */
+export function appendChat(qc: QueryClient, orderId: number, message: ChatMessage): void {
+  qc.setQueryData<ChatResponse | null>(queryKeys.chat(orderId), (prev) => {
+    const list = prev?.messages ?? [];
+    if (list.some((m) => m.id === message.id)) return prev ?? { messages: list };
+    return { messages: [...list, message].sort((a, b) => (a.createdAtIst < b.createdAtIst ? -1 : a.createdAtIst > b.createdAtIst ? 1 : a.id - b.id)) };
+  });
+}
 
 /** Applies one live KDS event to the React Query caches. */
 export function applyLiveEvent(qc: QueryClient, ev: WsServerEvent): void {
   if (ev.event === 'READY') return;
+  if (ev.event === 'RIDER_LOCATION') {
+    const { lat, lng, distanceKm, etaMins, updatedAtIst } = ev;
+    if (Number.isFinite(lat) && Number.isFinite(lng)) useRiderFixes.getState().set(ev.orderId, { lat, lng, distanceKm, etaMins, updatedAtIst });
+    return;
+  }
+  if (ev.event === 'CHAT_MESSAGE') {
+    appendChat(qc, ev.orderId, ev.message);
+    return;
+  }
   if (ev.event === 'CATALOG_UPDATED' || ev.event === 'OFFERS_UPDATED') {
     // The frame names no branch: the socket only receives its own branch's changes.
     void qc.invalidateQueries({ queryKey: ['catalog'] });
@@ -62,6 +81,11 @@ export function useLiveOrders(factory?: SocketFactory): { connected: boolean } {
       onEvent: (ev) => {
         if (ev.event === 'STATUS_UPDATED' || ev.event === 'ORDER_CANCELLED') haptics.success();
         applyLiveEvent(qc, ev);
+        if (ev.event === 'STATUS_UPDATED' || ev.event === 'ORDER_CANCELLED' || ev.event === 'NEW_ORDER') {
+          // Lock-screen progress follows the cached order (no-op without notification support).
+          const o = qc.getQueryData<CustomerOrder>(queryKeys.order(ev.orderId)) ?? ev.order;
+          if (o) void updateLiveProgress(o).catch(() => undefined);
+        }
       },
       onReconnect: () => {
         // HTTP catch-up for anything missed while disconnected.

@@ -6,6 +6,8 @@ import { clearTokens, getRefreshToken, hasSession, setTokens } from '@/auth/toke
 import { ApiError } from '@/api/client';
 import { getBaseUrl } from '@/config/serverUrl';
 import { releasePushToken } from '@/lib/notifications';
+import { usePassport } from './passport';
+import { useRiderFixes } from './live';
 
 export type SessionStatus = 'loading' | 'guest' | 'authenticated';
 
@@ -35,6 +37,7 @@ export const useSession = create<SessionState>((set, get) => ({
   signIn: async (res) => {
     await setTokens(res.accessToken, res.refreshToken);
     set({ status: 'authenticated', customer: res.customer, signedInAt: Date.now() });
+    usePassport.getState().hydrateFrom(res.customer);
   },
 
   /** Revokes server-side (best effort) and ALWAYS wipes secure storage. */
@@ -58,6 +61,7 @@ export const useSession = create<SessionState>((set, get) => ({
     try {
       const customer = await fetchMe();
       set({ customer, status: 'authenticated' });
+      usePassport.getState().hydrateFrom(customer);
     } catch (e) {
       if (e instanceof ApiError && e.isUnauthorized) set({ status: 'guest', customer: null });
     }
@@ -67,4 +71,7 @@ export const useSession = create<SessionState>((set, get) => ({
 // Any credential wipe (refresh failure, server change) drops the UI to guest.
 sessionEnded.on((reason) => {
   if (reason !== 'logout') useSession.setState({ status: 'guest', customer: null });
+  // Personal details never outlive the session on a shared phone.
+  usePassport.getState().reset();
+  useRiderFixes.getState().clear();
 });

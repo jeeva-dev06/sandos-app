@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Briefcase, Check, Clock, House, MapPin, Plus, Store } from 'lucide-react-native';
-import type { Address, ServiceabilityResult, StoreBranch } from '@/api/types';
+import type { Address, FulfillmentType, ServiceabilityResult, StoreBranch } from '@/api/types';
 import { ensureServiceable, isUnserviceable, useSwitchToPickup } from '@/hooks/useServiceability';
 import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
 import { useAddresses, useIsAuthed } from '@/hooks/useAccount';
@@ -24,8 +24,9 @@ export function addressIcon(label: Address['label'], color: string) {
 }
 
 /** "26 min · ₹30 delivery · FREE above ₹299". With `withEta: false` the ETA is left to the live pulse pill. */
-export function storeFacts(s: StoreBranch, fulfillment: 'DELIVERY' | 'SELF_PICKUP', { withEta = true } = {}): string {
+export function storeFacts(s: StoreBranch, fulfillment: FulfillmentType, { withEta = true } = {}): string {
   const eta = liveEtaMins(s, fulfillment);
+  if (fulfillment === 'DINE_IN') return withEta ? `Served at your table in ~${eta} min · No fees` : 'Served at your table · No fees';
   if (fulfillment === 'SELF_PICKUP') return withEta ? `Ready in ~${eta} min · Pickup at counter` : 'Pickup at counter';
   const fee = s.deliveryFee > 0 ? `${formatINR(s.deliveryFee)} delivery` : 'Free delivery';
   const free = s.freeDeliveryAbove > 0 ? ` · FREE above ${formatINR(s.freeDeliveryAbove)}` : '';
@@ -87,6 +88,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                 {zoneIssue?.addressId === a.id ? (
                   <ServiceabilityNotice
                     result={zoneIssue.result}
+                    pincode={a.pincode}
                     onSwitchToPickup={() => {
                       setZoneIssue(null);
                       switchToPickup();

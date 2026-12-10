@@ -31,6 +31,29 @@ import {
   type StoresResponse,
   type UpdateMeBody,
   type VerifyOtpResponse,
+  type ActivatePlanResponse,
+  type AddonResponse,
+  type ArrivalSignal,
+  type ArrivalSignalResponse,
+  type ChatMessage,
+  type ChatResponse,
+  type CreateGroupCartBody,
+  type CustomerPhotoPurpose,
+  type CustomerPhotoUpload,
+  type DishPhotosResponse,
+  type GroupCartResponse,
+  type GroupCheckoutBody,
+  type GroupCheckoutResponse,
+  type GroupMembership,
+  type OrderLineInput,
+  type PlansResponse,
+  type SavedCreation,
+  type SavedCreationInput,
+  type SavedCreationsResponse,
+  type SupportTicket,
+  type SupportTicketBody,
+  type SupportTicketsResponse,
+  type WalletSummary,
 } from './types';
 
 /* Auth */
@@ -154,14 +177,108 @@ export const checkServiceability = (body: ServiceabilityRequest) =>
 export const fetchUpsells = (body: UpsellRequest) =>
   optional(() => api<UpsellsResponse>(Endpoints.upsells, { method: 'POST', body, auth: 'optional', timeoutMs: 8_000 }));
 
-export const fetchNotifications = (limit = 50, offset = 0) =>
-  optional(() => api<NotificationsResponse>(Endpoints.notifications, { query: { limit, offset }, auth: 'required' }));
+/** `limit` 1–100 (server default 30); the inbox has no offset paging. */
+export const fetchNotifications = (limit = 50) =>
+  optional(() =>
+    api<NotificationsResponse>(Endpoints.notifications, {
+      query: { limit: Math.min(100, Math.max(1, Math.round(limit))) },
+      auth: 'required',
+    }),
+  );
+
+export const markNotificationRead = (id: number) =>
+  api<OkResponse>(Endpoints.readNotification(id), { method: 'POST', body: {}, auth: 'required' });
 
 export const markAllNotificationsRead = () =>
   api<ReadAllResponse>(Endpoints.notificationsReadAll, { method: 'POST', body: {}, auth: 'required' });
 
-export const fetchRewards = (limit = 50) =>
-  optional(() => api<RewardsSummary>(Endpoints.rewards, { query: { limit }, auth: 'required' }));
+/** Balance, referral code and the newest 50 ledger rows. */
+export const fetchRewards = () => optional(() => api<RewardsSummary>(Endpoints.rewards, { auth: 'required' }));
 
 export const applyReferralCode = (code: string) =>
   api<ApplyReferralResponse>(Endpoints.applyReferral, { method: 'POST', body: { code }, auth: 'required' });
+
+/* ── v4.0 flagship — every call is optional (null on a server without the route) ── */
+
+export const fetchSavedCreations = () =>
+  optional(() => api<SavedCreationsResponse>(Endpoints.savedCreations, { auth: 'required' }));
+
+export const saveCreation = (input: SavedCreationInput) =>
+  optional(async () => (await api<{ creation: SavedCreation }>(Endpoints.savedCreations, { method: 'POST', body: input, auth: 'required' })).creation);
+
+export const deleteCreation = (id: number) =>
+  optional(() => api<OkResponse>(Endpoints.savedCreation(id), { method: 'DELETE', auth: 'required' }));
+
+export const fetchDishPhotos = (menuItemId: number) =>
+  optional(() => api<DishPhotosResponse>(Endpoints.dishPhotos(menuItemId), { auth: 'optional', timeoutMs: 8_000 }));
+
+/** A local image (`file://…`) from the picker, sent as multipart `file` + `purpose`. */
+export interface LocalPhoto {
+  uri: string;
+  mimeType?: string | null;
+  fileName?: string | null;
+}
+
+export function photoForm(photo: LocalPhoto, purpose: CustomerPhotoPurpose): FormData {
+  const form = new FormData();
+  const type = photo.mimeType && /^image\/(jpeg|png|webp|heic)$/.test(photo.mimeType) ? photo.mimeType : 'image/jpeg';
+  const ext = type.split('/')[1] === 'jpeg' ? 'jpg' : (type.split('/')[1] as string);
+  // React Native's FormData takes a { uri, name, type } file descriptor.
+  form.append('file', { uri: photo.uri, name: `${purpose.toLowerCase()}.${ext}`, type } as unknown as Blob);
+  form.append('purpose', purpose);
+  return form;
+}
+
+export const uploadCustomerPhoto = (photo: LocalPhoto, purpose: CustomerPhotoPurpose) =>
+  optional(() =>
+    api<CustomerPhotoUpload>(Endpoints.customerPhoto, {
+      method: 'POST',
+      form: photoForm(photo, purpose),
+      auth: 'required',
+      timeoutMs: 30_000,
+    }),
+  );
+
+export const fetchWallet = () => optional(() => api<WalletSummary>(Endpoints.wallet, { auth: 'required' }));
+
+export const fetchPlans = () => optional(() => api<PlansResponse>(Endpoints.plans, { auth: 'optional' }));
+
+export const activatePlan = (code: string) =>
+  api<ActivatePlanResponse>(Endpoints.activatePlan(code), { method: 'POST', body: {}, auth: 'required' });
+
+export const postOrderAddon = (orderId: number, items: OrderLineInput[]) =>
+  api<AddonResponse>(Endpoints.orderAddon(orderId), { method: 'POST', body: { items }, auth: 'required' });
+
+export const sendArrivalSignal = (orderId: number, signal: ArrivalSignal) =>
+  api<ArrivalSignalResponse>(Endpoints.arrivalSignal(orderId), { method: 'POST', body: { signal }, auth: 'required' });
+
+export const fetchChat = (orderId: number) =>
+  optional(() => api<ChatResponse>(Endpoints.orderChat(orderId), { auth: 'required' }));
+
+export const sendChat = async (orderId: number, text: string): Promise<ChatMessage> =>
+  (await api<{ message: ChatMessage }>(Endpoints.orderChat(orderId), { method: 'POST', body: { text }, auth: 'required' })).message;
+
+export const fetchSupportTickets = (orderId: number) =>
+  optional(() => api<SupportTicketsResponse>(Endpoints.orderSupport(orderId), { auth: 'required' }));
+
+export const openSupportTicket = async (orderId: number, body: SupportTicketBody): Promise<SupportTicket> =>
+  (await api<{ ticket: SupportTicket }>(Endpoints.orderSupport(orderId), { method: 'POST', body, auth: 'required' })).ticket;
+
+export const createGroupCart = (body: CreateGroupCartBody) =>
+  api<GroupMembership>(Endpoints.groupCarts, { method: 'POST', body, auth: 'required' });
+
+export const fetchGroupCart = (code: string) =>
+  optional(() => api<GroupCartResponse>(Endpoints.groupCart(code), { auth: 'optional' }));
+
+export const joinGroupCart = (code: string, name: string) =>
+  api<GroupMembership>(Endpoints.joinGroupCart(code), { method: 'POST', body: { name }, auth: 'optional' });
+
+export const putGroupItems = (code: string, memberId: number, memberSecret: string, items: OrderLineInput[]) =>
+  api<GroupCartResponse>(Endpoints.groupItems(code, memberId), {
+    method: 'PUT',
+    body: { memberSecret, items },
+    auth: 'optional',
+  });
+
+export const checkoutGroupCart = (code: string, body: GroupCheckoutBody) =>
+  api<GroupCheckoutResponse>(Endpoints.groupCheckout(code), { method: 'POST', body, auth: 'required', timeoutMs: 20_000 });

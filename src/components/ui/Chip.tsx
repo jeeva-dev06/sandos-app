@@ -19,6 +19,8 @@ export function Chip({ label, selected, onPress, icon, testID }: ChipProps) {
     <Tap
       testID={testID}
       haptic="select"
+      hitSlop={6}
+      accessibilityRole="button"
       onPress={onPress}
       accessibilityState={{ selected: !!selected }}
       style={[

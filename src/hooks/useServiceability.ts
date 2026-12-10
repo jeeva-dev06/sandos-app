@@ -1,20 +1,29 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { checkServiceability } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryClient';
-import type { Address, ServiceabilityResult } from '@/api/types';
+import type { ServiceabilityResult } from '@/api/types';
 import { haptics } from '@/lib/haptics';
 import { usePrefs } from '@/store/prefs';
 import { toast } from '@/store/toast';
 
-type Where = Pick<Address, 'pincode' | 'lat' | 'lng'>;
+type Where = { pincode?: string | null; lat?: number | null; lng?: number | null };
+
+const PINCODE = /^[1-9]\d{5}$/;
+const hasPoint = (w: Where) => typeof w.lat === 'number' && typeof w.lng === 'number';
+export const canCheck = (w: Where | null | undefined): w is Where => !!w && (PINCODE.test(w.pincode ?? '') || hasPoint(w));
 
 export const SERVICEABILITY_STALE_MS = 5 * 60_000;
 
 function options(storeCode: string, where: Where) {
   return {
-    queryKey: queryKeys.serviceability(storeCode, where.pincode),
+    queryKey: queryKeys.serviceability(storeCode, where.pincode ?? '', where.lat ?? null, where.lng ?? null),
     queryFn: () =>
-      checkServiceability({ storeCode, pincode: where.pincode, lat: where.lat ?? null, lng: where.lng ?? null }),
+      checkServiceability({
+        storeCode,
+        pincode: PINCODE.test(where.pincode ?? '') ? where.pincode : null,
+        lat: where.lat ?? null,
+        lng: where.lng ?? null,
+      }),
     staleTime: SERVICEABILITY_STALE_MS,
   };
 }
@@ -26,7 +35,7 @@ function options(storeCode: string, where: Where) {
 export function useServiceability(storeCode: string | null | undefined, where: Where | null | undefined, enabled = true) {
   return useQuery({
     ...options(storeCode ?? '', where ?? { pincode: '' }),
-    enabled: enabled && !!storeCode && !!where?.pincode,
+    enabled: enabled && !!storeCode && canCheck(where),
     retry: false,
   });
 }

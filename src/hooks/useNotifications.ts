@@ -9,7 +9,7 @@ export function useNotifications() {
   const authed = useIsAuthed();
   return useQuery({
     queryKey: queryKeys.notifications,
-    queryFn: () => fetchNotifications(50, 0),
+    queryFn: () => fetchNotifications(50),
     enabled: authed,
     staleTime: 30_000,
     refetchInterval: 90_000,

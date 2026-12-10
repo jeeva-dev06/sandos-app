@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Search, SearchX, X } from 'lucide-react-native';
+import { ArrowLeft, Mic, MicOff, Search, SearchX, X } from 'lucide-react-native';
 import { searchItems } from '@/domain/filters';
 import { useMenu } from '@/hooks/useCatalog';
 import { useIstHour } from '@/hooks/useIstHour';
 import { useMenuHandlers } from '@/hooks/useMenuHandlers';
+import { useLocale, useLocalised } from '@/i18n';
+import { haptics } from '@/lib/haptics';
+import { startVoiceSearch, voiceSupport } from '@/lib/voice';
+import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { fonts, radius, space } from '@/theme/tokens';
 import { CustomizeSheet } from '@/components/menu/CustomizeSheet';
@@ -20,6 +24,42 @@ export function SearchScreen() {
   const istHour = useIstHour();
   const h = useMenuHandlers();
   const [query, setQuery] = useState('');
+  const [listening, setListening] = useState(false);
+  const [voiceHint, setVoiceHint] = useState<string | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  const locale = useLocale();
+  const L = useLocalised();
+  useEffect(() => () => stopRef.current?.(), []);
+
+  const onMic = async () => {
+    if (listening) {
+      stopRef.current?.();
+      setListening(false);
+      return;
+    }
+    const support = voiceSupport();
+    if (!support.ok) {
+      haptics.warn();
+      setVoiceHint(support.message);
+      toast(support.message);
+      return;
+    }
+    haptics.firm();
+    setVoiceHint(null);
+    setListening(true);
+    stopRef.current = await startVoiceSearch(locale, {
+      onPartial: setQuery,
+      onFinal: (text) => {
+        setQuery(text);
+        setListening(false);
+      },
+      onEnd: () => setListening(false),
+      onError: (message) => {
+        setListening(false);
+        setVoiceHint(message);
+      },
+    });
+  };
   const results = useMemo(() => searchItems(menu.items, query), [menu.items, query]);
   const suggestions = menu.items.filter((i) => i.isBestseller).slice(0, 6);
 
@@ -47,8 +87,25 @@ export function SearchScreen() {
               <X size={16} color={c.inkMuted} />
             </Tap>
           ) : null}
+          <Tap
+            testID="voice-search"
+            haptic={false}
+            hitSlop={6}
+            onPress={() => void onMic()}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Stop voice search' : 'Search by voice'}
+            accessibilityState={{ busy: listening }}
+            style={[styles.mic, { backgroundColor: listening ? c.accent : c.accentTint }]}
+          >
+            {listening ? <MicOff size={16} color={c.onAccent} /> : <Mic size={16} color={c.accent} />}
+          </Tap>
         </View>
       </View>
+      {listening || voiceHint ? (
+        <Txt variant="caption" tone={listening ? 'accent' : 'muted'} style={styles.voiceNote} testID="voice-hint">
+          {listening ? 'Listening… say a dish, like “paneer sando”' : voiceHint}
+        </Txt>
+      ) : null}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: 140 }}>
         {!query ? (
           <View style={{ gap: space.sm, paddingTop: space.md }}>
@@ -57,10 +114,10 @@ export function SearchScreen() {
             </Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
               {suggestions.map((s) => (
-                <Chip key={s.id} label={s.name} onPress={() => setQuery(s.name)} />
+                <Chip key={s.id} label={L.name(s)} onPress={() => setQuery(L.name(s))} />
               ))}
               {menu.categories.map((cat) => (
-                <Chip key={`c-${cat.id}`} label={cat.name} onPress={() => setQuery(cat.name)} />
+                <Chip key={`c-${cat.id}`} label={L.name(cat)} onPress={() => setQuery(L.name(cat))} />
               ))}
             </View>
           </View>
@@ -107,5 +164,7 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontFamily: fonts.medium, fontSize: 15, paddingVertical: space.sm },
   clear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  mic: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  voiceNote: { paddingHorizontal: space.lg, paddingBottom: space.xs },
   pill: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

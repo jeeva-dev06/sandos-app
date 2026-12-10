@@ -14,8 +14,20 @@ export function trackerHrefForPush(data: PushData | Record<string, unknown> | nu
   return id === null ? null : `/tracker/${id}`;
 }
 
-export function notificationHref(n: Pick<CustomerNotification, 'kind' | 'orderId'>): `/tracker/${number}` | null {
-  return n.kind === 'ORDER_STATUS' ? trackerHrefForPush({ orderId: n.orderId ?? undefined }) : null;
+/** App routes a push or inbox row may open. Anything else in `data.route` is ignored. */
+const SAFE_ROUTE = /^\/(?:tracker\/\d{1,10}|rewards|wallet|pass|notifications|orders)$/;
+
+export function safeRoute(route: unknown): string | null {
+  return typeof route === 'string' && SAFE_ROUTE.test(route.trim()) ? route.trim() : null;
+}
+
+/** Tracker for order rows, else the server's `data.route` if it is one of ours. */
+export function notificationHref(n: Pick<CustomerNotification, 'type' | 'orderId' | 'data'>): string | null {
+  if (n.type === 'ORDER_STATUS') {
+    const href = trackerHrefForPush({ orderId: n.orderId ?? n.data?.orderId ?? undefined });
+    if (href) return href;
+  }
+  return safeRoute(n.data?.route);
 }
 
 export interface NotificationGroup {
@@ -47,4 +59,9 @@ export function groupNotifications(list: CustomerNotification[], now: Date = new
 export function badgeLabel(unread: number): string | null {
   if (!Number.isFinite(unread) || unread <= 0) return null;
   return unread > 9 ? '9+' : String(Math.floor(unread));
+}
+
+/** Where a tapped / foreground push should open: its order's tracker, else a safe `data.route`. */
+export function pushHref(data: PushData | Record<string, unknown> | null | undefined): string | null {
+  return trackerHrefForPush(data) ?? safeRoute((data as { route?: unknown } | null | undefined)?.route);
 }

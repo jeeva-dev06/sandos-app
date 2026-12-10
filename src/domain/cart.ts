@@ -137,3 +137,13 @@ export function toOrderLines(lines: CartLine[]): OrderLineInput[] {
     };
   });
 }
+
+/** Distinct numeric dish ids in the cart, combo components included (`UpsellIn.cartItemIds`). */
+export function cartItemIds(lines: CartLine[]): number[] {
+  const ids = new Set<number>();
+  for (const l of lines) {
+    if (l.isCombo) (l.comboItems ?? []).forEach((c) => ids.add(c.menuItemId));
+    else if (l.menuItemId != null) ids.add(l.menuItemId);
+  }
+  return [...ids].sort((a, b) => a - b).slice(0, 100);
+}

@@ -5,9 +5,11 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Txt } from '@/components/ui';
 
-export function unserviceableReason(result: Pick<ServiceabilityResult, 'reason' | 'pincode'>): string {
+export function unserviceableReason(result: Pick<ServiceabilityResult, 'reason' | 'distanceKm'>, pincode?: string | null): string {
   const reason = (result.reason ?? '').trim();
-  return reason || `We don’t deliver to ${result.pincode} from this kitchen yet.`;
+  if (reason) return reason;
+  if (typeof result.distanceKm === 'number') return `You’re ${result.distanceKm.toFixed(1)} km away — beyond this kitchen’s delivery radius.`;
+  return pincode ? `We don’t deliver to ${pincode} from this kitchen yet.` : 'We don’t deliver here from this kitchen yet.';
 }
 
 /**
@@ -17,10 +19,15 @@ export function unserviceableReason(result: Pick<ServiceabilityResult, 'reason' 
 export function ServiceabilityNotice({
   result,
   onSwitchToPickup,
+  pincode,
+  pickupAvailable = true,
   testID = 'unserviceable-notice',
 }: {
   result: ServiceabilityResult;
   onSwitchToPickup: () => void;
+  pincode?: string | null;
+  /** Whether this branch takes Self-Pickup orders right now (store.pickupEnabled && accepting). */
+  pickupAvailable?: boolean;
   testID?: string;
 }) {
   const c = useColors();
@@ -31,11 +38,11 @@ export function ServiceabilityNotice({
         <View style={{ flex: 1, gap: 2 }}>
           <Txt variant="bodyStrong">Outside our delivery zone</Txt>
           <Txt variant="caption" tone="muted">
-            {unserviceableReason(result)}
+            {unserviceableReason(result, pincode)}
           </Txt>
         </View>
       </View>
-      {result.pickupAvailable ? (
+      {pickupAvailable ? (
         <Button
           testID="switch-to-pickup"
           label="Switch to Express Self-Pickup"

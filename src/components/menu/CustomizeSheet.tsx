@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Check, Minus, Plus, Tag as TagIcon } from 'lucide-react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { AlertTriangle, Camera, Check, Flame, Minus, Plus, Scale, Sparkles, Tag as TagIcon } from 'lucide-react-native';
 import type { MenuItem, ModifierGroup, SelectedModifier } from '@/api/types';
 import { itemCap, normaliseTag, remainingFor } from '@/domain/cart';
-import { effectivePrice, isRadioGroup, unitPriceWithModifiers, validateModifiers } from '@/domain/pricing';
+import { effectivePrice, isRadioGroup, modifierLabels, unitPriceWithModifiers, validateModifiers } from '@/domain/pricing';
+import { creationName } from '@/domain/creations';
+import { macroLine, passportConflicts, portionLine, spiceDefaultOption } from '@/domain/passport';
+import { useIsAuthed } from '@/hooks/useAccount';
+import { useDishPhotos, useSaveCreation } from '@/hooks/useFlagship';
+import { useLocalised, useT } from '@/i18n';
+import { resolveMediaUrl } from '@/lib/media';
+import { getBaseUrl } from '@/config/serverUrl';
+import { usePassport } from '@/store/passport';
+import { toast } from '@/store/toast';
 import { formatINR } from '@/lib/format';
 import { useCart } from '@/store/cart';
 import { useColors } from '@/theme/ThemeProvider';
@@ -18,28 +27,75 @@ export interface CustomizeSheetProps {
   onConfirm: (item: MenuItem, modifiers: SelectedModifier[], itemTag: string | null, quantity: number) => void;
 }
 
-function defaultSelection(item: MenuItem): SelectedModifier[] {
+/** Required radio groups start on their first option; the spice group on the passport's default level. */
+export function defaultSelection(item: MenuItem, spiceLevel?: string | null): SelectedModifier[] {
+  const spice = spiceDefaultOption(item, spiceLevel);
   return item.modifierGroups.flatMap((g) => {
+    if (spice && spice.groupId === g.id) return [spice];
     if (!g.isRequired || !isRadioGroup(g)) return [];
     const first = g.options.find((o) => o.isAvailable);
     return first ? [{ groupId: g.id, optionId: first.id }] : [];
   });
 }
 
+function DishPhotos({ menuItemId, enabled }: { menuItemId: number; enabled: boolean }) {
+  const c = useColors();
+  const t = useT();
+  const { data } = useDishPhotos(menuItemId, enabled);
+  const base = getBaseUrl();
+  const photos = (data?.photos ?? []).map((p) => ({ ...p, src: resolveMediaUrl(p.url, base) })).filter((p) => !!p.src);
+  if (!photos.length) return null;
+  return (
+    <View testID="dish-photos" style={{ gap: space.xs }}>
+      <View style={styles.inline}>
+        <Camera size={14} color={c.inkMuted} />
+        <Txt variant="caption" tone="muted">
+          {t('menu.photos')} · {photos.length}
+        </Txt>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
+        {photos.slice(0, 12).map((p) => (
+          <DishImage key={p.id} testID={`dish-photo-${p.id}`} uri={p.url} size={88} radius={radius.md} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function FactPill({ icon, label, testID }: { icon: React.ReactNode; label: string; testID: string }) {
+  const c = useColors();
+  return (
+    <View testID={testID} style={[styles.fact, { backgroundColor: c.cardSunken }]}>
+      {icon}
+      <Txt variant="caption" tabular>
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
 export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps) {
   const c = useColors();
+  const t = useT();
+  const L = useLocalised();
+  const authed = useIsAuthed();
+  const passportTags = usePassport((s) => s.dietaryTags);
+  const spiceLevel = usePassport((s) => s.defaultSpiceLevel);
+  const save = useSaveCreation();
   const lines = useCart((s) => s.lines);
   const [selected, setSelected] = useState<SelectedModifier[]>([]);
   const [tag, setTag] = useState<string>('');
   const [qty, setQty] = useState(1);
+  const [saveUsual, setSaveUsual] = useState(false);
 
   useEffect(() => {
     if (item) {
-      setSelected(defaultSelection(item));
+      setSelected(defaultSelection(item, spiceLevel));
       setTag('');
       setQty(1);
+      setSaveUsual(false);
     }
-  }, [item]);
+  }, [item, spiceLevel]);
 
   const remaining = useMemo(
     () => (item ? remainingFor(lines, { isCombo: false, menuItemId: item.id }, () => itemCap(item)) : 0),
@@ -52,6 +108,28 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
   const unit = unitPriceWithModifiers(item, selected);
   const total = unit * qty;
   const soldOut = remaining <= 0;
+  const conflicts = passportConflicts(item, passportTags);
+  const portion = portionLine(item);
+  const macros = macroLine(item);
+
+  const confirm = () => {
+    const itemTag = normaliseTag(tag);
+    if (saveUsual && authed) {
+      save.mutate(
+        {
+          name: creationName({ name: L.name(item) }, modifierLabels(item, selected)),
+          menuItemId: item.id,
+          optionIds: [...new Set(selected.map((m) => m.optionId))],
+          tag: itemTag ?? '',
+        },
+        {
+          onSuccess: (created) => toast(created ? t('menu.savedUsual') : 'My Usual isn’t available on this kitchen yet', created ? 'success' : 'neutral'),
+          onError: () => toast('Couldn’t save to My Usual', 'error'),
+        },
+      );
+    }
+    onConfirm(item, selected, itemTag, Math.min(qty, remaining));
+  };
 
   const toggle = (g: ModifierGroup, optionId: number) => {
     setSelected((prev) => {
@@ -100,7 +178,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
             testID="customize-add"
             label={cta}
             disabled={!validation.ok || soldOut}
-            onPress={() => onConfirm(item, selected, normaliseTag(tag), Math.min(qty, remaining))}
+            onPress={confirm}
             style={{ flex: 1 }}
           />
         </View>
@@ -115,12 +193,27 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
               {item.prepTimeMins} min prep
             </Txt>
           </View>
-          <Txt variant="heading">{item.name}</Txt>
+          <Txt variant="heading">{L.name(item)}</Txt>
           <Txt variant="bodyStrong" tabular>
             {formatINR(effectivePrice(item))}
           </Txt>
         </View>
       </View>
+      {portion || macros ? (
+        <View style={styles.facts}>
+          {portion ? <FactPill testID="dish-portion" icon={<Scale size={12} color={c.inkMuted} />} label={portion} /> : null}
+          {macros ? <FactPill testID="dish-macros" icon={<Flame size={12} color={c.inkMuted} />} label={macros} /> : null}
+        </View>
+      ) : null}
+      {conflicts.length ? (
+        <View testID="allergen-warning" style={[styles.warn, { backgroundColor: c.amberTint, borderColor: c.hairline }]}>
+          <AlertTriangle size={16} color={c.amber} />
+          <Txt variant="caption" tone="amber" style={{ flex: 1 }}>
+            {t('menu.allergenWarning', { list: conflicts.join(', ') })}
+          </Txt>
+        </View>
+      ) : null}
+      <DishPhotos menuItemId={item.id} enabled={item.photoCount !== 0} />
       {remaining > 0 && remaining <= 5 ? (
         <Txt variant="caption" tone="amber">
           Only {remaining} more can be added — live kitchen stock
@@ -201,6 +294,28 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
           returnKeyType="done"
         />
       </View>
+
+      {authed ? (
+        <Tap
+          testID="save-usual"
+          haptic="select"
+          accessibilityRole="switch"
+          accessibilityState={{ checked: saveUsual }}
+          onPress={() => setSaveUsual((v) => !v)}
+          style={[styles.group, styles.saveRow, { backgroundColor: c.card, borderColor: saveUsual ? c.accent : c.hairline }]}
+        >
+          <Sparkles size={16} color={c.accent} />
+          <View style={{ flex: 1 }}>
+            <Txt variant="subheading">{t('menu.saveUsual')}</Txt>
+            <Txt variant="caption" tone="muted">
+              One tap from Home, exactly like this
+            </Txt>
+          </View>
+          <View style={[styles.switch, { backgroundColor: saveUsual ? c.accent : c.cardSunken }]}>
+            <View style={[styles.knob, { backgroundColor: c.card, alignSelf: saveUsual ? 'flex-end' : 'flex-start' }]} />
+          </View>
+        </Tap>
+      ) : null}
     </Sheet>
   );
 }
@@ -214,6 +329,13 @@ const styles = StyleSheet.create({
   radioDot: { width: 10, height: 10, borderRadius: 5 },
   check: { width: 20, height: 20, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.xs, paddingVertical: 4, borderRadius: radius.pill },
+  warn: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.md, borderWidth: 1, padding: space.sm },
+  saveRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56 },
+  switch: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center' },
+  knob: { width: 20, height: 20, borderRadius: 10 },
   footer: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   qty: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.lg, height: 56, paddingHorizontal: 4 },
   qtyBtn: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },

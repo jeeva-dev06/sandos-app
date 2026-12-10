@@ -5,7 +5,7 @@ export interface Banner {
   title: string;
   body: string;
   /** Where a tap goes (e.g. the live tracker), or null for an informational banner. */
-  href: `/tracker/${number}` | null;
+  href: string | null;
 }
 
 interface BannerState {

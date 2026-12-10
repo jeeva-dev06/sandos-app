@@ -8,6 +8,8 @@ export const StorageKeys = {
   pushAsked: 'sandos:push-asked',
   /** Last Expo push token synced to the server, per server origin. */
   pushSyncedPrefix: 'sandos:push-synced:',
+  /** Dietary & GST passport (cleared at sign-out). */
+  passport: 'sandos:passport',
 } as const;
 
 /** SecureStore keys. */

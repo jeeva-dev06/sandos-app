@@ -5,7 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { __resetRefreshState } from '@/api/client';
 import { checkServiceability, fetchNotifications, fetchRewards, fetchUpsells } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryClient';
-import type { StoreBranch } from '@/api/types';
+import type { StoreBranch, UpsellItem } from '@/api/types';
 import { clearTokens, setTokens } from '@/auth/tokenStorage';
 import { DEV_DEFAULT_SERVER_URL, useServerConfig } from '@/config/serverUrl';
 import { merchantReply, pinDigits, riderName, riderTelUrl, showDeliveryHandoff } from '@/domain/handoff';
@@ -13,11 +13,11 @@ import { kitchenPulse, liveEtaMins } from '@/domain/kitchen';
 import { badgeLabel, groupNotifications, orderIdFromPush, trackerHrefForPush } from '@/domain/notifications';
 import { signedPoints, validateReferralCode } from '@/domain/rewards';
 import { istDateKey } from '@/domain/time';
-import { upsellLabel, visibleUpsells } from '@/domain/upsells';
+import { unlocksFreeDelivery, upsellLabel, visibleUpsells } from '@/domain/upsells';
 import { applyLiveEvent } from '@/hooks/useLiveOrders';
 import { resolveMediaUrl } from '@/lib/media';
 import { __setNotificationsModule, obtainPushToken, releasePushToken, subscribeToNotifications, syncPushToken } from '@/lib/notifications';
-import { makeNotification, makeOrder, store } from './helpers/fixtures';
+import { makeItem, makeNotification, makeOrder, store } from './helpers/fixtures';
 import { installFetch } from './helpers/http';
 
 const BASE = 'http://192.168.1.6:8000';
@@ -123,7 +123,7 @@ describe('delivery handoff', () => {
   });
 
   test('merchant reply shows only on COMPLETED orders that have one', () => {
-    const review = { id: 1, orderId: 9001, foodRating: 5, tags: [], createdAtIst: '2026-12-09T20:00:00', merchantReply: ' Thank you, Priya! ' };
+    const review = { id: 1, orderId: 9001, foodRating: 5, tags: [], createdAtIst: '2026-12-09T20:00:00', merchantReply: ' Thank you, Priya! ', repliedAtIst: null };
     expect(merchantReply(makeOrder({ status: 'COMPLETED', review }))).toBe('Thank you, Priya!');
     expect(merchantReply(makeOrder({ status: 'READY', review }))).toBeNull();
     expect(merchantReply(makeOrder({ status: 'COMPLETED', review: { ...review, merchantReply: null } }))).toBeNull();
@@ -172,10 +172,12 @@ describe('rewards & upsell helpers', () => {
   });
 
   test('upsell pills read cleanly and skip dishes already in the cart or not orderable', () => {
-    expect(upsellLabel({ highlight: 'UNLOCKS_FREE_DELIVERY' })).toBe('Unlocks Free Delivery');
-    expect(upsellLabel({ highlight: 'PAIRS_WELL', highlightLabel: 'Goes great with Paneer' })).toBe('Goes great with Paneer');
-    const u = (menuItemId: number) => ({ menuItemId, name: `#${menuItemId}`, price: 99, isVeg: true, highlight: 'PAIRS_WELL' as const });
-    expect(visibleUpsells([u(1), u(2), u(2), u(3), u(4)], new Set([1]), (id) => id !== 4).map((x) => x.menuItemId)).toEqual([2, 3]);
+    expect(upsellLabel({ upsellTag: 'Unlocks Free Delivery' })).toBe('Unlocks Free Delivery');
+    expect(upsellLabel({ upsellTag: '  ' })).toBe('Pairs Well');
+    expect(unlocksFreeDelivery({ upsellTag: 'Unlocks Free Delivery' })).toBe(true);
+    expect(unlocksFreeDelivery({ upsellTag: 'Bestseller' })).toBe(false);
+    const u = (id: number): UpsellItem => ({ ...makeItem({ id }), upsellTag: 'Pairs Well', effectivePrice: 99 });
+    expect(visibleUpsells([u(1), u(2), u(2), u(3), u(4)], new Set([1]), (id) => id !== 4).map((x) => x.id)).toEqual([2, 3]);
   });
 });
 
@@ -184,7 +186,7 @@ describe('v3.1 routes degrade quietly on a v3.0 server', () => {
     await setTokens('acc', 'ref');
     installFetch(() => undefined); // every route 404s
     await expect(checkServiceability({ storeCode: 'ANN', pincode: '600040' })).resolves.toBeNull();
-    await expect(fetchUpsells({ storeCode: 'ANN', fulfillmentType: 'DELIVERY', items: [] })).resolves.toBeNull();
+    await expect(fetchUpsells({ storeCode: 'ANN', fulfillmentType: 'DELIVERY', cartItemIds: [], currentSubtotal: 0 })).resolves.toBeNull();
     await expect(fetchNotifications()).resolves.toBeNull();
     await expect(fetchRewards()).resolves.toBeNull();
   });

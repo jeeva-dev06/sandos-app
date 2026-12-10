@@ -17,6 +17,7 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { addressIcon } from '@/components/menu/LocationSheet';
+import { GatePhoto, GpsButton, PinCard } from '@/components/address/AddressTools';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Segmented, Sheet, Tag, Tap, TextField, Txt } from '@/components/ui';
 
@@ -58,9 +59,11 @@ export function AddressesScreen() {
   const storeCode = useActiveStoreCode();
   const switchToPickup = useSwitchToPickup();
   const [zoneIssue, setZoneIssue] = useState<{ addressId: number; result: ServiceabilityResult } | null>(null);
+  const [accuracy, setAccuracy] = useState<number | null>(null);
 
   const open = (a?: Address) => {
     setErrors({});
+    setAccuracy(null);
     setEditing(
       a
         ? { id: a.id, form: { ...EMPTY, ...a, addressLine2: a.addressLine2 ?? '', landmark: a.landmark ?? '' } }
@@ -98,6 +101,8 @@ export function AddressesScreen() {
       pincode: f.pincode,
       isDefault: f.isDefault,
       ...(f.lat != null && f.lng != null ? { lat: f.lat, lng: f.lng } : {}),
+      // v4.0 field — only sent once a gate photo exists, so v3.x bodies stay unchanged.
+      ...(f.gatePhotoUrl !== undefined && (f.gatePhotoUrl || editing.id) ? { gatePhotoUrl: f.gatePhotoUrl ?? null } : {}),
     };
     save.mutate(
       { id: editing.id, input },
@@ -151,6 +156,7 @@ export function AddressesScreen() {
               {zoneIssue?.addressId === a.id ? (
                 <ServiceabilityNotice
                   result={zoneIssue.result}
+                  pincode={a.pincode}
                   onSwitchToPickup={() => {
                     setZoneIssue(null);
                     switchToPickup();
@@ -214,6 +220,29 @@ export function AddressesScreen() {
                 { value: 'Other', label: 'Other' },
               ]}
             />
+            <GpsButton
+              onFix={(fix) => {
+                setAccuracy(fix.accuracy);
+                setEditing((e) =>
+                  e
+                    ? {
+                        ...e,
+                        form: {
+                          ...e.form,
+                          lat: fix.lat,
+                          lng: fix.lng,
+                          addressLine1: e.form.addressLine1.trim() ? e.form.addressLine1 : fix.line1,
+                          city: fix.city || e.form.city,
+                          pincode: fix.pincode || e.form.pincode,
+                        },
+                      }
+                    : e,
+                );
+              }}
+            />
+            {editing.form.lat != null && editing.form.lng != null ? (
+              <PinCard storeCode={storeCode} lat={editing.form.lat} lng={editing.form.lng} pincode={editing.form.pincode} accuracy={accuracy} />
+            ) : null}
             <TextField label="Recipient name" value={editing.form.recipientName} onChangeText={(t) => set('recipientName', t)} error={errors.recipientName} />
             <TextField
               label="Recipient phone"
@@ -240,6 +269,7 @@ export function AddressesScreen() {
                 />
               </View>
             </View>
+            <GatePhoto url={editing.form.gatePhotoUrl} onChange={(u) => set('gatePhotoUrl', u)} />
             <View style={[styles.defaultRow, { borderColor: c.hairline, backgroundColor: c.card }]}>
               <Txt variant="bodyStrong" style={{ flex: 1 }}>
                 Set as default

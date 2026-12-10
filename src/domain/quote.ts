@@ -22,7 +22,10 @@ type BillSource = Pick<
   | 'cgst'
   | 'sgst'
   | 'grandTotal'
-> & { appliedOfferCode?: string | null };
+> &
+  Partial<Pick<QuoteResponse, 'extraDipsFee' | 'mealPackDiscount' | 'walletApplied' | 'amountPayable'>> & {
+    appliedOfferCode?: string | null;
+  };
 
 /**
  * Transparent bill — every number comes straight from the server quote (or
@@ -48,6 +51,9 @@ export function buildBillRows(
   if (src.loyaltyDiscount > 0) {
     rows.push({ key: 'loyalty', label: 'Sandos Rewards', amount: src.loyaltyDiscount, kind: 'discount' });
   }
+  if ((src.mealPackDiscount ?? 0) > 0) {
+    rows.push({ key: 'mealpack', label: 'Lunch Pack Meal Credit', amount: src.mealPackDiscount ?? 0, kind: 'discount' });
+  }
   if (fulfillment === 'DELIVERY') {
     if (src.deliveryFee > 0) {
       rows.push({ key: 'delivery', label: 'Delivery Fee', amount: src.deliveryFee, kind: 'charge' });
@@ -64,8 +70,20 @@ export function buildBillRows(
   if (src.packagingFee > 0) {
     rows.push({ key: 'packaging', label: 'Packaging Fee', amount: src.packagingFee, kind: 'charge' });
   }
+  if ((src.extraDipsFee ?? 0) > 0) {
+    rows.push({ key: 'dips', label: 'Extra Dips', amount: src.extraDipsFee ?? 0, kind: 'charge' });
+  }
   rows.push({ key: 'cgst', label: 'CGST 2.5%', amount: src.cgst, kind: 'tax' });
   rows.push({ key: 'sgst', label: 'SGST 2.5%', amount: src.sgst, kind: 'tax' });
+  const wallet = src.walletApplied ?? 0;
+  if (wallet > 0) {
+    // Grand total stays the tax-invoice value; the wallet only changes what is still to pay.
+    rows.push({ key: 'grand', label: 'Grand Total', amount: src.grandTotal, kind: 'charge' });
+    rows.push({ key: 'wallet', label: 'Paid from Sandos Wallet', amount: wallet, kind: 'discount' });
+    const payable = typeof src.amountPayable === 'number' ? src.amountPayable : Math.max(0, Math.round((src.grandTotal - wallet) * 100) / 100);
+    rows.push({ key: 'total', label: 'To Pay', amount: Math.max(0, payable), kind: 'total' });
+    return rows;
+  }
   rows.push({ key: 'total', label: 'Grand Total', amount: src.grandTotal, kind: 'total' });
   return rows;
 }

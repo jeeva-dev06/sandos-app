@@ -5,6 +5,7 @@ import type { Category, MenuItem } from '@/api/types';
 import { availabilityOf, isOrderable, stockLabel } from '@/domain/availability';
 import { itemCap, quantityOfItem, remainingFor } from '@/domain/cart';
 import { effectivePrice, hasDiscount } from '@/domain/pricing';
+import { useLocalised, useT } from '@/i18n';
 import { formatINR } from '@/lib/format';
 import { useCart } from '@/store/cart';
 import { useColors } from '@/theme/ThemeProvider';
@@ -39,6 +40,10 @@ function DishCardBase({
   onDecrementLine,
 }: DishCardProps) {
   const c = useColors();
+  const t = useT();
+  const L = useLocalised();
+  const name = L.name(item);
+  const description = L.description(item);
   const lines = useCart((s) => s.lines);
   const qty = quantityOfItem(lines, item.id);
   const avail = availabilityOf(item, category, istHour);
@@ -55,7 +60,7 @@ function DishCardBase({
       <View style={styles.info}>
         <View style={styles.badges}>
           <VegMark isVeg={item.isVeg} />
-          {item.isBestseller ? <Tag label="BESTSELLER" tone="accent" /> : null}
+          {item.isBestseller ? <Tag label={t('menu.bestseller').toUpperCase()} tone="accent" /> : null}
           {item.spiceLevel && item.spiceLevel !== 'MILD' ? (
             <View style={[styles.spice, { backgroundColor: c.dangerTint }]}>
               <Flame size={11} color={c.danger} />
@@ -66,7 +71,7 @@ function DishCardBase({
           ) : null}
         </View>
         <Txt variant="subheading" numberOfLines={2} style={{ opacity: orderable ? 1 : 0.55 }}>
-          {item.name}
+          {name}
         </Txt>
         <View style={styles.priceRow}>
           <Price>{formatINR(price)}</Price>
@@ -82,9 +87,9 @@ function DishCardBase({
           ) : null}
         </View>
         {item.ratingAvg ? <RatingPill rating={item.ratingAvg} count={item.ratingCount} /> : null}
-        {item.description ? (
+        {description ? (
           <Txt variant="body" tone="muted" numberOfLines={2} style={{ fontSize: 13, lineHeight: 18 }}>
-            {item.description}
+            {description}
           </Txt>
         ) : null}
         {label ? (

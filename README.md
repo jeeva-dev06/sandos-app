@@ -57,8 +57,72 @@ app-exclusive offers and KDS-synced live order tracking.
   Copy / Share. Eligible accounts can apply a friend's code. The signed ledger covers EARN,
   REDEEM, CANCEL_REVERSAL, REFERRAL_BONUS and ADMIN_ADJUST, with a running balance.
 
-All v3.1 engagement routes are optional. If a backend answers `404`, `405` or `501`, the matching
-feature hides itself and the rest of the app keeps working.
+### New in v2.0: the flagship direct-ordering suite
+
+**Home and discovery** (progressive disclosure: compact pills, horizontal strips, bottom sheets)
+
+1. **Daypart hero.** The greeting and a category shortcut follow `catalog.daypartContext`, or the
+   IST clock on older servers.
+2. **Kitchen closed.** "Kitchen opens at 11 AM — Pre-Order Now" pre-selects the first slot after
+   opening.
+3. **Delivery · Pickup · Dine-In.** Dine-In opens a sheet with *Scan Table QR* (expo-camera,
+   loaded lazily) and manual table entry. Delivery and packaging show ₹0, and payment is at the
+   table.
+4. **Kitchen Flash Drops.** "Only 2 left · 34:12 left", with a ticking countdown and one-tap add
+   capped by drop stock.
+5. **My Usual.** Saved creations replay your exact options. The dish sheet has a *Save as My
+   Usual* toggle.
+6. **Dietary Passport.** Eggless / Jain / High-Protein / Nut-Free chips, plus portion and macro
+   pills, allergen warnings, a default spice level and a verified customer-photo gallery.
+
+**Checkout and ordering**
+
+7. **Group orders.** A 6-character code with Share, join by name, a per-person budget bar, picks
+   grouped by person, host-only checkout with KOT name tags, and a WhatsApp/UPI split.
+8. **Cutlery, sauces and dips.** Cutlery is off by default (eco).
+9. **Sandos Wallet split, Pass free delivery and Lunch Pack meal credits,** all confirmed by
+   `/quote`.
+10. **Ordering for someone else.** The rider calls the recipient.
+11. **Smart addresses.** *Use Current GPS Location* drops a pin and runs a live zone check.
+    There are rider presets (Leave at Security, Don't Ring Bell, Call on Arrival, Avoid Dogs)
+    and a gate photo.
+12. **Wallet screen.** Balance plus a signed ledger of refunds, apology credits and payments.
+13. **Gift mode.** Hide prices and add a gift note.
+
+**After the order is placed**
+
+14. **"Forgot Something?"** For the first 180 s, add items with ₹0 extra delivery.
+15. **Tracker trust.** Share-link tracking, a tamper-seal badge, live rider distance and ETA, a
+    doorstep photo and a delay-apology credit banner.
+16. **Pickup arrival.** "I'm 5 mins away" and "I'm here" alerts for the counter.
+17. **Quick chat** with the kitchen and rider: presets plus short custom messages.
+18. **Self-service help.** Within 2 h of completion: pick the item, pick the issue (Missing,
+    Spilled, Wrong Item, Cold), add an optional photo and follow the live resolution. Ratings
+    gain per-dish thumbs, private tags and a photo.
+19. **Sandos Pass and 5-Meal Office Packs** with one-tap activation, plus a lock-screen order
+    progress notification.
+20. **GST PDF** download and share, authenticated with a header and never a token in the URL.
+
+**Loyalty and language**
+
+21. **Tier ladder** (Bronze → Silver → Gold) and a **Craving Streak** ("2/3 orders in 14 days →
+    Free 75 pts"). Voice search sits in `/search`.
+22. **Secret menu.** Silver and Gold dishes. Bronze sees "Unlock at Silver Tier — 2 more orders".
+23. **Corporate GST invoice,** pre-filled from the passport's company name and GSTIN.
+24. **English | தமிழ்.** A pill in the Home header and in Profile. Tamil prefers
+    `nameTa`/`descriptionTa` and falls back to English. Tamil glyphs render with the system
+    font, because Plus Jakarta Sans has no Tamil.
+
+**Backend compatibility.** v3.1 is reconciled key for key. The v4.0 routes and fields were
+designed ahead of the backend, so they are not yet verified. Every v3.1 and v4.0 route is
+optional: if a backend answers `404`, `405` or `501`, the matching feature hides itself and the
+rest of the app keeps working. An untouched checkout sends a byte-identical v3.1 body. See
+[`docs/API_CONTRACT.md`](docs/API_CONTRACT.md).
+
+**Native capabilities stay Expo Go safe.** Camera, location, image picker, speech recognition,
+file download and sharing all load lazily through `src/lib/native.ts`. In Expo Go, on
+simulators and in Jest, each one reports itself unavailable and the UI offers a manual fallback:
+type the table number, type the address, or type the search.
 
 ## Getting started
 
@@ -69,7 +133,7 @@ npm run android      # open on an Android device/emulator
 npm run ios          # open on an iOS simulator (macOS)
 ```
 
-The app talks to `sandos-backend` v3.0:
+The app talks to `sandos-backend` v3.0 / v3.1, plus v4.0 where available:
 
 - **Development builds** default to `http://192.168.1.6:8000`.
 - **Release builds** use `expo.extra.productionApiUrl` in `app.json`.
@@ -102,20 +166,26 @@ The app talks to `sandos-backend` v3.0:
 app/                       File-based routes (Expo Router)
   (tabs)/                  index · orders · favorites · profile (custom tab bar + docked cart pill)
   search.tsx  checkout.tsx  addresses.tsx  auth.tsx (modal)  tracker/[id].tsx
-  notifications.tsx  rewards.tsx
+  notifications.tsx  rewards.tsx  wallet.tsx  pass.tsx  passport.tsx  group/[code].tsx
 src/
-  api/                     types.ts (v3.0 contract + optional v3.1 engagement), client.ts (fetch + single-flight refresh),
+  api/                     types.ts (v3.0 + v3.1 contract, optional v4.0 flagship), client.ts (fetch + single-flight refresh),
                            endpoints.ts, socket.ts (/ws/app), queryClient.ts
   auth/                    tokenStorage.ts (expo-secure-store only), session events
   config/serverUrl.ts      strict URL validation, host-change token wipe
   domain/                  pure logic: cart caps, pricing, availability, offers, combos,
                            quote → bill mapping, tracker steps, reorder, schedule,
-                           kitchen pulse, delivery handoff, notifications, rewards, upsells
-  lib/                     media.ts (image URL resolver), notifications.ts (push), log.ts
-  store/                   zustand: cart (persisted), prefs (persisted), session, toast, live
+                           kitchen pulse, delivery handoff, notifications, rewards, upsells,
+                           daypart, flash drops, passport, tiers, group carts, checkout extras,
+                           table QR, order extras, wallet, live progress, saved creations
+  i18n/                    English + Tamil dictionaries, `useT`, `localName`
+  lib/                     media.ts (image URL resolver), notifications.ts (push), log.ts,
+                           native.ts (lazy modules), location, photos, voice, invoice, liveProgress
+  store/                   zustand: cart, prefs, passport (persisted); session, toast, live,
+                           checkoutExtras, group seat (memory only)
   hooks/                   React Query hooks, catalog cache, live orders, cart actions
   theme/                   tokens.ts (colour, spacing, radius, type, motion), ThemeProvider
-  components/              ui/ primitives, menu/, cart/, tracker/, orders/, kitchen/, notifications/
+  components/              ui/ primitives, menu/, cart/, checkout/, tracker/, orders/, kitchen/,
+                           notifications/, home/, dinein/, address/
   screens/                 screen implementations rendered by app/ routes
 __tests__/                 Jest suites + fixtures
 docs/API_CONTRACT.md       backend contract summary
@@ -148,6 +218,11 @@ Tokens live in `src/theme/tokens.ts`.
 - A redacting logger strips JWTs, OTPs, delivery PINs, Expo push tokens and phone numbers, and prints nothing in release builds or
   tests.
 - `android.allowBackup = false`.
+- Group-cart member secrets, recipient phones and checkout GSTINs live in memory only. They are
+  never written to AsyncStorage and are cleared at sign-out together with the wallet, plans,
+  chat, support and group queries.
+- Photos are uploaded as JPEG at 0.6 quality with **no EXIF**, so no location leaves the phone
+  inside the image. Only `http(s)`, `/uploads/...` and inline image URLs are ever rendered.
 
 ## Testing
 
@@ -168,5 +243,8 @@ Coverage includes:
   delivery-handoff visibility and PIN, push routing and Expo Go safety, inbox grouping and
   mark-all-read, upsell filtering and one-tap add, referral validation, copy and share, and
   ledger signs
+- v2.0: all 24 flagship features, as pure domain rules (`v20.domain.test.ts`) and rendered
+  screens hitting the exact request bodies (`v20.screens.test.tsx`), plus the v3.1 graceful
+  degradation and no-persistence guardrails
 
-81 tests in 7 suites.
+165 tests in 9 suites.

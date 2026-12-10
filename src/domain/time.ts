@@ -73,3 +73,20 @@ export function formatIstStamp(stamp: string | null | undefined): string {
   const hour = Number(m[4]) + Number(m[5]) / 60;
   return `${Number(m[3])} ${months[Number(m[2]) - 1] ?? ''} · ${formatHour(hour)}`;
 }
+
+/** Parses a backend "…Ist" stamp; naive stamps ("2026-12-09T19:42:10") are read as IST. */
+export function parseIst(stamp: string | null | undefined): Date | null {
+  if (!stamp) return null;
+  const naive = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(stamp.trim());
+  const d = new Date(naive ? `${stamp.trim().replace(' ', 'T')}+05:30` : stamp);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** 2052 s → "34:12"; 3725 s → "1:02:05". Never negative. */
+export function formatCountdown(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}

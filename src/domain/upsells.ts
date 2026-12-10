@@ -1,23 +1,20 @@
-import type { UpsellHighlight, UpsellItem } from '@/api/types';
+import type { UpsellItem } from '@/api/types';
 
-const LABEL: Record<UpsellHighlight, string> = {
-  UNLOCKS_FREE_DELIVERY: 'Unlocks Free Delivery',
-  PAIRS_WELL: 'Pairs Well',
-  BESTSELLER: 'Bestseller',
-  APP_EXCLUSIVE: 'App Exclusive',
-};
-
-export function upsellLabel(u: Pick<UpsellItem, 'highlight' | 'highlightLabel'>): string {
-  return (u.highlightLabel ?? '').trim() || LABEL[u.highlight] || 'Pairs Well';
+/** The server already sends display-ready tags ("Unlocks Free Delivery", "Pairs Well", "Bestseller"). */
+export function upsellLabel(u: Pick<UpsellItem, 'upsellTag'>): string {
+  return (u.upsellTag ?? '').trim() || 'Pairs Well';
 }
+
+export const unlocksFreeDelivery = (u: Pick<UpsellItem, 'upsellTag'>): boolean =>
+  upsellLabel(u).toLowerCase().includes('free delivery');
 
 /** Hide dishes already in the cart and anything the live menu says can't be ordered now. */
 export function visibleUpsells(list: UpsellItem[], inCart: Set<number>, orderable: (id: number) => boolean, max = 8): UpsellItem[] {
   const seen = new Set<number>();
   return list
     .filter((u) => {
-      if (seen.has(u.menuItemId) || inCart.has(u.menuItemId) || !orderable(u.menuItemId)) return false;
-      seen.add(u.menuItemId);
+      if (seen.has(u.id) || inCart.has(u.id) || !orderable(u.id)) return false;
+      seen.add(u.id);
       return true;
     })
     .slice(0, max);

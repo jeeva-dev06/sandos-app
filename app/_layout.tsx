@@ -21,6 +21,8 @@ import { useLiveOrders } from '@/hooks/useLiveOrders';
 import { waitForHydration } from '@/lib/hydration';
 import { useBanner } from '@/store/banner';
 import { useCart } from '@/store/cart';
+import { useCheckoutExtras } from '@/store/checkoutExtras';
+import { useGroupSeat } from '@/store/group';
 import { usePrefs } from '@/store/prefs';
 import { useSession } from '@/store/session';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -30,7 +32,21 @@ import { PushBridge } from '@/components/notifications/PushBridge';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-const PRIVATE_QUERIES = [['orders'], ['order'], ['favorites'], ['addresses'], ['me'], ['notifications'], ['rewards']];
+const PRIVATE_QUERIES = [
+  ['orders'],
+  ['order'],
+  ['favorites'],
+  ['addresses'],
+  ['me'],
+  ['notifications'],
+  ['rewards'],
+  ['savedCreations'],
+  ['wallet'],
+  ['plans'],
+  ['chat'],
+  ['support'],
+  ['groupCart'],
+];
 
 async function boot(): Promise<void> {
   await Promise.all([useServerConfig.getState().hydrate(), waitForHydration(usePrefs), waitForHydration(useCart)]);
@@ -63,6 +79,10 @@ function Navigator() {
           <Stack.Screen name="addresses" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="rewards" />
+          <Stack.Screen name="group/[code]" />
+          <Stack.Screen name="wallet" />
+          <Stack.Screen name="pass" />
+          <Stack.Screen name="passport" />
           <Stack.Screen name="auth" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
         <ToastHost />
@@ -90,6 +110,8 @@ export default function RootLayout() {
       for (const key of PRIVATE_QUERIES) queryClient.removeQueries({ queryKey: key });
       useCart.getState().setRedeemPoints(false);
       useBanner.getState().hide();
+      useGroupSeat.getState().leave();
+      useCheckoutExtras.getState().reset();
     });
   }, []);
 

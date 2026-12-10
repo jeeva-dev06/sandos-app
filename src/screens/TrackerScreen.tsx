@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -8,6 +8,9 @@ import { ApiError } from '@/api/client';
 import { canRate, canSelfCancel, statusHeadline, trackerSteps, currentStepIndex } from '@/domain/tracker';
 import { formatIstStamp } from '@/domain/time';
 import { showDeliveryHandoff } from '@/domain/handoff';
+import { showArrivalSignal, showDelayApology, showDoorstepPhoto, showSealBadge, supportOpen } from '@/domain/orderExtras';
+import { useNow } from '@/hooks/useNow';
+import { updateLiveProgress } from '@/lib/liveProgress';
 import { useCancelOrder, useOrder, useReviewOrder } from '@/hooks/useAccount';
 import { useReorder } from '@/hooks/useReorder';
 import { haptics } from '@/lib/haptics';
@@ -21,6 +24,18 @@ import { MerchantReplyCard } from '@/components/tracker/MerchantReplyCard';
 import { RatingSheet } from '@/components/tracker/RatingSheet';
 import { paymentLabel, ReceiptSheet } from '@/components/tracker/ReceiptSheet';
 import { Timeline } from '@/components/tracker/Timeline';
+import {
+  ArrivalButtons,
+  DelayApology,
+  DoorstepPhoto,
+  GraceAddon,
+  GstPdfButton,
+  QuickChat,
+  RiderTelemetry,
+  SealBadge,
+  ShareTracking,
+  SupportFlow,
+} from '@/components/tracker/Flagship';
 import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Txt } from '@/components/ui';
 
 /** Pure view of an order — exported for testing without network. */
@@ -45,9 +60,12 @@ export function TrackerView({
   const steps = trackerSteps(order.fulfillmentType);
   const idx = currentStepIndex(order);
   const done = order.status === 'COMPLETED';
+  // Minute clock is enough for the 2-hour support window.
+  const now = useNow(60_000, done);
 
   return (
     <View style={{ gap: space.md }}>
+      {showDelayApology(order) && !cancelled ? <DelayApology order={order} /> : null}
       {cancelled ? (
         <View testID="cancelled-banner" style={[styles.banner, { backgroundColor: c.dangerTint, borderColor: c.danger }]}>
           <Ban size={20} color={c.danger} />
@@ -88,8 +106,15 @@ export function TrackerView({
               Scheduled for {formatIstStamp(order.scheduledFor)}
             </Txt>
           ) : null}
+          {order.fulfillmentType === 'DINE_IN' && order.tableNumber ? (
+            <Txt variant="caption" tone="accent" testID="tracker-table">
+              Serving at Table {order.tableNumber}
+            </Txt>
+          ) : null}
         </Card>
       )}
+
+      {!cancelled ? <GraceAddon order={order} /> : null}
 
       {pickup && !cancelled ? (
         <View testID="pickup-token" style={[styles.token, { backgroundColor: c.accent }, elevation(c, 2)]}>
@@ -124,6 +149,9 @@ export function TrackerView({
         </Card>
       )}
 
+      {showArrivalSignal(order) ? <ArrivalButtons order={order} /> : null}
+      {showSealBadge(order) ? <SealBadge /> : null}
+      {order.status === 'OUT_FOR_DELIVERY' ? <RiderTelemetry orderId={order.id} /> : null}
       {showDeliveryHandoff(order) ? <DeliveryHandoffCard order={order} /> : null}
 
       {!cancelled ? (
@@ -131,6 +159,17 @@ export function TrackerView({
           <Timeline order={order} />
         </Card>
       ) : null}
+
+      {!cancelled && !done ? (
+        <View style={{ gap: space.xs }}>
+          <QuickChat order={order} />
+          <ShareTracking order={order} />
+        </View>
+      ) : null}
+
+      {showDoorstepPhoto(order) && order.doorstepPhotoUrl ? <DoorstepPhoto url={order.doorstepPhotoUrl} /> : null}
+
+      {supportOpen(order, now) ? <SupportFlow order={order} /> : null}
 
       {done && order.review ? <MerchantReplyCard review={order.review} /> : null}
 
@@ -187,6 +226,7 @@ export function TrackerView({
             <Button label="Reorder" variant="secondary" size="md" onPress={onReorder} style={{ flex: 1 }} testID="tracker-reorder" />
           ) : null}
         </View>
+        {!cancelled ? <GstPdfButton order={order} /> : null}
       </Card>
     </View>
   );
@@ -203,6 +243,11 @@ export function TrackerScreen({ orderId, live }: { orderId: number; live: boolea
   const [rateOpen, setRateOpen] = useState(false);
   const [receipt, setReceipt] = useState<CustomerOrder | null>(null);
   const order = q.data;
+
+  // Polled updates also refresh the lock-screen progress (sockets cover the rest).
+  useEffect(() => {
+    if (order) void updateLiveProgress(order).catch(() => undefined);
+  }, [order?.id, order?.status]);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="tracker-screen">
@@ -262,6 +307,7 @@ export function TrackerScreen({ orderId, live }: { orderId: number; live: boolea
           visible={rateOpen}
           busy={review.isPending}
           fulfillment={order.fulfillmentType}
+          lines={order.items}
           onClose={() => setRateOpen(false)}
           onSubmit={(body) =>
             review.mutate(body, {

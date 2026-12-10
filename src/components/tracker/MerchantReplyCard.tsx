@@ -34,9 +34,9 @@ export function MerchantReplyCard({ review }: { review: OrderReview }) {
             <Txt variant="micro" tone="accent">
               REPLY FROM SANDOS
             </Txt>
-            {review.merchantReplyAtIst ? (
+            {review.repliedAtIst ? (
               <Txt variant="caption" tone="subtle" tabular>
-                · {formatIstStamp(review.merchantReplyAtIst)}
+                · {formatIstStamp(review.repliedAtIst)}
               </Txt>
             ) : null}
           </View>
