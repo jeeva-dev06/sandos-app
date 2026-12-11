@@ -74,6 +74,7 @@ import androidx.core.content.FileProvider
 import com.sandos.app.data.Order
 import com.sandos.app.data.ReviewBody
 import com.sandos.app.data.SupportBody
+import com.sandos.app.domain.effectivePrice
 import com.sandos.app.domain.ACTIVE_STATUSES
 import com.sandos.app.domain.ServerUrl
 import com.sandos.app.domain.clockLabel
@@ -106,6 +107,7 @@ import com.sandos.app.ui.dial
 import com.sandos.app.ui.launchSafely
 import com.sandos.app.ui.openMap
 import com.sandos.app.ui.shareText
+import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
@@ -416,7 +418,16 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
 
         SandosCard {
             SectionTitle(t("tracker.items"))
-            order.items.forEach { KeyValue("${it.quantity} × ${it.name}", rupees(it.totalPrice), muted = true) }
+            val menuPrices = app.items().associate { it.id to effectivePrice(it) }
+            val language = LocalLanguage.current
+            order.items.forEach { line ->
+                if (line.isFreebie) {
+                    val name = if (language == "ta" && !line.nameTa.isNullOrBlank()) line.nameTa else line.name
+                    FreebieLineRow(name, line.quantity, line.menuItemId?.let { menuPrices[it] })
+                } else {
+                    KeyValue("${line.quantity} × ${line.name}", rupees(line.totalPrice), muted = true)
+                }
+            }
             HairlineDivider()
             KeyValue(t("checkout.grandTotal"), rupees(order.amountPayable ?: order.grandTotal), strong = true)
         }

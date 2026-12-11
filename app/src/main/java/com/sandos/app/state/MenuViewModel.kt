@@ -7,6 +7,7 @@ import com.sandos.app.data.Catalog
 import com.sandos.app.data.Store
 import com.sandos.app.data.userMessage
 import com.sandos.app.domain.MenuFilter
+import com.sandos.app.domain.todaysOfferFrom
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +50,7 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
             val code = stores.firstOrNull { it.code == saved }?.code ?: stores.firstOrNull()?.code
             val catalog = deps.api.catalog(code)
             if (code != null && code != saved) deps.prefs.update { it.copy(storeCode = code) }
+            deps.todaysOffer.value = catalog.todaysOffer
             mutable.update { current ->
                 val distances = current.stores.associateBy { it.code }
                 current.copy(
@@ -60,8 +62,23 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
         }
     }
 
+    /**
+     * Re-reads only Today's Offer (cheap; no menu payload), so a merchant switching it off or swapping
+     * the dish shows up without a full reload. Failures keep what is on screen.
+     */
+    fun refreshOffer() {
+        val code = mutable.value.catalog?.store?.code ?: return
+        viewModelScope.safely(deps, onError = {}) {
+            val offer = todaysOfferFrom(deps.api.todaysOffer(code))
+            if (mutable.value.catalog?.store?.code != code) return@safely
+            deps.todaysOffer.value = offer
+            mutable.update { s -> s.copy(catalog = s.catalog?.copy(todaysOffer = offer)) }
+        }
+    }
+
     fun selectStore(code: String) {
         deps.prefs.update { it.copy(storeCode = code.ifEmpty { null }) }
+        deps.todaysOffer.value = null
         mutable.update { it.copy(catalog = null, categoryId = null) }
         refresh()
         checkConfig()

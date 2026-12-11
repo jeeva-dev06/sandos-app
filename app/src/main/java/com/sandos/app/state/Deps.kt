@@ -18,6 +18,9 @@ class Deps(
     /** One-line notices shown as a snackbar. */
     val notice = MutableStateFlow<String?>(null)
 
+    /** The branch's live Today's Offer (null = switched off). Written by the menu, read by the cart. */
+    val todaysOffer = MutableStateFlow<com.sandos.app.data.TodaysOffer?>(null)
+
     /** Flips to false when the user signs out or the refresh token is rejected. */
     val signedIn = MutableStateFlow(tokens.read() != null)
 

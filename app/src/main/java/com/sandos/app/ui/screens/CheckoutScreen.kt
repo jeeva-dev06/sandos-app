@@ -85,6 +85,7 @@ import com.sandos.app.domain.scheduleAllowed
 import com.sandos.app.domain.snoozeOf
 import com.sandos.app.domain.taxByRate
 import com.sandos.app.i18n.plural
+import com.sandos.app.state.checkoutFreebie
 import com.sandos.app.ui.AppModel
 import com.sandos.app.ui.Routes
 import com.sandos.app.ui.components.Chip
@@ -147,7 +148,7 @@ fun CheckoutScreen(app: AppModel) {
     val language = LocalLanguage.current
 
     LaunchedEffect(signedIn, mode) {
-        if (menu.catalog == null) app.menu.refresh()
+        if (menu.catalog == null) app.menu.refresh() else app.menu.refreshOffer()
         app.cart.requote()
     }
     LaunchedEffect(account.addresses) {
@@ -166,6 +167,7 @@ fun CheckoutScreen(app: AppModel) {
     val scheduleOk = scheduleAllowed(o.schedule, snooze, now)
     val belowMinimum = mode == "DELIVERY" && store != null && quote != null && quote.subtotal < store.minDeliveryOrder
     val total = quote?.let { rupees(payable(it)) } ?: rupees(previewTotal(cart.lines))
+    val freebie = cart.checkoutFreebie(menu.catalog?.todaysOffer)
 
     Page(
         t("checkout.title"),
@@ -233,6 +235,8 @@ fun CheckoutScreen(app: AppModel) {
                 Field(settings.tableNumber, { v -> app.prefs.update { it.copy(tableNumber = v.take(10)) } }, t("checkout.table"))
             }
         }
+
+        if (freebie != null) FreebieUnlockCard(app, freebie)
 
         SandosCard {
             CardHeader(Icons.Rounded.ShoppingBag, t("checkout.yourOrder"), itemCount(cart.lines.sumOf { it.quantity }))
@@ -445,7 +449,11 @@ fun BillCard(quote: Quote) {
     val turn by animateFloatAsState(if (showTax) 180f else 0f, label = "chevron")
     SandosCard {
         CardHeader(Icons.AutoMirrored.Rounded.ReceiptLong, t("checkout.bill"))
-        billRows(quote).forEach { row -> KeyValue(t(row.labelKey), rupees(row.amount), if (row.isSaving) c.veg else null, muted = !row.isSaving) }
+        billRows(quote).forEachIndexed { index, row ->
+            KeyValue(t(row.labelKey), rupees(row.amount), if (row.isSaving) c.veg else null, muted = !row.isSaving)
+            // The ₹0 reward sits right under the item total it was earned with.
+            if (index == 0) quote.freebie?.let { FreebieBillRow(it) }
+        }
         if (quote.walletAmountUsed > 0) KeyValue(t("checkout.walletUsed"), rupees(-quote.walletAmountUsed), c.veg)
         DashedDivider(Modifier.padding(vertical = 4.dp))
         KeyValue(t("checkout.grandTotal"), rupees(payable(quote)), strong = true)

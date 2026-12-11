@@ -7,6 +7,7 @@ import com.sandos.app.data.Order
 import com.sandos.app.data.QuoteBody
 import com.sandos.app.data.Quote
 import com.sandos.app.data.SandosJson
+import com.sandos.app.data.TodaysOffer
 import com.sandos.app.data.statusCode
 import com.sandos.app.data.userMessage
 import com.sandos.app.domain.CartLine
@@ -14,7 +15,13 @@ import com.sandos.app.domain.MAX_ITEM_QTY
 import com.sandos.app.domain.Schedule
 import com.sandos.app.domain.Validate
 import com.sandos.app.domain.addLine
+import com.sandos.app.domain.FreebieView
+import com.sandos.app.domain.cartFreebie
 import com.sandos.app.domain.changeQuantity
+import com.sandos.app.domain.freebieView
+import com.sandos.app.domain.previewTotal
+import com.sandos.app.domain.orderClaimId
+import com.sandos.app.domain.quoteClaimId
 import com.sandos.app.domain.scheduledFor
 import com.sandos.app.domain.toOrderLines
 import kotlinx.coroutines.CancellationException
@@ -22,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
@@ -48,6 +56,8 @@ data class CheckoutOptions(
     val addressId: Int? = null,
     val instructions: String = "",
     val payment: String? = null,
+    /** Today's Offer the customer chose not to take. Any other offer is claimed automatically once earned. */
+    val declinedOfferId: Int? = null,
 )
 
 data class CartState(
@@ -59,6 +69,18 @@ data class CartState(
     val placing: Boolean = false,
 )
 
+/** Today's Offer for Home and the cart bar: the preview subtotal, refined by the last quote for the same offer. */
+fun CartState.freebie(offer: TodaysOffer?): FreebieView? = freebieView(
+    offer,
+    previewTotal(lines),
+    wantsClaim = offer != null && options.declinedOfferId != offer.id,
+    server = quote?.dailyOfferProgress?.takeIf { offer != null && it.offerId == offer.id },
+)
+
+/** Today's Offer on the cart screen, where the server's quote has the final word. */
+fun CartState.checkoutFreebie(offer: TodaysOffer?): FreebieView? =
+    cartFreebie(offer, quote, previewTotal(lines), wantsClaim = offer == null || options.declinedOfferId != offer.id)
+
 private val LINES = ListSerializer(CartLine.serializer())
 
 class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250) : ViewModel() {
@@ -68,6 +90,13 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
 
     /** Reused until an order is accepted, so retrying after a lost reply cannot place it twice. */
     private var clientOrderId = newOrderId()
+
+    init {
+        // The merchant switching Today's Offer on, off or to another dish re-prices an open cart.
+        viewModelScope.launch {
+            deps.todaysOffer.drop(1).collect { if (mutable.value.lines.isNotEmpty()) requote() }
+        }
+    }
 
     private fun newOrderId() = "and-" + UUID.randomUUID().toString()
 
@@ -101,8 +130,14 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         val after = change(before)
         mutable.update { it.copy(options = after) }
         if (before.offerCode != after.offerCode || before.useWallet != after.useWallet ||
-            before.useMealPack != after.useMealPack || before.flashDropId != after.flashDropId
+            before.useMealPack != after.useMealPack || before.flashDropId != after.flashDropId ||
+            before.declinedOfferId != after.declinedOfferId
         ) requote()
+    }
+
+    /** Claim or give back Today's free dish. The server re-checks the threshold on every quote. */
+    fun setFreebieClaimed(offerId: Int, claimed: Boolean) = setOptions {
+        it.copy(declinedOfferId = if (claimed) it.declinedOfferId.takeIf { id -> id != offerId } else offerId)
     }
 
     private fun quoteBody(): QuoteBody? {
@@ -119,6 +154,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             useWalletBalance = s.options.useWallet,
             flashDropId = s.options.flashDropId,
             useMealPackCredit = s.options.useMealPack,
+            claimDailyOfferId = quoteClaimId(deps.todaysOffer.value, s.options.declinedOfferId),
         )
     }
 
@@ -193,6 +229,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             billingGstin = o.gstin.trim().uppercase().takeIf { o.gstInvoice },
             recipientName = o.recipientName.trim().ifEmpty { null }.takeIf { o.gift },
             recipientPhone = o.recipientPhone.takeIf { o.gift && Validate.phone(it) },
+            claimDailyOfferId = orderClaimId(mutable.value.quote, o.declinedOfferId),
         )
     }
 
@@ -203,6 +240,8 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(placing = false) }
             deps.notice.value = e.userMessage()
+            // Today's Offer ended or changed between the quote and the order: re-price before a retry.
+            if (body.claimDailyOfferId != null && e.statusCode() in listOf(409, 422)) requote()
         }) {
             val order = deps.api.placeOrder(body).order
             clear()

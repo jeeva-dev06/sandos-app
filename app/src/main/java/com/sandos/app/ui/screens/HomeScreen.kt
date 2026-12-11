@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +77,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material.icons.rounded.Savings
@@ -136,7 +139,9 @@ import com.sandos.app.domain.countdown
 import com.sandos.app.domain.effectivePrice
 import com.sandos.app.domain.matches
 import com.sandos.app.domain.parseTime
+import com.sandos.app.domain.FreebieStage
 import com.sandos.app.domain.previewTotal
+import com.sandos.app.state.freebie
 import com.sandos.app.domain.quantityOf
 import com.sandos.app.domain.rupees
 import com.sandos.app.domain.search
@@ -221,10 +226,11 @@ fun HomeScreen(app: AppModel) {
     var showNotifications by remember { mutableStateOf(false) }
     var dish by remember { mutableStateOf<MenuItem?>(null) }
     var showCombo by remember { mutableStateOf(false) }
+    var showTodaysOffer by remember { mutableStateOf(false) }
     val now = rememberNow()
     val clipboard = LocalClipboardManager.current
 
-    LaunchedEffect(Unit) { if (menu.catalog == null) app.menu.refresh() }
+    LaunchedEffect(Unit) { if (menu.catalog == null) app.menu.refresh() else app.menu.refreshOffer() }
 
     val catalog = menu.catalog
     val store = catalog?.store
@@ -234,6 +240,8 @@ fun HomeScreen(app: AppModel) {
             .filter { (menu.categoryId == null || it.categoryId == menu.categoryId) && matches(it, menu.filters) }
     }
     val categories = remember(catalog) { catalog?.categories.orEmpty().sortedBy { it.displayOrder } }
+    val todaysOffer = catalog?.todaysOffer
+    val freebie = cart.freebie(todaysOffer)
     val hasAlerts = catalog != null && (catalog.offers.isNotEmpty() || catalog.activeFlashDrops.isNotEmpty())
     val language = settings.language
     val applyOffer: (Offer) -> Unit = { offer ->
@@ -278,6 +286,12 @@ fun HomeScreen(app: AppModel) {
                 }
                 if (catalog != null) {
                     item(key = "filters") { FilterStrip(menu.filters) { app.menu.toggleFilter(it) } }
+                }
+                // Only present while the merchant runs an offer: switched off, it leaves no gap behind.
+                if (todaysOffer != null) {
+                    item(key = "todays-offer-${todaysOffer.id}") {
+                        TodaysOfferSpotlight(app, todaysOffer, freebie, onOpen = { showTodaysOffer = true }, modifier = Modifier.animateItem())
+                    }
                 }
                 items(catalog?.activeFlashDrops.orEmpty(), key = { "flash-${it.id}" }) { drop ->
                     val item = catalog?.items?.firstOrNull { it.id == drop.menuItemId }
@@ -359,6 +373,9 @@ fun HomeScreen(app: AppModel) {
     if (showNotifications) NotificationsSheet(app, now, applyOffer) { showNotifications = false }
     dish?.let { item -> DishSheet(app, item, onDismiss = { dish = null }) }
     if (showCombo) ComboSheet(app) { showCombo = false }
+    if (showTodaysOffer) {
+        if (todaysOffer == null) showTodaysOffer = false else TodaysOfferSheet(app, todaysOffer, freebie) { showTodaysOffer = false }
+    }
 }
 
 @Composable
@@ -630,14 +647,17 @@ private fun OfferTicket(offer: Offer, applied: Boolean, onApply: () -> Unit) {
     val c = colors
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.width(284.dp).height(68.dp).softShadow(2.dp, shape).clip(shape).background(c.card).border(1.dp, c.hairline, shape),
+        // Height follows the two text lines (taller Tamil glyphs, larger font scales) instead of a fixed 68dp
+        // that clipped the "Min ₹399 · Code" line against the bottom border.
+        Modifier.width(284.dp).heightIn(min = 72.dp).height(IntrinsicSize.Min)
+            .softShadow(2.dp, shape).clip(shape).background(c.card).border(1.dp, c.hairline, shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(6.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(c.accent, c.star))))
         Spacer(Modifier.width(10.dp))
         IconBadge(Icons.Rounded.LocalOffer, size = 38.dp, iconSize = 20.dp)
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(offer.title.ifBlank { offer.code }, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = listOfNotNull(
                 offer.minOrderAmount.takeIf { it > 0 }?.let { t("offer.min", "amount" to rupees(it)) },
@@ -918,11 +938,19 @@ fun FloatingCartBar(app: AppModel, modifier: Modifier = Modifier) {
         val count = cartCount(cart.lines)
         val total = previewTotal(cart.lines)
         val store = menu.catalog?.store
-        val caption = if (settings.mode == "DELIVERY" && store != null && store.freeDeliveryAbove > 0) {
+        val freebie = cart.freebie(menu.catalog?.todaysOffer)
+        // Today's freebie nudge wins over the free-delivery hint: it is the bigger reward and needs the same action.
+        val freebieText = freebieCaption(freebie)
+        val caption = freebieText ?: if (settings.mode == "DELIVERY" && store != null && store.freeDeliveryAbove > 0) {
             val gap = cart.quote?.freeDeliveryGap ?: (store.freeDeliveryAbove - total).coerceAtLeast(0.0)
             if (gap > 0) t("cart.freeGap", "amount" to rupees(gap)) else t("cart.freeUnlocked")
         } else {
             null
+        }
+        val captionIcon = when {
+            freebieText == null -> Icons.Rounded.DeliveryDining
+            freebie?.stage == FreebieStage.UNLOCKED -> null // the copy leads with its own 🎉
+            else -> Icons.Rounded.Redeem
         }
         val items = menu.catalog?.items.orEmpty()
         val thumbs = cart.lines.mapNotNull { line -> (line.menuItemId ?: line.comboItems.firstOrNull()?.menuItemId)?.let { id -> items.firstOrNull { it.id == id } } }
@@ -932,7 +960,11 @@ fun FloatingCartBar(app: AppModel, modifier: Modifier = Modifier) {
             Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(62.dp)
                 .shadow(8.dp, shape, ambientColor = c.accent, spotColor = c.accent).clip(shape)
                 .background(Brush.horizontalGradient(listOf(c.accent, c.accentDeep)))
-                .clickable { app.go(Routes.CHECKOUT) }.padding(horizontal = 12.dp),
+                .clickable {
+                    // "Tap to claim": the tap that opens the cart also takes the earned freebie.
+                    if (freebie?.stage == FreebieStage.UNLOCKED) app.cart.setFreebieClaimed(freebie.offerId, true)
+                    app.go(Routes.CHECKOUT)
+                }.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (thumbs.isEmpty()) {
@@ -953,7 +985,7 @@ fun FloatingCartBar(app: AppModel, modifier: Modifier = Modifier) {
                 Text(itemCount(count) + " · " + rupees(total), style = numeric(15, FontWeight.ExtraBold), color = c.onAccent, maxLines = 1)
                 if (caption != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.DeliveryDining, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(13.dp))
+                        if (captionIcon != null) Icon(captionIcon, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(13.dp))
                         Text(caption, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

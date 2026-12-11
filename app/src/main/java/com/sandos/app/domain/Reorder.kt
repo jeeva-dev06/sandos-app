@@ -5,11 +5,12 @@ import com.sandos.app.data.Order
 
 data class Reorder(val lines: List<CartLine>, val skipped: Int)
 
-/** Rebuilds a past order against today's menu, using current prices and skipping what is gone. */
+/** Rebuilds a past order against today's menu, using current prices and skipping what is gone (and any freebie). */
 fun reorder(order: Order, menu: List<MenuItem>): Reorder {
     val byId = menu.associateBy { it.id }
     var skipped = 0
-    val lines = order.items.mapNotNull { past ->
+    // A Today's Offer freebie is earned again (or not) by the new cart; it is never re-added at full price.
+    val lines = order.items.filterNot { it.isFreebie }.mapNotNull { past ->
         val line = if (past.isCombo) {
             val parts = past.comboItems.map { it to byId[it.id] }
             if (parts.size < 2 || parts.any { it.second?.isAvailable != true }) {

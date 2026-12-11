@@ -26,6 +26,10 @@ interface SandosApi {
     @GET("$APP/catalog")
     suspend fun catalog(@Query("store_code") storeCode: String?, @Query("apiVersion") apiVersion: Int = 4): Catalog
 
+    /** Today's Offer alone, for a cheap refresh; the body shape is read leniently (see [todaysOfferFrom]). */
+    @GET("$APP/todays-offer")
+    suspend fun todaysOffer(@Query("store_code") storeCode: String?): kotlinx.serialization.json.JsonElement
+
     @POST("$APP/quote") suspend fun quote(@Body body: QuoteBody): Quote
 
     // auth

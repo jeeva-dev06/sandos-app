@@ -1,8 +1,12 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.sandos.app.data
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNames
 
 /** Shared JSON codec: unknown server fields are ignored and unset optional request fields are omitted. */
 val SandosJson = Json {
@@ -104,6 +108,67 @@ data class FlashDrop(
     val expiresAtIst: String? = null,
 )
 
+// ---------------------------------------------------------------- today's offer (v4.2)
+/** The free dish a FREE_ITEM_THRESHOLD offer hands out. Wire names are the backend's snake_case. */
+@Serializable
+data class RewardItem(
+    val id: Int,
+    val name: String = "",
+    @SerialName("name_ta") @JsonNames("nameTa") val nameTa: String? = null,
+    @SerialName("image_url") @JsonNames("imageUrl") val imageUrl: String? = null,
+    @SerialName("original_price") @JsonNames("originalPrice") val originalPrice: Double = 0.0,
+    @SerialName("is_veg") @JsonNames("isVeg") val isVeg: Boolean = true,
+)
+
+/** `todays_offer` in the catalog and `/app/todays-offer`; null when the merchant has it switched off. */
+@Serializable
+data class TodaysOffer(
+    val id: Int,
+    @SerialName("badge_text") @JsonNames("badgeText") val badgeText: String = "",
+    @SerialName("badge_text_ta") @JsonNames("badgeTextTa") val badgeTextTa: String = "",
+    val title: String = "",
+    @SerialName("title_ta") @JsonNames("titleTa") val titleTa: String = "",
+    val subtitle: String = "",
+    @SerialName("subtitle_ta") @JsonNames("subtitleTa") val subtitleTa: String = "",
+    @SerialName("offer_type") @JsonNames("offerType") val offerType: String = "FREE_ITEM_THRESHOLD",
+    @SerialName("min_order_amount") @JsonNames("minOrderAmount") val minOrderAmount: Double = 0.0,
+    @SerialName("reward_qty") @JsonNames("rewardQty") val rewardQty: Int = 1,
+    @SerialName("ends_at") @JsonNames("endsAt") val endsAt: String? = null,
+    @SerialName("reward_item") @JsonNames("rewardItem") val rewardItem: RewardItem? = null,
+)
+
+/** `daily_offer_progress` on a quote: the server's own view of the threshold for this cart. */
+@Serializable
+data class DailyOfferProgress(
+    @SerialName("offer_id") @JsonNames("offerId") val offerId: Int,
+    val title: String = "",
+    @SerialName("title_ta") @JsonNames("titleTa") val titleTa: String = "",
+    @SerialName("min_order_amount") @JsonNames("minOrderAmount") val minOrderAmount: Double = 0.0,
+    @SerialName("current_subtotal") @JsonNames("currentSubtotal") val currentSubtotal: Double = 0.0,
+    @SerialName("remaining_amount") @JsonNames("remainingAmount") val remainingAmount: Double = 0.0,
+    @SerialName("progress_ratio") @JsonNames("progressRatio") val progressRatio: Double = 0.0,
+    @SerialName("is_unlocked") @JsonNames("isUnlocked") val isUnlocked: Boolean = false,
+    @SerialName("is_claimed") @JsonNames("isClaimed") val isClaimed: Boolean = false,
+    @SerialName("reward_item") @JsonNames("rewardItem") val rewardItem: RewardItem? = null,
+)
+
+/** `applied_freebie`: the ₹0 line the server added to the quote. */
+@Serializable
+data class AppliedFreebie(
+    @SerialName("offer_id") @JsonNames("offerId") val offerId: Int? = null,
+    @SerialName("menu_item_id") @JsonNames("menuItemId") val menuItemId: Int = 0,
+    val name: String = "",
+    @SerialName("name_ta") @JsonNames("nameTa") val nameTa: String? = null,
+    @SerialName("image_url") @JsonNames("imageUrl") val imageUrl: String? = null,
+    val quantity: Int = 1,
+    @SerialName("unit_price") @JsonNames("unitPrice") val unitPrice: Double = 0.0,
+    @SerialName("line_total") @JsonNames("lineTotal") val lineTotal: Double = 0.0,
+    @SerialName("original_price") @JsonNames("originalPrice") val originalPrice: Double = 0.0,
+    val savings: Double = 0.0,
+    val tag: String = "",
+    @SerialName("is_veg") @JsonNames("isVeg") val isVeg: Boolean = true,
+)
+
 @Serializable
 data class DaypartContext(
     val currentDaypart: String = "LUNCH",
@@ -121,6 +186,7 @@ data class Catalog(
     val daypartContext: DaypartContext? = null,
     val activeFlashDrops: List<FlashDrop> = emptyList(),
     val customerTier: String? = null,
+    @SerialName("todays_offer") @JsonNames("todaysOffer") val todaysOffer: TodaysOffer? = null,
 )
 
 @Serializable
@@ -170,6 +236,8 @@ data class QuoteBody(
     val useWalletBalance: Boolean = false,
     val flashDropId: Int? = null,
     val useMealPackCredit: Boolean = false,
+    /** Today's Offer being claimed; omitted (a v4.1 body) when the customer has not claimed it. */
+    @SerialName("claim_daily_offer_id") val claimDailyOfferId: Int? = null,
 )
 
 @Serializable
@@ -198,6 +266,7 @@ data class OrderBody(
     val billingGstin: String? = null,
     val recipientName: String? = null,
     val recipientPhone: String? = null,
+    @SerialName("claim_daily_offer_id") val claimDailyOfferId: Int? = null,
 )
 
 @Serializable data class OfferEligibility(val code: String, val eligible: Boolean = false, val reason: String = "", val estimatedDiscount: Double = 0.0)
@@ -234,7 +303,13 @@ data class Quote(
     val walletAmountUsed: Double = 0.0,
     val amountPayable: Double? = null,
     val taxBreakdown: List<TaxSlab> = emptyList(),
-)
+    @SerialName("daily_offer_progress") @JsonNames("dailyOfferProgress") val dailyOfferProgress: DailyOfferProgress? = null,
+    @SerialName("applied_freebie") @JsonNames("appliedFreebie") val appliedFreebie: AppliedFreebie? = null,
+    @SerialName("freebie_items") @JsonNames("freebieItems") val freebieItems: List<AppliedFreebie> = emptyList(),
+) {
+    /** The free line the server priced in, wherever this backend build reports it. */
+    val freebie: AppliedFreebie? get() = appliedFreebie ?: freebieItems.firstOrNull()
+}
 
 @Serializable data class OrderModifiers(val selectedFlavor: String? = null, val addOns: List<String> = emptyList())
 @Serializable data class OrderComboItem(val id: Int, val name: String = "", val quantity: Int = 1)
@@ -252,6 +327,8 @@ data class OrderItem(
     val itemTag: String = "",
     val comboItems: List<OrderComboItem> = emptyList(),
     val modifiers: OrderModifiers = OrderModifiers(),
+    /** A Today's Offer reward: priced ₹0 by the server. */
+    @JsonNames("is_freebie") val isFreebie: Boolean = false,
 )
 
 @Serializable data class RiderLocation(val lat: Double, val lng: Double, val updatedAtIst: String? = null)
