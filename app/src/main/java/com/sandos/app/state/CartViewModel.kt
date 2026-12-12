@@ -18,6 +18,7 @@ import com.sandos.app.domain.addLine
 import com.sandos.app.domain.FreebieView
 import com.sandos.app.domain.cartFreebie
 import com.sandos.app.domain.changeQuantity
+import com.sandos.app.domain.features.mergeDeliveryInstructions
 import com.sandos.app.domain.freebieView
 import com.sandos.app.domain.previewTotal
 import com.sandos.app.domain.orderClaimId
@@ -44,7 +45,9 @@ data class CheckoutOptions(
     val cutlery: Boolean = false,
     val sauceOnSide: Boolean = false,
     val dips: List<String> = emptyList(),
+    val separateVegBag: Boolean = false,
     val gift: Boolean = false,
+    val forSomeoneElse: Boolean = false,
     val giftNote: String = "",
     val hidePrices: Boolean = false,
     val recipientName: String = "",
@@ -203,6 +206,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         val settings = deps.prefs.value
         val o = mutable.value.options
         val delivery = settings.mode == "DELIVERY"
+        val hasRecipient = o.gift || o.forSomeoneElse
         val payment = o.payment?.takeIf { it in com.sandos.app.domain.paymentMethods(settings.mode) }
             ?: com.sandos.app.domain.paymentMethods(settings.mode).first()
         return OrderBody(
@@ -218,7 +222,8 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             useMealPackCredit = q.useMealPackCredit,
             addressId = o.addressId.takeIf { delivery },
             scheduledFor = scheduledFor(o.schedule, now),
-            deliveryInstructions = o.instructions.trim().ifEmpty { null }.takeIf { delivery },
+            deliveryInstructions = mergeDeliveryInstructions(o.instructions, o.separateVegBag, o.forSomeoneElse)
+                ?.takeIf { delivery || o.separateVegBag || o.forSomeoneElse },
             includeCutlery = o.cutlery,
             sauceOnSide = o.sauceOnSide,
             dipSelections = o.dips,
@@ -227,8 +232,8 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             hidePricesOnReceipt = o.gift && o.hidePrices,
             billingCompanyName = o.company.trim().ifEmpty { null }.takeIf { o.gstInvoice },
             billingGstin = o.gstin.trim().uppercase().takeIf { o.gstInvoice },
-            recipientName = o.recipientName.trim().ifEmpty { null }.takeIf { o.gift },
-            recipientPhone = o.recipientPhone.takeIf { o.gift && Validate.phone(it) },
+            recipientName = o.recipientName.trim().ifEmpty { null }.takeIf { hasRecipient },
+            recipientPhone = o.recipientPhone.takeIf { hasRecipient && Validate.phone(it) },
             claimDailyOfferId = orderClaimId(mutable.value.quote, o.declinedOfferId),
         )
     }
@@ -236,6 +241,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
     fun place(onPlaced: (Order) -> Unit) {
         if (mutable.value.placing) return
         val body = orderBody() ?: return
+        val someoneElse = mutable.value.options.forSomeoneElse
         mutable.update { it.copy(placing = true) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(placing = false) }
@@ -244,7 +250,45 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             if (body.claimDailyOfferId != null && e.statusCode() in listOf(409, 422)) requote()
         }) {
             val order = deps.api.placeOrder(body).order
+            if (someoneElse) {
+                deps.featurePrefs.update { it.copy(excludedUsualOrderIds = it.excludedUsualOrderIds + order.id) }
+            }
             clear()
+            mutable.update { it.copy(placing = false) }
+            onPlaced(order)
+        }
+    }
+
+    /** 1-tap Slide-to-Reorder direct placement for Your Usual without wiping an unrelated open cart. */
+    fun placeExpressUsual(
+        lines: List<CartLine>,
+        addressId: Int?,
+        paymentMethod: String,
+        onPlaced: (Order) -> Unit,
+    ) {
+        if (mutable.value.placing || lines.isEmpty()) return
+        val settings = deps.prefs.value
+        val storeCode = settings.storeCode ?: return
+        val delivery = settings.mode == "DELIVERY"
+        if (delivery && addressId == null) {
+            deps.notice.value = "checkout.needAddress"
+            return
+        }
+        val body = OrderBody(
+            storeCode = storeCode,
+            fulfillmentType = settings.mode,
+            items = toOrderLines(lines),
+            clientOrderId = newOrderId(),
+            paymentMethod = paymentMethod,
+            tableNumber = settings.tableNumber.takeIf { settings.mode == "DINE_IN" && Validate.table(it) },
+            addressId = addressId.takeIf { delivery },
+        )
+        mutable.update { it.copy(placing = true) }
+        viewModelScope.safely(deps, onError = { e ->
+            mutable.update { it.copy(placing = false) }
+            deps.notice.value = e.userMessage()
+        }) {
+            val order = deps.api.placeOrder(body).order
             mutable.update { it.copy(placing = false) }
             onPlaced(order)
         }

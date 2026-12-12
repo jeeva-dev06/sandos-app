@@ -106,6 +106,9 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.dial
+import com.sandos.app.ui.features.FreshnessLedgerCard
+import com.sandos.app.ui.features.LiveRiderMiniMapCard
+import com.sandos.app.ui.features.WhatsAppLiveTrackCard
 import com.sandos.app.ui.launchSafely
 import com.sandos.app.ui.openMap
 import com.sandos.app.ui.shareText
@@ -272,6 +275,8 @@ private fun ActionTile(icon: ImageVector, label: String, modifier: Modifier, tin
 fun TrackerScreen(app: AppModel, orderId: Int) {
     val state by app.orders.state.collectAsState()
     val cart by app.cart.state.collectAsState()
+    val menu by app.menu.state.collectAsState()
+    val account by app.account.state.collectAsState()
     val context = LocalContext.current
     val now = rememberNow()
     val c = colors
@@ -361,6 +366,10 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
             }
         }
 
+        if (active && delivery) {
+            LiveRiderMiniMapCard(order, menu.catalog?.store, account.addresses)
+        }
+
         if (active && delivery && order.deliveryPartnerName != null) {
             SandosCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -390,7 +399,12 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
             }
         }
 
+        if (active) {
+            WhatsAppLiveTrackCard(app, order)
+        }
+
         Timeline(order.status, order.fulfillmentType, order.createdAtIst)
+        FreshnessLedgerCard(order, state.transitions[order.id].orEmpty())
         if (order.sealVerified) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.vegTint).padding(12.dp),

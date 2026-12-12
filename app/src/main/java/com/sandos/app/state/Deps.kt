@@ -3,6 +3,8 @@ package com.sandos.app.state
 import com.sandos.app.data.Preferences
 import com.sandos.app.data.SandosApi
 import com.sandos.app.data.TokenStore
+import com.sandos.app.data.features.FeaturePrefs
+import com.sandos.app.data.features.MemoryFeaturePrefs
 import com.sandos.app.data.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +18,7 @@ class Deps(
     val prefs: Preferences,
     /** Saved-menu cache with ETag revalidation; null in tests and wherever caching is not wanted. */
     val catalogSync: com.sandos.app.data.CatalogSyncManager? = null,
+    val featurePrefs: FeaturePrefs = MemoryFeaturePrefs(),
 ) {
     /** One-line notices shown as a snackbar. */
     val notice = MutableStateFlow<String?>(null)

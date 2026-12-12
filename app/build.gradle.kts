@@ -16,8 +16,8 @@ android {
         applicationId = "com.sandos.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "2.2.1"
+        versionCode = 24
+        versionName = "2.3.0"
         buildConfigField("String", "DEFAULT_API_URL", "\"http://192.168.1.6:8000\"")
     }
 

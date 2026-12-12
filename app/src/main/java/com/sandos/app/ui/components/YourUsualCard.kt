@@ -44,9 +44,15 @@ import com.sandos.app.ui.theme.t
 private val Thumb = 40.dp
 private val Overlap = 22.dp
 
-/** "Your Usual": the customer's most-ordered basket as one compact row with a 1-tap "Add Again" pill. */
+/** "Your Usual": the customer's most-ordered basket as one compact row with a 1-tap "Add Again" pill or Slide-to-Reorder sheet. */
 @Composable
-fun YourUsualCard(usual: YourUsual, imageUrl: (String?) -> String?, onAddAgain: () -> Unit, modifier: Modifier = Modifier) {
+fun YourUsualCard(
+    usual: YourUsual,
+    imageUrl: (String?) -> String?,
+    onAddAgain: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenSlide: (() -> Unit)? = null,
+) {
     val c = colors
     val language = LocalLanguage.current
     val dishes = usual.items.take(3)
@@ -54,7 +60,9 @@ fun YourUsualCard(usual: YourUsual, imageUrl: (String?) -> String?, onAddAgain: 
     val shape = CardShape
     val times = if (usual.orderCount > 1) t("usual.times", "n" to usual.orderCount) else t("usual.once")
     Row(
-        modifier.fillMaxWidth().height(72.dp).clip(shape).background(c.card).border(1.dp, c.hairline, shape).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().height(72.dp).clip(shape).background(c.card).border(1.dp, c.hairline, shape)
+            .then(if (onOpenSlide != null) Modifier.clickable(onClick = onOpenSlide) else Modifier)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -143,6 +143,15 @@ import com.sandos.app.domain.cartCount
 import com.sandos.app.domain.clockLabel
 import com.sandos.app.domain.countdown
 import com.sandos.app.domain.effectivePrice
+import com.sandos.app.domain.features.conflictingAllergens
+import com.sandos.app.domain.features.expressDishes
+import com.sandos.app.domain.features.isExpressDish
+import com.sandos.app.domain.features.isExpressPulseFriendly
+import com.sandos.app.domain.features.matchesDietaryPassport
+import com.sandos.app.domain.features.matchesMood
+import com.sandos.app.domain.features.shouldShowSurgePromise
+import com.sandos.app.domain.features.surgePromiseEtaMins
+import com.sandos.app.domain.features.truePriceAmount
 import com.sandos.app.domain.matches
 import com.sandos.app.domain.parseTime
 import com.sandos.app.domain.FreebieStage
@@ -173,6 +182,12 @@ import com.sandos.app.ui.components.Stepper
 import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.components.shimmer
 import com.sandos.app.ui.components.softShadow
+import com.sandos.app.ui.features.DishStoryModal
+import com.sandos.app.ui.features.ExpressReadyStrip
+import com.sandos.app.ui.features.MoodPickerStrip
+import com.sandos.app.ui.features.RushHonestyBanner
+import com.sandos.app.ui.features.SlideToReorderSheet
+import com.sandos.app.ui.features.activeDietaryPrefs
 import com.sandos.app.ui.ratingLabel
 import com.sandos.app.ui.searchHints
 import com.sandos.app.ui.shortBranchName
@@ -180,6 +195,10 @@ import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.itemCount
 import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PriceCheck
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import kotlinx.coroutines.delay
 import java.time.Instant
 
@@ -231,10 +250,14 @@ fun HomeScreen(app: AppModel) {
     var showBranches by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     var dish by remember { mutableStateOf<MenuItem?>(null) }
+    var storyDish by remember { mutableStateOf<MenuItem?>(null) }
+    var showSlideReorder by remember { mutableStateOf(false) }
     var showCombo by remember { mutableStateOf(false) }
     var showTodaysOffer by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     val personal by app.personal.state.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
+    val (dietaryPrefs, _) = activeDietaryPrefs(app)
     val now = rememberNow()
     val clipboard = LocalClipboardManager.current
 
@@ -243,9 +266,17 @@ fun HomeScreen(app: AppModel) {
     val catalog = menu.catalog
     val store = catalog?.store
     val snooze = snoozeOf(store, now)
-    val visible = remember(catalog, menu.query, menu.categoryId, menu.filters) {
+    val categoryNameMap = remember(catalog) { catalog?.categories.orEmpty().associateBy({ it.id }, { it.name }) }
+    val expressItems = remember(catalog) { expressDishes(catalog) }
+    val visible = remember(catalog, menu.query, menu.categoryId, menu.filters, menu.expressOnly, menu.selectedMood, menu.dietaryPassportOnly, dietaryPrefs) {
         search(catalog?.items.orEmpty(), menu.query)
-            .filter { (menu.categoryId == null || it.categoryId == menu.categoryId) && matches(it, menu.filters) }
+            .filter { item ->
+                (menu.categoryId == null || item.categoryId == menu.categoryId) &&
+                    matches(item, menu.filters) &&
+                    (!menu.expressOnly || isExpressDish(item, categoryNameMap[item.categoryId].orEmpty())) &&
+                    (menu.selectedMood == null || matchesMood(item, menu.selectedMood!!)) &&
+                    (!menu.dietaryPassportOnly || dietaryPrefs.isEmpty() || matchesDietaryPassport(item, dietaryPrefs))
+            }
     }
     val categories = remember(catalog) { catalog?.categories.orEmpty().sortedBy { it.displayOrder } }
     val todaysOffer = catalog?.todaysOffer
@@ -287,6 +318,14 @@ fun HomeScreen(app: AppModel) {
                     kitchenPulseOf(store, catalog)?.let { pulse ->
                         item(key = "pulse") { KitchenPulsePill(pulse, Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
                     }
+                    if (shouldShowSurgePromise(store, catalog, features.rainDemoMode)) {
+                        item(key = "surge-honesty") {
+                            RushHonestyBanner(
+                                etaMins = surgePromiseEtaMins(store, catalog, settings.mode, features.rainDemoMode),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
                 if (menu.offline) {
                     item(key = "offline") {
@@ -306,6 +345,7 @@ fun HomeScreen(app: AppModel) {
                                 if (result.skipped > 0) app.deps.notice.value = tr(language, "usual.partial")
                             },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            onOpenSlide = { showSlideReorder = true },
                         )
                     }
                 }
@@ -318,7 +358,27 @@ fun HomeScreen(app: AppModel) {
                     item(key = "railSkeleton") { RailSkeleton() }
                 }
                 if (catalog != null) {
-                    item(key = "filters") { FilterStrip(menu.filters) { app.menu.toggleFilter(it) } }
+                    item(key = "filters") {
+                        FilterStrip(
+                            filters = menu.filters,
+                            expressOnly = menu.expressOnly,
+                            dietaryOnly = menu.dietaryPassportOnly,
+                            hasDietaryPrefs = dietaryPrefs.isNotEmpty(),
+                            truePriceMode = features.truePriceMode,
+                            onToggle = { app.menu.toggleFilter(it) },
+                            onToggleExpress = { app.menu.toggleExpress() },
+                            onToggleDietary = { app.menu.toggleDietaryPassport() },
+                            onToggleTruePrice = { app.deps.featurePrefs.update { it.copy(truePriceMode = !it.truePriceMode) } },
+                        )
+                    }
+                    item(key = "moods") {
+                        MoodPickerStrip(menu.selectedMood) { app.menu.toggleMood(it) }
+                    }
+                    if (isExpressPulseFriendly(store, catalog) && expressItems.isNotEmpty() && menu.query.isBlank() && menu.selectedMood == null) {
+                        item(key = "express-strip") {
+                            ExpressReadyStrip(app, expressItems, store, catalog, features.truePriceMode) { dish = it }
+                        }
+                    }
                 }
                 // Only present while the merchant runs an offer: switched off, it leaves no gap behind.
                 if (todaysOffer != null) {
@@ -368,7 +428,7 @@ fun HomeScreen(app: AppModel) {
                         }
                         val lead = visible.take(2)
                         itemsIndexed(lead, key = { _, it -> it.id }) { index, item ->
-                            DishCard(app, item, quantityOf(cart.lines, item.id), item.id in account.favorites, { dish = item }, divider = index < lead.lastIndex)
+                            DishCard(app, item, quantityOf(cart.lines, item.id), item.id in account.favorites, { dish = item }, onPlayStory = { storyDish = item }, divider = index < lead.lastIndex)
                         }
                         if (catalog.offers.isNotEmpty()) {
                             item(key = "offers") {
@@ -380,7 +440,7 @@ fun HomeScreen(app: AppModel) {
                         }
                         val rest = visible.drop(2)
                         itemsIndexed(rest, key = { _, it -> it.id }) { index, item ->
-                            DishCard(app, item, quantityOf(cart.lines, item.id), item.id in account.favorites, { dish = item }, divider = index < rest.lastIndex)
+                            DishCard(app, item, quantityOf(cart.lines, item.id), item.id in account.favorites, { dish = item }, onPlayStory = { storyDish = item }, divider = index < rest.lastIndex)
                         }
                     }
                 }
@@ -409,6 +469,27 @@ fun HomeScreen(app: AppModel) {
     if (showVoice) VoiceOrderSheet(app) { showVoice = false }
     if (showTodaysOffer) {
         if (todaysOffer == null) showTodaysOffer = false else TodaysOfferSheet(app, todaysOffer, freebie) { showTodaysOffer = false }
+    }
+    if (showSlideReorder) {
+        val u = personal.usual
+        if (u == null) showSlideReorder = false else SlideToReorderSheet(app, u) { showSlideReorder = false }
+    }
+    storyDish?.let { item ->
+        DishStoryModal(
+            app = app,
+            item = item,
+            truePriceMode = features.truePriceMode,
+            onAddAndClose = {
+                if (item.modifierGroups.isNotEmpty()) {
+                    storyDish = null
+                    dish = item
+                } else {
+                    app.addToCart(CartLine(menuItemId = item.id, name = item.name, isVeg = item.isVeg, unitPrice = unitPrice(item, emptyList())))
+                    storyDish = null
+                }
+            },
+            onDismiss = { storyDish = null },
+        )
     }
 }
 
@@ -637,13 +718,31 @@ private fun RailSkeleton() {
 }
 
 @Composable
-private fun FilterStrip(filters: Set<MenuFilter>, onToggle: (MenuFilter) -> Unit) {
+private fun FilterStrip(
+    filters: Set<MenuFilter>,
+    expressOnly: Boolean,
+    dietaryOnly: Boolean,
+    hasDietaryPrefs: Boolean,
+    truePriceMode: Boolean,
+    onToggle: (MenuFilter) -> Unit,
+    onToggleExpress: () -> Unit,
+    onToggleDietary: () -> Unit,
+    onToggleTruePrice: () -> Unit,
+) {
     val c = colors
     LazyRow(
         Modifier.padding(top = 4.dp, bottom = 4.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item(key = "express") {
+            Chip(t("express.chip"), expressOnly, onToggleExpress, icon = Icons.Rounded.Bolt, iconTint = c.accent, height = 32.dp)
+        }
+        if (hasDietaryPrefs) {
+            item(key = "diet") {
+                Chip(t("diet.filterChip"), dietaryOnly, onToggleDietary, icon = Icons.Rounded.VerifiedUser, iconTint = c.veg, height = 32.dp)
+            }
+        }
         items(MenuFilter.entries.toList(), key = { it.name }) { f ->
             val on = f in filters
             when (f) {
@@ -652,6 +751,9 @@ private fun FilterStrip(filters: Set<MenuFilter>, onToggle: (MenuFilter) -> Unit
                 MenuFilter.UNDER_199 -> Chip(t(f.labelKey), on, { onToggle(f) }, icon = Icons.Rounded.Savings, iconTint = c.veg, height = 32.dp)
                 MenuFilter.SPICY -> Chip(t(f.labelKey), on, { onToggle(f) }, icon = Icons.Rounded.LocalFireDepartment, iconTint = c.nonVeg, height = 32.dp)
             }
+        }
+        item(key = "true-price") {
+            Chip(t("truePrice.pill"), truePriceMode, onToggleTruePrice, icon = Icons.Rounded.PriceCheck, iconTint = c.veg, height = 32.dp)
         }
     }
 }
@@ -776,15 +878,29 @@ private fun DishSkeleton() {
 
 /** Flagship dish row: copy on the left, a 124dp photo with a floating ADD / stepper on the right. */
 @Composable
-fun DishCard(app: AppModel, item: MenuItem, inCart: Int, favorite: Boolean, onOpen: () -> Unit, divider: Boolean = true) {
+fun DishCard(
+    app: AppModel,
+    item: MenuItem,
+    inCart: Int,
+    favorite: Boolean,
+    onOpen: () -> Unit,
+    onPlayStory: (() -> Unit)? = null,
+    divider: Boolean = true,
+) {
     val signedIn by app.deps.signedIn.collectAsState()
     val account by app.account.state.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
+    val (dietaryPrefs, _) = activeDietaryPrefs(app)
     val c = colors
     val haptic = LocalHapticFeedback.current
     val customisable = item.modifierGroups.isNotEmpty()
     val allowed = tierAllows(account.me?.loyaltyTier, item)
     val cap = stockCap(item)
     val spicy = matches(item, setOf(MenuFilter.SPICY))
+    val dietMatch = matchesDietaryPassport(item, dietaryPrefs)
+    val allergenConflicts = remember(item.allergens, dietaryPrefs) { conflictingAllergens(item, dietaryPrefs) }
+    val shownPrice = truePriceAmount(effectivePrice(item), features.truePriceMode)
+    val showStoryBadge = onPlayStory != null && (item.isBestseller || item.videoUrl != null || item.imageUrl != null)
 
     val add: () -> Unit = {
         if (customisable || !allowed) {
@@ -811,14 +927,18 @@ fun DishCard(app: AppModel, item: MenuItem, inCart: Int, favorite: Boolean, onOp
                     VegMark(item.isVeg)
                     if (item.isBestseller) MicroBadge(t("menu.bestseller"), c.amber, c.amberTint, Icons.Rounded.Star)
                     if (spicy) MicroBadge(t("filter.spicy"), c.nonVeg, c.nonVegTint, Icons.Rounded.LocalFireDepartment)
+                    if (dietMatch) MicroBadge(t("diet.matches"), c.veg, c.vegTint, Icons.Rounded.VerifiedUser)
                 }
                 Text(displayName(item), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(rupees(effectivePrice(item)), style = numeric(15, FontWeight.ExtraBold), color = c.ink)
+                    Text(rupees(shownPrice), style = numeric(15, FontWeight.ExtraBold), color = c.ink)
                     if (item.discountPercent > 0) {
                         Text(rupees(item.price), style = numeric(12, FontWeight.Medium), color = c.inkMuted, textDecoration = TextDecoration.LineThrough)
                         MicroBadge("${item.discountPercent.toInt()}% OFF", c.veg, c.vegTint)
                     }
+                }
+                if (features.truePriceMode) {
+                    Text(t("truePrice.badge"), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = c.veg)
                 }
                 if (item.ratingCount > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -835,6 +955,12 @@ fun DishCard(app: AppModel, item: MenuItem, inCart: Int, favorite: Boolean, onOp
                         color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (allergenConflicts.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = c.amber, modifier = Modifier.size(14.dp))
+                        Text(t("diet.allergenWarn", "list" to allergenConflicts.joinToString()), style = MaterialTheme.typography.labelSmall, color = c.amber)
+                    }
+                }
                 item.stockCount?.takeIf { it in 1..5 }?.let {
                     Text(t("menu.onlyLeft", "n" to it), style = MaterialTheme.typography.labelMedium, color = c.amber)
                 }
@@ -842,6 +968,17 @@ fun DishCard(app: AppModel, item: MenuItem, inCart: Int, favorite: Boolean, onOp
             Column(Modifier.width(124.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(124.dp)) {
                     DishImage(app.mediaUrl(item.imageUrl), item.name, Modifier.fillMaxSize(), scrim = true, dimmed = !item.isAvailable)
+                    if (showStoryBadge) {
+                        Row(
+                            Modifier.align(Alignment.TopStart).padding(6.dp).clip(PillShape).background(Color.Black.copy(alpha = 0.56f))
+                                .clickable { onPlayStory?.invoke() }.padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = t("story.badge"), tint = Color.White, modifier = Modifier.size(12.dp))
+                            Text(t("story.badge"), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = Color.White)
+                        }
+                    }
                     FavouriteButton(favorite, Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (signedIn) app.account.toggleFavorite(item.id) else app.go(Routes.AUTH)

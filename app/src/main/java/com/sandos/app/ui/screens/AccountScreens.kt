@@ -128,12 +128,18 @@ import com.sandos.app.ui.components.ToggleRow
 import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.dial
 import com.sandos.app.ui.email
+import com.sandos.app.ui.features.DietaryPassportSheet
+import com.sandos.app.ui.features.activeDietaryPrefs
 import com.sandos.app.ui.fetchCurrentLocation
 import com.sandos.app.ui.hasLocationPermission
 import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
+import com.sandos.app.i18n.tr
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Umbrella
+import androidx.compose.material.icons.rounded.VerifiedUser
 
 @Composable
 fun SignInPrompt(app: AppModel) {
@@ -246,11 +252,14 @@ private fun LoyaltyCard(name: String, phone: String, tier: String, wallet: Doubl
 fun ProfileScreen(app: AppModel) {
     val account by app.account.state.collectAsState()
     val settings by app.prefs.settings.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
     val signedIn by app.deps.signedIn.collectAsState()
     val c = colors
     val language = LocalLanguage.current
     var taps by remember { mutableIntStateOf(0) }
     var showServer by remember { mutableStateOf(false) }
+    var showDietPassport by remember { mutableStateOf(false) }
+    val (dietPrefs, _) = activeDietaryPrefs(app)
     LaunchedEffect(signedIn) { app.account.load() }
     val me = account.me
     val savedText = t("profile.saved")
@@ -302,6 +311,31 @@ fun ProfileScreen(app: AppModel) {
             }
         }
         SettingsGroup(t("profile.preferences")) {
+            SettingsRow(
+                Icons.Rounded.VerifiedUser,
+                t("diet.title"),
+                subtitle = if (dietPrefs.isEmpty()) t("diet.sub") else dietPrefs.joinToString(" · ") { tr(language, "diet.tag.$it") },
+                tint = c.veg,
+                badge = c.vegTint,
+                onClick = { showDietPassport = true },
+            )
+            SettingsRow(
+                Icons.Rounded.LocalOffer,
+                t("truePrice.title"),
+                subtitle = t("truePrice.sub"),
+                tint = c.accent,
+                onClick = { app.deps.featurePrefs.update { it.copy(truePriceMode = !it.truePriceMode) } },
+                trailing = { ThemeSwitch(features.truePriceMode) { on -> app.deps.featurePrefs.update { it.copy(truePriceMode = on) } } },
+            )
+            SettingsRow(
+                Icons.Rounded.Umbrella,
+                t("surge.demoToggle"),
+                subtitle = t("surge.demoSub"),
+                tint = c.amber,
+                badge = c.amberTint,
+                onClick = { app.deps.featurePrefs.update { it.copy(rainDemoMode = !it.rainDemoMode) } },
+                trailing = { ThemeSwitch(features.rainDemoMode) { on -> app.deps.featurePrefs.update { it.copy(rainDemoMode = on) } } },
+            )
             SettingsRow(Icons.Rounded.Translate, t("profile.language"), trailing = { LanguagePill(app) })
             SettingsRow(Icons.Rounded.DarkMode, t("profile.darkMode"), tint = c.ink, badge = c.cardSunken, onClick = {
                 app.prefs.update { it.copy(theme = if (c.isDark) "light" else "dark") }
@@ -342,6 +376,9 @@ fun ProfileScreen(app: AppModel) {
             PrimaryButton(t("profile.save"), { app.setServerUrl(clean); showServer = false }, enabled = clean != null)
             SecondaryButton(t("server.reset"), { app.setServerUrl(null); showServer = false }, Modifier.fillMaxWidth())
         }
+    }
+    if (showDietPassport) {
+        DietaryPassportSheet(app, onDismiss = { showDietPassport = false })
     }
 }
 

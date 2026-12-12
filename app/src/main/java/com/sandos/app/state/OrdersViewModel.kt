@@ -34,6 +34,8 @@ data class OrdersState(
     val track: PublicTrack? = null,
     /** Late-order apologies received live, by order id (the order's own fields cover restarts). */
     val apologies: Map<Int, DelayApology> = emptyMap(),
+    /** Live `/ws/app` transition timestamps per orderId -> (status -> IST/ISO timestamp). */
+    val transitions: Map<Int, Map<String, String>> = emptyMap(),
 ) {
     /** The apology to show for [orderId]: the live frame, else what the order itself records. */
     fun apologyFor(orderId: Int): DelayApology? =
@@ -100,9 +102,13 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
     }
 
     private fun apply(order: Order) = mutable.update { s ->
+        val existing = s.transitions[order.id].orEmpty()
+        val stamp = order.updatedAtIst ?: order.packingVerifiedAtIst ?: order.createdAtIst ?: com.sandos.app.domain.toIstIso(java.time.Instant.now())
+        val nextTransitions = if (order.status !in existing) existing + (order.status to stamp) else existing
         s.copy(
             current = if (s.current == null || s.current.id == order.id) order.copy(review = order.review ?: s.current?.review) else s.current,
             orders = s.orders.map { if (it.id == order.id) order else it },
+            transitions = s.transitions + (order.id to nextTransitions),
         )
     }
 

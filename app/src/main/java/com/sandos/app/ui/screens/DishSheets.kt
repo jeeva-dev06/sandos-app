@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,10 +34,12 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LunchDining
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +74,10 @@ import com.sandos.app.domain.MAX_TAG_LENGTH
 import com.sandos.app.domain.comboDiscount
 import com.sandos.app.domain.comboSlots
 import com.sandos.app.domain.effectivePrice
+import com.sandos.app.domain.features.conflictingAllergens
+import com.sandos.app.domain.features.matchesDietaryPassport
+import com.sandos.app.domain.features.preferredSpiceOptionId
+import com.sandos.app.domain.features.truePriceAmount
 import com.sandos.app.domain.invalidGroup
 import com.sandos.app.domain.money
 import com.sandos.app.domain.optionLabels
@@ -92,6 +99,10 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.Stepper
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.VegMark
+import com.sandos.app.ui.features.ChennaiSpiceMeter
+import com.sandos.app.ui.features.DishStoryModal
+import com.sandos.app.ui.features.VerifiedPhotosStrip
+import com.sandos.app.ui.features.activeDietaryPrefs
 import com.sandos.app.ui.ratingLabel
 import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
@@ -116,7 +127,7 @@ private fun isSpiceGroup(group: ModifierGroup) = group.maxSelect == 1 && group.n
 
 /** Edge-to-edge hero photo with a scrim, a drag pill and a frosted close button. */
 @Composable
-private fun SheetHero(height: androidx.compose.ui.unit.Dp, onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun SheetHero(height: androidx.compose.ui.unit.Dp, onClose: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxWidth().height(height)) {
         content()
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.28f), 0.3f to Color.Transparent, 1f to Color.Transparent)))
@@ -141,11 +152,16 @@ fun DishSheet(
 ) {
     val account by app.account.state.collectAsState()
     val signedIn by app.deps.signedIn.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
+    val (dietPrefs, defaultSpice) = activeDietaryPrefs(app)
     val c = colors
-    var selected by remember(item.id) {
+    var showStory by remember(item.id) { mutableStateOf(false) }
+    var selected by remember(item.id, defaultSpice) {
         mutableStateOf(
             item.modifierGroups.filter { it.isRequired && it.maxSelect == 1 }
-                .mapNotNull { g -> g.options.firstOrNull { it.isAvailable }?.id }.toSet(),
+                .mapNotNull { g ->
+                    preferredSpiceOptionId(g, defaultSpice) ?: g.options.firstOrNull { it.isAvailable }?.id
+                }.toSet(),
         )
     }
     var tag by remember(item.id) { mutableStateOf("") }
@@ -155,6 +171,9 @@ fun DishSheet(
     val name = displayName(item)
     val savedText = t("menu.savedUsual")
     val tagPresets = TAG_PRESETS.map { t(it) }
+    val dietMatch = remember(item.id, dietPrefs) { matchesDietaryPassport(item, dietPrefs) }
+    val allergenConflicts = remember(item.id, dietPrefs) { conflictingAllergens(item, dietPrefs) }
+    val displayPrice = truePriceAmount(effectivePrice(item), features.truePriceMode)
 
     val add = {
         val ids = selected.toList()
@@ -176,6 +195,17 @@ fun DishSheet(
         header = {
             SheetHero(if (item.imageUrl != null) 250.dp else 150.dp, onDismiss) {
                 DishImage(app.mediaUrl(item.imageUrl), item.name, Modifier.fillMaxSize(), shape = RectangleShape, scrim = true)
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(14.dp)
+                        .clip(PillShape).background(Color.Black.copy(alpha = 0.56f))
+                        .clickable { showStory = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text(t("story.badge"), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
             }
         },
         footer = {
@@ -184,7 +214,7 @@ fun DishSheet(
                     Stepper(quantity, { quantity = (quantity + it).coerceIn(1, stockCap(item).coerceAtLeast(1)) }, quantity < stockCap(item))
                 }
                 PrimaryButton(
-                    if (item.isAvailable) t("menu.addToCart", "price" to rupees(money(unitPrice(item, selected) * quantity))) else t("menu.soldOut"),
+                    if (item.isAvailable) t("menu.addToCart", "price" to rupees(truePriceAmount(money(unitPrice(item, selected) * quantity), features.truePriceMode))) else t("menu.soldOut"),
                     onClick = add,
                     modifier = Modifier.weight(1f),
                     enabled = item.isAvailable && problem == null && allowed,
@@ -196,13 +226,17 @@ fun DishSheet(
             VegMark(item.isVeg, 16.dp)
             if (item.isBestseller) MicroBadge(t("menu.bestseller"), c.amber, c.amberTint, Icons.Rounded.Star)
             if (item.ratingCount > 0) MicroBadge("${ratingLabel(item.ratingAvg)} · ${t("menu.ratings", "n" to item.ratingCount)}", c.veg, c.vegTint, Icons.Rounded.Star)
+            if (dietMatch) MicroBadge(t("diet.matches"), c.veg, c.vegTint, Icons.Rounded.VerifiedUser)
         }
         Text(name, style = MaterialTheme.typography.headlineSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(rupees(effectivePrice(item)), style = numeric(18, FontWeight.ExtraBold))
+            Text(rupees(displayPrice), style = numeric(18, FontWeight.ExtraBold))
             if (item.discountPercent > 0) {
-                Text(rupees(item.price), style = numeric(14, FontWeight.Medium), color = c.inkMuted, textDecoration = TextDecoration.LineThrough)
+                Text(rupees(truePriceAmount(item.price, features.truePriceMode)), style = numeric(14, FontWeight.Medium), color = c.inkMuted, textDecoration = TextDecoration.LineThrough)
                 MicroBadge("${item.discountPercent.toInt()}% OFF", c.veg, c.vegTint)
+            }
+            if (features.truePriceMode) {
+                MicroBadge(t("truePrice.badge"), c.accent, c.accentTint)
             }
         }
         val description = displayDescription(item)
@@ -212,10 +246,22 @@ fun DishSheet(
             item.spiceLevel?.let { Icons.Rounded.LocalFireDepartment to t("menu.spice", "n" to it.lowercase().replaceFirstChar(Char::uppercase)) },
             item.portionInfo?.let { Icons.Rounded.Restaurant to it },
             item.caloriesKcal?.let { Icons.Rounded.Bolt to "$it kcal" },
+            item.proteinG?.takeIf { it > 0 }?.let { Icons.Rounded.Star to t("dish.proteinBadge", "g" to it.toInt()) },
         )
         if (facts.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 facts.forEach { (icon, text) -> MicroBadge(text, c.ink, c.cardSunken, icon) }
+            }
+        }
+        ChennaiSpiceMeter(item)
+        VerifiedPhotosStrip(item.verifiedPhotos, app.mediaUrl)
+        if (allergenConflicts.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.nonVegTint).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = c.nonVeg, modifier = Modifier.size(18.dp))
+                Text(t("diet.allergenWarn", "list" to allergenConflicts.joinToString()), style = MaterialTheme.typography.bodySmall, color = c.nonVeg)
             }
         }
         if (item.allergens.isNotEmpty()) {
@@ -322,6 +368,22 @@ fun DishSheet(
                 app.account.saveCreation(CreationBody(store, tag.ifBlank { item.name }, item.id, selected.toList(), tag.ifBlank { null }), savedText)
             }, icon = Icons.Rounded.BookmarkBorder)
         }
+    }
+    if (showStory) {
+        DishStoryModal(
+            app = app,
+            item = item,
+            truePriceMode = features.truePriceMode,
+            onAddAndClose = {
+                if (problem == null && allowed && item.isAvailable) {
+                    add()
+                    showStory = false
+                } else {
+                    showStory = false
+                }
+            },
+            onDismiss = { showStory = false },
+        )
     }
 }
 

@@ -11,6 +11,7 @@ import com.sandos.app.data.isOfflineFallback
 import com.sandos.app.data.Store
 import com.sandos.app.data.userMessage
 import com.sandos.app.domain.MenuFilter
+import com.sandos.app.domain.features.CravingMood
 import com.sandos.app.domain.todaysOfferFrom
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,9 @@ data class MenuState(
     val query: String = "",
     val categoryId: Int? = null,
     val filters: Set<MenuFilter> = emptySet(),
+    val expressOnly: Boolean = false,
+    val selectedMood: CravingMood? = null,
+    val dietaryPassportOnly: Boolean = false,
     /** True while the saved menu is shown because the server could not be reached. */
     val offline: Boolean = false,
 ) {
@@ -147,4 +151,9 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
     fun toggleFilter(filter: MenuFilter) = mutable.update {
         it.copy(filters = if (filter in it.filters) it.filters - filter else it.filters + filter)
     }
+    fun toggleExpress() = mutable.update { it.copy(expressOnly = !it.expressOnly) }
+    fun toggleMood(mood: CravingMood) = mutable.update {
+        it.copy(selectedMood = if (it.selectedMood == mood) null else mood)
+    }
+    fun toggleDietaryPassport() = mutable.update { it.copy(dietaryPassportOnly = !it.dietaryPassportOnly) }
 }

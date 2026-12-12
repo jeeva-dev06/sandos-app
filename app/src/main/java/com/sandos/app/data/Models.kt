@@ -43,6 +43,8 @@ data class Store(
     val liveDeliveryEtaMins: Int? = null,
     val distanceKm: Double? = null,
     val isWithinDeliveryRadius: Boolean? = null,
+    val storeLat: Double? = null,
+    val storeLng: Double? = null,
     /** v4.3: how busy the grill is right now. */
     @SerialName("kitchen_pulse") @JsonNames("kitchenPulse") val kitchenPulse: KitchenPulse? = null,
 )
@@ -87,7 +89,12 @@ data class MenuItem(
     val allergens: List<String> = emptyList(),
     val portionInfo: String? = null,
     val caloriesKcal: Int? = null,
+    val proteinG: Double? = null,
     val minLoyaltyTier: String = "BRONZE",
+    val verifiedPhotos: List<String> = emptyList(),
+    val videoUrl: String? = null,
+    val availableFromHour: Int? = null,
+    val availableToHour: Int? = null,
 )
 
 @Serializable
@@ -98,6 +105,11 @@ data class Offer(
     val description: String? = null,
     val minOrderAmount: Double = 0.0,
     val isActive: Boolean = true,
+    val discountType: String? = null,
+    val discountValue: Double = 0.0,
+    val maxDiscount: Double? = null,
+    val happyHourStart: Int? = null,
+    val happyHourEnd: Int? = null,
 )
 
 @Serializable
@@ -176,6 +188,8 @@ data class DaypartContext(
     val currentDaypart: String = "LUNCH",
     val isStoreOpen: Boolean = true,
     val nextOpenTimeIst: String? = null,
+    val openingHourIst: Int = 10,
+    val closingHourIst: Int = 23,
 )
 
 @Serializable
@@ -346,6 +360,19 @@ data class Review(
     val foodRating: Int = 0,
     val comment: String? = null,
     val merchantReply: String? = null,
+    val photos: List<String> = emptyList(),
+)
+
+@Serializable
+data class DeliveryAddressSnapshot(
+    val label: String = "Home",
+    val recipientName: String = "",
+    val recipientPhone: String = "",
+    val addressLine1: String = "",
+    val city: String = "",
+    val pincode: String = "",
+    val lat: Double? = null,
+    val lng: Double? = null,
 )
 
 @Serializable
@@ -373,6 +400,16 @@ data class Order(
     val hasReview: Boolean = false,
     val review: Review? = null,
     val createdAtIst: String? = null,
+    val updatedAtIst: String? = null,
+    val packingVerifiedAtIst: String? = null,
+    val pickupArrivalAtIst: String? = null,
+    val deliveryAddress: DeliveryAddressSnapshot? = null,
+    val deliveryInstructions: String? = null,
+    val includeCutlery: Boolean = false,
+    val billingCompanyName: String? = null,
+    val billingGstin: String? = null,
+    val recipientName: String? = null,
+    val recipientPhone: String? = null,
     val deliveryPartnerName: String? = null,
     val deliveryPartnerPhone: String? = null,
     val deliveryPin: String? = null,
@@ -467,11 +504,21 @@ data class Me(
     val streakBonusPoints: Int = 0,
     val referralCode: String? = null,
     val activeSubscriptions: List<Subscription> = emptyList(),
+    val dietaryPrefs: List<String> = emptyList(),
+    val defaultSpiceLevel: String? = null,
     /** v4.3: everything saved by ordering direct instead of through an aggregator. */
     @SerialName("lifetime_direct_savings") @JsonNames("lifetimeDirectSavings") val lifetimeDirectSavings: Double = 0.0,
 )
 
-@Serializable data class MeUpdate(val name: String? = null, val email: String? = null, val companyName: String? = null, val gstin: String? = null)
+@Serializable
+data class MeUpdate(
+    val name: String? = null,
+    val email: String? = null,
+    val companyName: String? = null,
+    val gstin: String? = null,
+    val dietaryPrefs: List<String>? = null,
+    val defaultSpiceLevel: String? = null,
+)
 @Serializable data class DeleteAccountBody(val confirmText: String)
 
 @Serializable

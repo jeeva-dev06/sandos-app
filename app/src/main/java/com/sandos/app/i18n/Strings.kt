@@ -392,7 +392,7 @@ object Strings {
         "common.submit" to ("Submit" to "சமர்ப்பி"),
         "checkout.pointsOnCompletion" to ("Reward points for this order are earned on completion" to "இந்த ஆர்டருக்கான வெகுமதிப் புள்ளிகள் ஆர்டர் நிறைவடைந்ததும் கிடைக்கும்"),
         "bill.pointsPending" to ("Points · earned on completion" to "புள்ளிகள் · நிறைவடைந்ததும் கிடைக்கும்"),
-    ) + cacheStrings + liveStrings + voiceStrings + richStrings + studioStrings
+    ) + cacheStrings + liveStrings + voiceStrings + richStrings + studioStrings + v3Strings
 }
 
 /** Picks the singular key when [n] is exactly one, so copy never reads "1 items". */

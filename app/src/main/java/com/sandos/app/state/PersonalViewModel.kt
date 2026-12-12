@@ -43,7 +43,9 @@ class PersonalViewModel(private val deps: Deps) : ViewModel() {
         }
         viewModelScope.launch {
             val reply = quietly { deps.api.personalization(storeId) } ?: return@launch
-            mutable.update { it.copy(usual = reply.yourUsual?.takeIf { u -> u.items.isNotEmpty() }, lifetimeDirectSavings = reply.lifetimeDirectSavings) }
+            val excluded = deps.featurePrefs.value.excludedUsualOrderIds
+            val usual = reply.yourUsual?.takeIf { u -> u.items.isNotEmpty() && u.orderId !in excluded }
+            mutable.update { it.copy(usual = usual, lifetimeDirectSavings = reply.lifetimeDirectSavings) }
         }
     }
 

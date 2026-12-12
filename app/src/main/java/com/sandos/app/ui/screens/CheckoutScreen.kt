@@ -37,13 +37,23 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.LunchDining
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import com.sandos.app.data.MenuItem
 import com.sandos.app.domain.directSavingsOf
+import com.sandos.app.domain.features.computeUpsellGapPlan
+import com.sandos.app.domain.features.hasMixedDietCart
+import com.sandos.app.domain.features.shouldShowSurgePromise
+import com.sandos.app.domain.features.surgePromiseEtaMins
 import com.sandos.app.domain.pairingCartLine
 import com.sandos.app.ui.components.DirectSavingsStrip
+import com.sandos.app.ui.components.MicroBadge
 import com.sandos.app.ui.components.SmartPairingsRail
+import com.sandos.app.ui.features.DirectVsAggregatorCard
+import com.sandos.app.ui.features.ExactGapUpsellCard
+import com.sandos.app.ui.features.RushHonestyBanner
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -139,11 +149,13 @@ private fun payIcon(method: String): ImageVector = when (method) {
 fun CheckoutScreen(app: AppModel) {
     val cart by app.cart.state.collectAsState()
     val settings by app.prefs.settings.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
     val menu by app.menu.state.collectAsState()
     val account by app.account.state.collectAsState()
     val signedIn by app.deps.signedIn.collectAsState()
     var showCoupons by remember { mutableStateOf(false) }
     var showAddresses by remember { mutableStateOf(false) }
+    var upsellDish by remember { mutableStateOf<MenuItem?>(null) }
     val now = rememberNow()
     val c = colors
     val o = cart.options
@@ -248,6 +260,24 @@ fun CheckoutScreen(app: AppModel) {
 
         if (freebie != null) FreebieUnlockCard(app, freebie)
 
+        if (shouldShowSurgePromise(store, menu.catalog, features.rainDemoMode)) {
+            RushHonestyBanner(surgePromiseEtaMins(store, menu.catalog, mode, features.rainDemoMode))
+        }
+
+        val currentSubtotal = quote?.subtotal ?: previewTotal(cart.lines)
+        val upsellPlan = remember(currentSubtotal, store?.freeDeliveryAbove, menu.catalog?.todaysOffer, menu.catalog?.items, dishIds) {
+            computeUpsellGapPlan(
+                subtotal = currentSubtotal,
+                freeDeliveryAbove = if (mode == "DELIVERY") (store?.freeDeliveryAbove ?: 0.0) else 0.0,
+                todaysOffer = menu.catalog?.todaysOffer,
+                items = menu.catalog?.items.orEmpty(),
+                cartItemIds = dishIds.toSet(),
+            )
+        }
+        if (upsellPlan != null) {
+            ExactGapUpsellCard(app, upsellPlan, onOpenDish = { upsellDish = it })
+        }
+
         SmartPairingsRail(
             personal.pairings, app.mediaUrl,
             inCart = { id -> cart.lines.filter { it.menuItemId == id }.sumOf { it.quantity } },
@@ -255,7 +285,11 @@ fun CheckoutScreen(app: AppModel) {
         )
 
         SandosCard {
-            CardHeader(Icons.Rounded.ShoppingBag, t("checkout.yourOrder"), itemCount(cart.lines.sumOf { it.quantity }))
+            CardHeader(Icons.Rounded.ShoppingBag, t("checkout.yourOrder"), itemCount(cart.lines.sumOf { it.quantity })) {
+                if (features.truePriceMode) {
+                    MicroBadge(t("truePrice.badge"), c.accent, c.accentTint)
+                }
+            }
             cart.lines.forEachIndexed { index, line ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     VegMark(line.isVeg)
@@ -294,6 +328,7 @@ fun CheckoutScreen(app: AppModel) {
         }
 
         directSavingsOf(quote)?.let { DirectSavingsStrip(it) }
+        DirectVsAggregatorCard(quote, previewTotal(cart.lines))
 
         val applied = quote?.appliedOfferCode?.takeIf { it.isNotBlank() }
         SandosCard(onClick = { showCoupons = true }, border = if (applied != null) c.veg.copy(alpha = 0.4f) else null) {
@@ -328,6 +363,17 @@ fun CheckoutScreen(app: AppModel) {
 
         SandosCard {
             CardHeader(Icons.Rounded.LunchDining, t("checkout.extras"))
+            if (hasMixedDietCart(cart.lines)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.vegTint).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Rounded.Verified, contentDescription = null, tint = c.veg, modifier = Modifier.size(16.dp))
+                    Text(t("checkout.mixedDetected"), style = MaterialTheme.typography.labelMedium, color = c.veg)
+                }
+            }
+            ToggleRow(t("checkout.separateBag"), o.separateVegBag, { v -> app.cart.setOptions { it.copy(separateVegBag = v) } }, t("checkout.separateBagHint"), icon = Icons.Rounded.ShoppingBag)
             ToggleRow(t("checkout.cutlery"), o.cutlery, { v -> app.cart.setOptions { it.copy(cutlery = v) } }, t("checkout.cutleryHint"), icon = Icons.Rounded.Eco)
             ToggleRow(t("checkout.saucesSide"), o.sauceOnSide, { v -> app.cart.setOptions { it.copy(sauceOnSide = v) } }, icon = Icons.Rounded.Opacity)
             Text(t("checkout.dips"), style = MaterialTheme.typography.titleSmall)
@@ -363,10 +409,13 @@ fun CheckoutScreen(app: AppModel) {
 
         SandosCard {
             CardHeader(Icons.Rounded.CardGiftcard, t("checkout.giftGst"))
+            ToggleRow(t("checkout.someoneElse"), o.forSomeoneElse, { v -> app.cart.setOptions { it.copy(forSomeoneElse = v) } }, t("checkout.someoneElseHint"), icon = Icons.Rounded.People)
             ToggleRow(t("checkout.gift"), o.gift, { v -> app.cart.setOptions { it.copy(gift = v) } }, icon = Icons.Rounded.CardGiftcard)
-            if (o.gift) {
+            if (o.gift || o.forSomeoneElse) {
                 Field(o.recipientName, { v -> app.cart.setOptions { it.copy(recipientName = v.take(120)) } }, t("checkout.recipient"))
                 Field(o.recipientPhone, { v -> app.cart.setOptions { it.copy(recipientPhone = v.filter(Char::isDigit).take(10)) } }, t("checkout.recipientPhone"), keyboard = KeyboardType.Phone)
+            }
+            if (o.gift) {
                 Field(o.giftNote, { v -> app.cart.setOptions { it.copy(giftNote = v.take(240)) } }, t("checkout.giftNote"), singleLine = false)
                 ToggleRow(t("checkout.giftHide"), o.hidePrices, { v -> app.cart.setOptions { it.copy(hidePrices = v) } })
             }
@@ -451,6 +500,7 @@ fun CheckoutScreen(app: AppModel) {
             }
         }
     }
+    upsellDish?.let { item -> DishSheet(app, item, onDismiss = { upsellDish = null }) }
 }
 
 /** Loyalty points are credited once the order is completed, never at checkout. */

@@ -19,6 +19,7 @@ import com.sandos.app.domain.parseDeepLink
 import com.sandos.app.state.AccountViewModel
 import com.sandos.app.data.CatalogCache
 import com.sandos.app.data.CatalogSyncManager
+import com.sandos.app.data.features.FeaturePrefsStore
 import com.sandos.app.state.CartViewModel
 import com.sandos.app.state.Deps
 import com.sandos.app.state.GroupViewModel
@@ -40,11 +41,13 @@ class SandosApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val prefs = SettingsStore(this, CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val prefs = SettingsStore(this, ioScope)
+        val featurePrefs = FeaturePrefsStore(this, ioScope)
         val tokens = SecureTokenStore(this)
         network = Network(tokens, baseUrl = { prefs.value.serverUrl ?: BuildConfig.DEFAULT_API_URL }) { deps.signedIn.value = false }
         val sync = CatalogSyncManager(network.api, CatalogCache.from(this), { prefs.value.serverUrl ?: BuildConfig.DEFAULT_API_URL })
-        deps = Deps(network.api, tokens, prefs, sync)
+        deps = Deps(network.api, tokens, prefs, sync, featurePrefs)
     }
 }
 
