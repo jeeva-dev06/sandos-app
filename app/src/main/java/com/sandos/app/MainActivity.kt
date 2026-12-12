@@ -1,25 +1,31 @@
 package com.sandos.app
 
 import android.app.Application
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.util.Rational
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.sandos.app.appfunctions.SandosAppFunctions
+import com.sandos.app.data.CatalogCache
+import com.sandos.app.data.CatalogSyncManager
 import com.sandos.app.data.Network
 import com.sandos.app.data.SecureTokenStore
 import com.sandos.app.data.SettingsStore
+import com.sandos.app.data.features.FeaturePrefsStore
+import com.sandos.app.domain.ACTIVE_STATUSES
 import com.sandos.app.domain.DeepLink
 import com.sandos.app.domain.parseDeepLink
 import com.sandos.app.state.AccountViewModel
-import com.sandos.app.data.CatalogCache
-import com.sandos.app.data.CatalogSyncManager
-import com.sandos.app.data.features.FeaturePrefsStore
 import com.sandos.app.state.CartViewModel
 import com.sandos.app.state.Deps
 import com.sandos.app.state.GroupViewModel
@@ -51,8 +57,9 @@ class SandosApp : Application() {
     }
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val link = MutableStateFlow<DeepLink?>(null)
+    private val inPipMode = MutableStateFlow(false)
 
     private val factory: ViewModelProvider.Factory by lazy {
         val deps = (application as SandosApp).deps
@@ -83,13 +90,41 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawableResource(R.color.canvas)
         if (savedInstanceState == null) link.value = parseDeepLink(intent?.dataString)
         val app = application as SandosApp
+        SandosAppFunctions.pushLauncherShortcuts(this, app.deps.prefs.value.language)
         setContent {
-            SandosRoot(app.deps, app.network, menu, cart, account, orders, group, rewards, personal, link)
+            SandosRoot(
+                app.deps, app.network, menu, cart, account, orders, group, rewards, personal,
+                link = link,
+                inPipMode = inPipMode,
+                enterPiP = ::enterTrackerPip,
+            )
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         link.value = parseDeepLink(intent.dataString)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val active = orders.state.value.current?.takeIf { it.status in ACTIVE_STATUSES }
+            ?: orders.state.value.orders.firstOrNull { it.status in ACTIVE_STATUSES }
+        if (active != null && Build.VERSION.SDK_INT >= 26) {
+            enterTrackerPip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPipMode.value = isInPictureInPictureMode
+    }
+
+    private fun enterTrackerPip() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 10))
+            .build()
+        runCatching { enterPictureInPictureMode(params) }
     }
 }

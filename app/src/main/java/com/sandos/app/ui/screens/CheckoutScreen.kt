@@ -51,9 +51,12 @@ import com.sandos.app.domain.pairingCartLine
 import com.sandos.app.ui.components.DirectSavingsStrip
 import com.sandos.app.ui.components.MicroBadge
 import com.sandos.app.ui.components.SmartPairingsRail
+import com.sandos.app.ui.features.CartNutritionBar
 import com.sandos.app.ui.features.DirectVsAggregatorCard
 import com.sandos.app.ui.features.ExactGapUpsellCard
+import com.sandos.app.ui.features.PickContactChip
 import com.sandos.app.ui.features.RushHonestyBanner
+import com.sandos.app.ui.features.rememberContactPickerLauncher
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -328,6 +331,9 @@ fun CheckoutScreen(app: AppModel) {
         }
 
         directSavingsOf(quote)?.let { DirectSavingsStrip(it) }
+        if (features.gymNutritionMode && cart.lines.isNotEmpty()) {
+            CartNutritionBar(cart.lines, app.items())
+        }
         DirectVsAggregatorCard(quote, previewTotal(cart.lines))
 
         val applied = quote?.appliedOfferCode?.takeIf { it.isNotBlank() }
@@ -412,6 +418,15 @@ fun CheckoutScreen(app: AppModel) {
             ToggleRow(t("checkout.someoneElse"), o.forSomeoneElse, { v -> app.cart.setOptions { it.copy(forSomeoneElse = v) } }, t("checkout.someoneElseHint"), icon = Icons.Rounded.People)
             ToggleRow(t("checkout.gift"), o.gift, { v -> app.cart.setOptions { it.copy(gift = v) } }, icon = Icons.Rounded.CardGiftcard)
             if (o.gift || o.forSomeoneElse) {
+                val pickContact = rememberContactPickerLauncher { contact ->
+                    app.cart.setOptions {
+                        it.copy(
+                            recipientName = contact.name.ifBlank { it.recipientName }.take(120),
+                            recipientPhone = contact.phone.ifBlank { it.recipientPhone }.take(10),
+                        )
+                    }
+                }
+                PickContactChip(pickContact)
                 Field(o.recipientName, { v -> app.cart.setOptions { it.copy(recipientName = v.take(120)) } }, t("checkout.recipient"))
                 Field(o.recipientPhone, { v -> app.cart.setOptions { it.copy(recipientPhone = v.filter(Char::isDigit).take(10)) } }, t("checkout.recipientPhone"), keyboard = KeyboardType.Phone)
             }

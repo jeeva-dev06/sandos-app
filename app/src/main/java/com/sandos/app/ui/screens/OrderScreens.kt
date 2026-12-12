@@ -106,8 +106,10 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.dial
+import com.sandos.app.ui.features.ContinueOnDeviceCard
 import com.sandos.app.ui.features.FreshnessLedgerCard
 import com.sandos.app.ui.features.LiveRiderMiniMapCard
+import com.sandos.app.ui.features.PipFloatButton
 import com.sandos.app.ui.features.WhatsAppLiveTrackCard
 import com.sandos.app.ui.launchSafely
 import com.sandos.app.ui.openMap
@@ -400,6 +402,8 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
         }
 
         if (active) {
+            app.enterPiP?.let { fn -> PipFloatButton(fn) }
+            ContinueOnDeviceCard("tracker", order.id, null)
             WhatsAppLiveTrackCard(app, order)
         }
 

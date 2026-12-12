@@ -137,9 +137,12 @@ import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
 import com.sandos.app.i18n.tr
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.VerifiedUser
+import com.sandos.app.ui.features.BiometricVerifyRow
 
 @Composable
 fun SignInPrompt(app: AppModel) {
@@ -336,6 +339,26 @@ fun ProfileScreen(app: AppModel) {
                 onClick = { app.deps.featurePrefs.update { it.copy(rainDemoMode = !it.rainDemoMode) } },
                 trailing = { ThemeSwitch(features.rainDemoMode) { on -> app.deps.featurePrefs.update { it.copy(rainDemoMode = on) } } },
             )
+            SettingsRow(
+                Icons.Rounded.AccessibilityNew,
+                t("senior.title"),
+                subtitle = t("senior.sub"),
+                tint = c.accent,
+                onClick = { app.deps.featurePrefs.update { it.copy(seniorSimpleMode = !it.seniorSimpleMode) } },
+                trailing = { ThemeSwitch(features.seniorSimpleMode) { on -> app.deps.featurePrefs.update { it.copy(seniorSimpleMode = on) } } },
+            )
+            SettingsRow(
+                Icons.Rounded.FitnessCenter,
+                t("gym.title"),
+                subtitle = t("gym.sub"),
+                tint = c.veg,
+                badge = c.vegTint,
+                onClick = { app.deps.featurePrefs.update { it.copy(gymNutritionMode = !it.gymNutritionMode) } },
+                trailing = { ThemeSwitch(features.gymNutritionMode) { on -> app.deps.featurePrefs.update { it.copy(gymNutritionMode = on) } } },
+            )
+            BiometricVerifyRow(features.biometricLockEnabled) { on ->
+                app.deps.featurePrefs.update { it.copy(biometricLockEnabled = on) }
+            }
             SettingsRow(Icons.Rounded.Translate, t("profile.language"), trailing = { LanguagePill(app) })
             SettingsRow(Icons.Rounded.DarkMode, t("profile.darkMode"), tint = c.ink, badge = c.cardSunken, onClick = {
                 app.prefs.update { it.copy(theme = if (c.isDark) "light" else "dark") }

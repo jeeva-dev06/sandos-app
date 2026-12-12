@@ -111,4 +111,78 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
     "surge.body" to ("Kitchen is busy / rainy outside · Honest ETA ~{eta} mins. ₹0 surge fee — we pay our rider's rain bonus." to "சமையலறை பரபரப்பு / மழை · உண்மையான நேரம் ~{eta} நிமிடம். ₹0 சர்ஜ் கட்டணம் — ரைடர் போனஸை நாங்களே ஏற்கிறோம்."),
     "surge.demoToggle" to ("Rain / Peak Rush Demo Banner" to "மழை / பீக் நேர பேனர் டெமோ"),
     "surge.demoSub" to ("Preview the ₹0 Surge Honesty Banner on Home & Checkout" to "முகப்பு & செக்அவுட்டில் ₹0 சர்ஜ் பேனரைக் காண்க"),
+
+    // ================================================================ MILESTONE 2 (#15-#28)
+    // #15 Promoted Live Updates
+    "live.chip.new" to ("Confirmed" to "உறுதி"),
+    "live.chip.prep" to ("Grilling" to "தயார்"),
+    "live.chip.ready" to ("Ready" to "ரெடி"),
+    "live.chip.out" to ("On way" to "வழியில்"),
+
+    // #16 Glance Widget
+    "widget.directBadge" to ("₹0 Fee Direct" to "₹0 கட்டணம்"),
+    "widget.trackLive" to ("Track Live Order" to "நேரலையில் பின்தொடர்"),
+    "widget.idleTitle" to ("Fresh Sandos & Parotta" to "சுடச்சுட சான்டோஸ் & பரோட்டா"),
+    "widget.idleSub" to ("Tap to reorder your usual in seconds" to "நொடிகளில் உங்கள் வழக்கமான உணவை ஆர்டர் செய்"),
+    "widget.reorderCta" to ("Reorder Usual" to "மறுஆர்டர்"),
+    "widget.voiceCta" to ("Voice" to "குரல்"),
+
+    // #17 AppFunctions
+    "appfn.searchTitle" to ("Search Sandos Menu" to "சாண்டோஸ் மெனு தேடல்"),
+    "appfn.reorderTitle" to ("Reorder My Usual" to "என் வழக்கமானதை ஆர்டர் செய்"),
+    "appfn.statusTitle" to ("Check Active Order" to "ஆர்டர் நிலையைப் பார்"),
+    "appfn.searchHits" to ("Found {n} dishes matching your request" to "{n} உணவுகள் கிடைத்தன"),
+    "appfn.searchEmpty" to ("No matching dishes right now" to "பொருந்தும் உணவுகள் இல்லை"),
+    "appfn.noUsual" to ("Order once to unlock Your Usual quick reorder" to "விரைவு ஆர்டருக்கு ஒருமுறை ஆர்டர் செய்யவும்"),
+    "appfn.usualReady" to ("Ready to reorder: {label}" to "மறுஆர்டருக்கு தயார்: {label}"),
+    "appfn.noActiveOrder" to ("No active order in the kitchen right now" to "தற்போது செயலில் உள்ள ஆர்டர் இல்லை"),
+
+    // #18 PiP
+    "pip.float" to ("Float Mini Tracker (PiP)" to "மினி டிராக்கர் மிதவை (PiP)"),
+    "pip.noOrder" to ("Tap to open Sandos" to "சாண்டோஸைத் திறக்க தட்டவும்"),
+
+    // #19 Contact Picker
+    "contact.pick" to ("Pick from Contacts" to "தொடர்புகளில் தேர்"),
+
+    // #20 Cross-Device & Tablet
+    "handoff.title" to ("Continue on another device" to "மற்றொரு சாதனத்தில் தொடர்"),
+    "handoff.sub" to ("Send live order or group cart handoff link" to "நேரலை ஆர்டர் அல்லது குழு இணைப்பை அனுப்புக"),
+    "handoff.cta" to ("Handoff Link" to "இணைப்பு அனுப்பு"),
+    "split.liveCart" to ("Live Cart & Summary" to "நேரலை கூடை & சுருக்கம்"),
+
+    // #22 Senior Simple Mode
+    "senior.title" to ("Simple / Large Text Mode" to "பெரிய எழுத்து எளிய முறை"),
+    "senior.sub" to ("1.2x readable fonts, bigger touch targets & Voice button" to "1.2x பெரிய எழுத்துகள் & பெரிய குரல் ஆர்டர் பட்டன்"),
+
+    // #23 Gym Mode Nutrition Tally
+    "gym.title" to ("Gym Mode (Calorie & Protein Tally)" to "ஜிம் முறை (கலோரி & புரதம்)"),
+    "gym.sub" to ("Show live kcal & protein bar inside Cart and Checkout" to "கூடை & செக்அவுட்டில் கலோரி & புரத அளவைக் காட்டு"),
+    "gym.tallyTitle" to ("Meal Macros" to "உணவு ஊட்டச்சத்து"),
+
+    // #24 Smart Substitution
+    "sub.title" to ("Quick Smart Swap" to "உடனடி மாற்று உணவு"),
+    "sub.sub" to ("One dish from your past order is sold out. Swap in 1 tap:" to "முந்தைய ஆர்டரில் ஒரு உணவு தீர்ந்துவிட்டது. 1-தட்டில் மாற்றவும்:"),
+    "sub.soldOut" to ("Unavailable: {name}" to "தற்போது இல்லை: {name}"),
+    "sub.swapTo" to ("Swap to {name}" to "மாற்று: {name}"),
+    "sub.applyCta" to ("Apply & Go to Checkout" to "மாற்றி செக்அவுட் செய்"),
+
+    // #25 Interactive Sando Builder
+    "builder.title" to ("Layer-by-Layer Preview" to "அடுக்கு முன்னோட்டம்"),
+    "builder.parotta" to ("Flaky Parotta Stack" to "பரோட்டா அடுக்கு"),
+    "builder.brioche" to ("Toasted Sando Stack" to "டோஸ்ட் சான்டோ அடுக்கு"),
+
+    // #27 Biometric Unlock
+    "bio.title" to ("Biometric / Passkey Express Lock" to "பயோமெட்ரிக் / பாஸ்கீ பூட்டு"),
+    "bio.sub" to ("Unlock Slide-to-Reorder & Account actions with Fingerprint/Face" to "விரல் ரேகை மூலம் விரைவு ஆர்டர் பாதுகாப்பு"),
+    "bio.unavailable" to ("Device screen lock / biometric not set up" to "சாதனத்தில் பயோமெட்ரிக் அமைக்கப்படவில்லை"),
+    "bio.enable" to ("Enable" to "இயக்கு"),
+    "bio.disable" to ("Disable" to "நிறுத்து"),
+    "bio.promptTitle" to ("Verify it's you" to "உங்களை உறுதிப்படுத்தவும்"),
+    "bio.promptSub" to ("Confirm biometrics to enable Express Lock on Sandos" to "Sandos விரைவு பூட்டை இயக்க பயோமெட்ரிக் உறுதி செய்யவும்"),
+
+    // #28 Launcher Shortcuts
+    "shortcut.track" to ("Track Order" to "ஆர்டர் நிலை"),
+    "shortcut.usual" to ("Reorder Usual" to "வழக்க ஆர்டர்"),
+    "shortcut.voice" to ("Voice Order" to "குரல் ஆர்டர்"),
+    "shortcut.group" to ("Group Cart" to "குழு கூடை"),
 )

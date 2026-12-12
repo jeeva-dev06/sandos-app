@@ -8,6 +8,8 @@ import com.sandos.app.data.MenuItem
 import com.sandos.app.data.Order
 import com.sandos.app.data.Preferences
 import com.sandos.app.domain.CartLine
+import com.sandos.app.domain.features.SmartReorderPlan
+import com.sandos.app.domain.features.planSmartReorder
 import com.sandos.app.domain.reorder
 import com.sandos.app.domain.stockCap
 import com.sandos.app.i18n.tr
@@ -19,6 +21,7 @@ import com.sandos.app.state.MenuViewModel
 import com.sandos.app.state.OrdersViewModel
 import com.sandos.app.state.PersonalViewModel
 import com.sandos.app.state.RewardsViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 object Routes {
     const val HOME = "home"
@@ -54,8 +57,11 @@ class AppModel(
     val go: (String) -> Unit,
     val back: () -> Unit,
     val setServerUrl: (String?) -> Unit,
+    val enterPiP: (() -> Unit)? = null,
 ) {
     val prefs: Preferences get() = deps.prefs
+    val quickAction = MutableStateFlow<String?>(null)
+    val smartReorderPlan = MutableStateFlow<SmartReorderPlan?>(null)
 
     fun capOf(menuItemId: Int): Int =
         stockCap(menu.state.value.catalog?.items?.firstOrNull { it.id == menuItemId })
@@ -65,7 +71,13 @@ class AppModel(
     fun items(): List<MenuItem> = menu.state.value.catalog?.items.orEmpty()
 
     fun reorderToCart(order: Order) {
-        val result = reorder(order, items())
+        val menuItems = items()
+        val plan = planSmartReorder(order, menuItems)
+        if (plan.substitutions.isNotEmpty()) {
+            smartReorderPlan.value = plan
+            return
+        }
+        val result = reorder(order, menuItems)
         val language = prefs.value.language
         if (result.lines.isEmpty()) {
             deps.notice.value = tr(language, "orders.reorderNone")

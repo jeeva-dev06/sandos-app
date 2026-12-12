@@ -38,8 +38,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -143,6 +146,7 @@ import com.sandos.app.domain.cartCount
 import com.sandos.app.domain.clockLabel
 import com.sandos.app.domain.countdown
 import com.sandos.app.domain.effectivePrice
+import com.sandos.app.domain.features.TanglishSearch
 import com.sandos.app.domain.features.conflictingAllergens
 import com.sandos.app.domain.features.expressDishes
 import com.sandos.app.domain.features.isExpressDish
@@ -159,7 +163,6 @@ import com.sandos.app.domain.previewTotal
 import com.sandos.app.state.freebie
 import com.sandos.app.domain.quantityOf
 import com.sandos.app.domain.rupees
-import com.sandos.app.domain.search
 import com.sandos.app.domain.snoozeOf
 import com.sandos.app.domain.stockCap
 import com.sandos.app.domain.unitPrice
@@ -173,6 +176,7 @@ import com.sandos.app.ui.components.HairlineDivider
 import com.sandos.app.ui.components.IconBadge
 import com.sandos.app.ui.components.MicroBadge
 import com.sandos.app.ui.components.PillShape
+import com.sandos.app.ui.components.PrimaryButton
 import com.sandos.app.ui.components.PulseDot
 import com.sandos.app.ui.components.SandosCard
 import com.sandos.app.ui.components.SecondaryButton
@@ -182,6 +186,7 @@ import com.sandos.app.ui.components.Stepper
 import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.components.shimmer
 import com.sandos.app.ui.components.softShadow
+import com.sandos.app.ui.features.CartNutritionBar
 import com.sandos.app.ui.features.DishStoryModal
 import com.sandos.app.ui.features.ExpressReadyStrip
 import com.sandos.app.ui.features.MoodPickerStrip
@@ -261,7 +266,20 @@ fun HomeScreen(app: AppModel) {
     val now = rememberNow()
     val clipboard = LocalClipboardManager.current
 
+    val quickAction by app.quickAction.collectAsState()
     LaunchedEffect(Unit) { if (menu.catalog == null) app.menu.refresh() else app.menu.refreshOffer() }
+    LaunchedEffect(quickAction, personal.usual) {
+        when (quickAction) {
+            "usual" -> {
+                if (personal.usual != null) showSlideReorder = true
+                app.quickAction.value = null
+            }
+            "voice" -> {
+                showVoice = true
+                app.quickAction.value = null
+            }
+        }
+    }
 
     val catalog = menu.catalog
     val store = catalog?.store
@@ -269,9 +287,10 @@ fun HomeScreen(app: AppModel) {
     val categoryNameMap = remember(catalog) { catalog?.categories.orEmpty().associateBy({ it.id }, { it.name }) }
     val expressItems = remember(catalog) { expressDishes(catalog) }
     val visible = remember(catalog, menu.query, menu.categoryId, menu.filters, menu.expressOnly, menu.selectedMood, menu.dietaryPassportOnly, dietaryPrefs) {
-        search(catalog?.items.orEmpty(), menu.query)
+        catalog?.items.orEmpty()
             .filter { item ->
-                (menu.categoryId == null || item.categoryId == menu.categoryId) &&
+                (menu.query.isBlank() || TanglishSearch.matches(item, categoryNameMap[item.categoryId].orEmpty(), menu.query)) &&
+                    (menu.categoryId == null || item.categoryId == menu.categoryId) &&
                     matches(item, menu.filters) &&
                     (!menu.expressOnly || isExpressDish(item, categoryNameMap[item.categoryId].orEmpty())) &&
                     (menu.selectedMood == null || matchesMood(item, menu.selectedMood!!)) &&
@@ -290,13 +309,15 @@ fun HomeScreen(app: AppModel) {
         app.deps.notice.value = tr(language, "offer.copied", "code" to offer.code)
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            HomeTopBar(app, store, settings.mode, hasAlerts, onBranches = { showBranches = true }, onBell = { showNotifications = true })
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = if (cart.lines.isNotEmpty()) 104.dp else 24.dp),
-            ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isSplitPane = maxWidth >= 600.dp
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(if (isSplitPane) 0.62f else 1f).fillMaxHeight().statusBarsPadding()) {
+                HomeTopBar(app, store, settings.mode, hasAlerts, onBranches = { showBranches = true }, onBell = { showNotifications = true })
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = if (!isSplitPane && cart.lines.isNotEmpty()) 104.dp else 24.dp),
+                ) {
                 item(key = "mode") {
                     Segmented(
                         listOf("DELIVERY", "SELF_PICKUP", "DINE_IN").map { it to t("mode.$it") },
@@ -351,6 +372,30 @@ fun HomeScreen(app: AppModel) {
                 }
                 stickyHeader(key = "search") {
                     SearchBar(app, menu.query, catalog?.items.orEmpty(), onVoice = { showVoice = true })
+                }
+                if (features.seniorSimpleMode) {
+                    item(key = "senior-voice") {
+                        SandosCard(
+                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            color = colors.accentTint,
+                            border = colors.accent.copy(alpha = 0.35f),
+                            onClick = { showVoice = true },
+                            padding = 14.dp,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                IconBadge(Icons.Rounded.Mic, tint = colors.onAccent, background = colors.accent, size = 48.dp, iconSize = 26.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(t("home.voice"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+                                    Text(t("senior.title"), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (features.gymNutritionMode && cart.lines.isNotEmpty() && !isSplitPane) {
+                    item(key = "gym-tally") {
+                        CartNutritionBar(cart.lines, app.items(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
                 }
                 if (catalog != null && categories.isNotEmpty()) {
                     item(key = "rail") { CategoryRail(app, catalog, menu.categoryId) }
@@ -459,7 +504,41 @@ fun HomeScreen(app: AppModel) {
                 }
             }
         }
-        FloatingCartBar(app, Modifier.align(Alignment.BottomCenter))
+            if (isSplitPane) {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(colors.hairline))
+                Column(
+                    Modifier.weight(0.38f).fillMaxHeight().statusBarsPadding().background(colors.card)
+                        .padding(16.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(t("split.liveCart"), style = MaterialTheme.typography.titleLarge)
+                    if (features.gymNutritionMode && cart.lines.isNotEmpty()) {
+                        CartNutritionBar(cart.lines, app.items())
+                    }
+                    if (cart.lines.isEmpty()) {
+                        EmptyState(t("cart.empty"), icon = Icons.Rounded.ShoppingBag)
+                    } else {
+                        cart.lines.forEach { line ->
+                            SandosCard(padding = 12.dp) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    VegMark(line.isVeg)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(line.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                                        Text(rupees(line.unitPrice * line.quantity), style = numeric(13, FontWeight.Bold), color = colors.inkMuted)
+                                    }
+                                    CartStepper(app, line)
+                                }
+                            }
+                        }
+                        PrimaryButton(
+                            "${t("cart.view")} · ${rupees(previewTotal(cart.lines))}",
+                            onClick = { app.go(Routes.CHECKOUT) },
+                        )
+                    }
+                }
+            }
+        }
+        if (!isSplitPane) FloatingCartBar(app, Modifier.align(Alignment.BottomCenter))
     }
 
     if (showBranches) BranchSheet(app) { showBranches = false }

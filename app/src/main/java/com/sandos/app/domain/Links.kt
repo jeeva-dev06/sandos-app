@@ -1,6 +1,7 @@
 package com.sandos.app.domain
 
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URISyntaxException
 
 sealed interface DeepLink {
@@ -8,6 +9,10 @@ sealed interface DeepLink {
     data class Referral(val code: String) : DeepLink
     data class Tracker(val orderId: Int) : DeepLink
     data class Track(val token: String) : DeepLink
+    data class Action(val action: String) : DeepLink
+    data class AppFunction(val fn: String, val query: String?) : DeepLink
+    data class SharedCart(val storeCode: String?, val itemsSpec: String) : DeepLink
+    data class TableQr(val storeCode: String?, val tableNumber: String) : DeepLink
 }
 
 private val GROUP_CODE = Regex("^SND-[A-Z0-9]{4,8}$")
@@ -21,7 +26,20 @@ fun normaliseGroupCode(input: String): String? {
     return code.takeIf { GROUP_CODE.matches(it) }
 }
 
-/** `sandos://group|refer|tracker|track/{value}` and the matching `https://sandos.app/...` forms. */
+private fun queryParam(query: String?, key: String): String? {
+    if (query.isNullOrBlank()) return null
+    return query.split('&').mapNotNull { part ->
+        val idx = part.indexOf('=')
+        if (idx <= 0) null
+        else {
+            val k = URLDecoder.decode(part.substring(0, idx), "UTF-8")
+            val v = URLDecoder.decode(part.substring(idx + 1), "UTF-8")
+            if (k == key) v else null
+        }
+    }.firstOrNull()
+}
+
+/** `sandos://group|refer|tracker|track|action|appfunction|cart|table/...` and `https://sandos.app/...` forms. */
 fun parseDeepLink(url: String?): DeepLink? {
     if (url.isNullOrBlank()) return null
     val uri = try {
@@ -38,17 +56,30 @@ fun parseDeepLink(url: String?): DeepLink? {
         }
         else -> return null
     }
-    if (value.isNullOrEmpty()) return null
     return when (route) {
-        "group" -> value.uppercase().takeIf { GROUP_CODE.matches(it) }?.let { DeepLink.Group(it) }
-        "refer", "referral" -> value.uppercase().takeIf { REFERRAL_CODE.matches(it) }?.let { DeepLink.Referral(it) }
+        "group" -> value?.uppercase()?.takeIf { GROUP_CODE.matches(it) }?.let { DeepLink.Group(it) }
+        "refer", "referral" -> value?.uppercase()?.takeIf { REFERRAL_CODE.matches(it) }?.let { DeepLink.Referral(it) }
         "tracker", "track" -> {
+            if (value.isNullOrEmpty()) return null
             val id = value.toIntOrNull()
             when {
                 id != null && id > 0 -> DeepLink.Tracker(id)
                 TRACK_TOKEN.matches(value) -> DeepLink.Track(value)
                 else -> null
             }
+        }
+        "action" -> value?.lowercase()?.takeIf { it in setOf("track", "usual", "voice", "group") }?.let { DeepLink.Action(it) }
+        "appfunction" -> value?.lowercase()?.let { fn ->
+            DeepLink.AppFunction(fn, queryParam(uri.rawQuery, "q"))
+        }
+        "cart" -> {
+            val items = queryParam(uri.rawQuery, "items")?.takeIf { it.isNotBlank() } ?: return null
+            DeepLink.SharedCart(queryParam(uri.rawQuery, "store"), items)
+        }
+        "table" -> {
+            val store = value?.takeIf { it.isNotBlank() }
+            val table = path.getOrNull(1) ?: queryParam(uri.rawQuery, "table") ?: return null
+            DeepLink.TableQr(store, table)
         }
         else -> null
     }

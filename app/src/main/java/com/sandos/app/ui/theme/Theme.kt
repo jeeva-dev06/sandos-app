@@ -10,11 +10,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import com.sandos.app.R
 import com.sandos.app.i18n.plural
@@ -123,7 +125,12 @@ private val SandosType = Typography(
 )
 
 @Composable
-fun SandosTheme(themeSetting: String, language: String, content: @Composable () -> Unit) {
+fun SandosTheme(
+    themeSetting: String,
+    language: String,
+    seniorSimpleMode: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val dark = when (themeSetting) {
         "dark" -> true
         "light" -> false
@@ -140,7 +147,17 @@ fun SandosTheme(themeSetting: String, language: String, content: @Composable () 
         surfaceContainerHigh = c.elevated, surfaceContainerHighest = c.cardSunken,
         inverseSurface = c.ink, inverseOnSurface = c.canvas, inversePrimary = c.accent,
     )
-    CompositionLocalProvider(LocalColors provides c, LocalLanguage provides language) {
+    val baseDensity = LocalDensity.current
+    val effectiveDensity = if (seniorSimpleMode) {
+        Density(baseDensity.density, fontScale = baseDensity.fontScale * 1.2f)
+    } else {
+        baseDensity
+    }
+    CompositionLocalProvider(
+        LocalColors provides c,
+        LocalLanguage provides language,
+        LocalDensity provides effectiveDensity,
+    ) {
         MaterialTheme(colorScheme = scheme, typography = SandosType, content = content)
     }
 }

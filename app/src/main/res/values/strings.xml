@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">Sandos</string>
+    <string name="widget_description">Live order tracker, Delivery PIN, and 1-tap Usual Reorder from Sandos</string>
+    <string name="shortcut_track_short">Track Order</string>
+    <string name="shortcut_track_long">Track Active Order</string>
+    <string name="shortcut_usual_short">Reorder Usual</string>
+    <string name="shortcut_usual_long">Reorder Your Usual</string>
+    <string name="shortcut_voice_short">Voice Order</string>
+    <string name="shortcut_voice_long">Start Tanglish Voice Order</string>
+    <string name="shortcut_group_short">Group Cart</string>
+    <string name="shortcut_group_long">Open Group Cart</string>
 </resources>

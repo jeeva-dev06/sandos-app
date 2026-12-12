@@ -1,31 +1,24 @@
 package com.sandos.app.ui
 
+import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import com.sandos.app.domain.ACTIVE_STATUSES
-import com.sandos.app.domain.FreebieStage
-import com.sandos.app.notifications.LiveOrderNotifier
-import com.sandos.app.state.freebie
-import com.sandos.app.ui.components.ConfettiBurstOverlay
-import com.sandos.app.ui.components.shouldCelebrate
-import android.app.Activity
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -45,14 +38,6 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
-import com.sandos.app.ui.components.IconBadge
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -61,14 +46,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.navigation.NavHostController
@@ -77,9 +71,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.sandos.app.BuildConfig
+import com.sandos.app.appfunctions.SandosAppFunctions
 import com.sandos.app.data.LiveSocket
 import com.sandos.app.data.Network
+import com.sandos.app.domain.ACTIVE_STATUSES
+import com.sandos.app.domain.CartLine
 import com.sandos.app.domain.DeepLink
+import com.sandos.app.domain.FreebieStage
+import com.sandos.app.domain.unitPrice
+import com.sandos.app.notifications.LiveOrderNotifier
 import com.sandos.app.state.AccountViewModel
 import com.sandos.app.state.CartViewModel
 import com.sandos.app.state.Deps
@@ -88,7 +88,15 @@ import com.sandos.app.state.MenuViewModel
 import com.sandos.app.state.OrdersViewModel
 import com.sandos.app.state.PersonalViewModel
 import com.sandos.app.state.RewardsViewModel
+import com.sandos.app.state.freebie
+import com.sandos.app.ui.components.ConfettiBurstOverlay
+import com.sandos.app.ui.components.IconBadge
 import com.sandos.app.ui.components.PrimaryButton
+import com.sandos.app.ui.components.shouldCelebrate
+import com.sandos.app.ui.features.PipTrackerOverlay
+import com.sandos.app.ui.features.SandosHaptic
+import com.sandos.app.ui.features.SmartReorderSubstitutionSheet
+import com.sandos.app.ui.features.sandosHaptic
 import com.sandos.app.ui.screens.AddressesScreen
 import com.sandos.app.ui.screens.AuthScreen
 import com.sandos.app.ui.screens.CheckoutScreen
@@ -106,7 +114,9 @@ import com.sandos.app.ui.screens.TrackerScreen
 import com.sandos.app.ui.theme.SandosTheme
 import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.t
+import com.sandos.app.widget.WidgetSnapshotStore
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private fun NavHostController.open(route: String) {
     if (route in Routes.TABS) {
@@ -131,9 +141,14 @@ fun SandosRoot(
     rewards: RewardsViewModel,
     personal: PersonalViewModel,
     link: MutableStateFlow<DeepLink?>,
+    inPipMode: StateFlow<Boolean> = MutableStateFlow(false),
+    enterPiP: (() -> Unit)? = null,
 ) {
     val settings by deps.prefs.settings.collectAsState()
-    SandosTheme(settings.theme, settings.language) {
+    val features by deps.featurePrefs.state.collectAsState()
+    val isPip by inPipMode.collectAsState()
+
+    SandosTheme(settings.theme, settings.language, seniorSimpleMode = features.seniorSimpleMode) {
         val view = LocalView.current
         val dark = colors.isDark
         SideEffect {
@@ -145,7 +160,7 @@ fun SandosRoot(
         }
         val nav = rememberNavController()
         var referral by remember { mutableStateOf<String?>(null) }
-        val app = remember(nav) {
+        val app = remember(nav, enterPiP) {
             AppModel(
                 deps, menu, cart, account, orders, group, rewards, personal,
                 mediaUrl = network::mediaUrl,
@@ -154,7 +169,6 @@ fun SandosRoot(
                 back = { if (!nav.popBackStack()) nav.open(Routes.HOME) },
                 setServerUrl = { url ->
                     val before = deps.prefs.value.serverUrl ?: BuildConfig.DEFAULT_API_URL
-                    // Tokens belong to one server; never send them to another.
                     if ((url ?: BuildConfig.DEFAULT_API_URL) != before) {
                         deps.sessionEnded()
                         cart.clear()
@@ -165,41 +179,69 @@ fun SandosRoot(
                         menu.selectStore("")
                     }
                 },
+                enterPiP = enterPiP,
             )
         }
         val signedIn by deps.signedIn.collectAsState()
         val menuState by menu.state.collectAsState()
         val groupState by group.state.collectAsState()
+        val personalState by personal.state.collectAsState()
         val scope = rememberCoroutineScope()
 
-        // Lock-screen tracker: one ongoing notification per active order, asked for once after the first order.
+        // Lock-screen & Promoted Live Updates tracker + Glance widget sync
         val context = LocalContext.current
         val notifier = remember { LiveOrderNotifier(context) }
         val ordersState by orders.state.collectAsState()
+        val todaysOffer by deps.todaysOffer.collectAsState()
         var askedNotifications by remember { mutableStateOf(false) }
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
         LaunchedEffect(ordersState.current, ordersState.orders, settings.language, signedIn) {
+            val all = if (!signedIn) emptyList() else (listOfNotNull(ordersState.current) + ordersState.orders).distinctBy { it.id }
             if (!signedIn) {
                 notifier.cancelAll()
-                return@LaunchedEffect
+            } else {
+                all.forEach { notifier.update(it, settings.language) }
+                if (!askedNotifications && Build.VERSION.SDK_INT >= 33 && all.any { it.status in ACTIVE_STATUSES } && !notifier.canPost()) {
+                    askedNotifications = true
+                    notificationPermission.launch(LiveOrderNotifier.PERMISSION)
+                }
             }
-            val all = (listOfNotNull(ordersState.current) + ordersState.orders).distinctBy { it.id }
-            all.forEach { notifier.update(it, settings.language) }
-            if (!askedNotifications && Build.VERSION.SDK_INT >= 33 && all.any { it.status in ACTIVE_STATUSES } && !notifier.canPost()) {
-                askedNotifications = true
-                notificationPermission.launch(LiveOrderNotifier.PERMISSION)
-            }
+            WidgetSnapshotStore.sync(context, settings.language, all, todaysOffer, personalState.usual)
+        }
+        LaunchedEffect(todaysOffer, personalState.usual, settings.language) {
+            val all = if (!signedIn) emptyList() else (listOfNotNull(ordersState.current) + ordersState.orders).distinctBy { it.id }
+            WidgetSnapshotStore.sync(context, settings.language, all, todaysOffer, personalState.usual)
+            SandosAppFunctions.pushLauncherShortcuts(context, settings.language)
         }
 
-        // Confetti the moment Today's Offer freebie is earned.
+        // #18 Compact PiP view when user minimizes app while order is active
+        if (isPip) {
+            val activeOrder = ordersState.current?.takeIf { it.status in ACTIVE_STATUSES }
+                ?: ordersState.orders.firstOrNull { it.status in ACTIVE_STATUSES }
+            PipTrackerOverlay(activeOrder) {
+                if (activeOrder != null) nav.open(Routes.tracker(activeOrder.id)) else nav.open(Routes.HOME)
+            }
+            return@SandosTheme
+        }
+
+        // Confetti & custom haptics (#21) on freebie unlock + cart add
         val cartState by cart.state.collectAsState()
-        val todaysOffer by deps.todaysOffer.collectAsState()
+        val totalQty = remember(cartState.lines) { cartState.lines.sumOf { it.quantity } }
+        var prevQty by remember { mutableIntStateOf(totalQty) }
+        LaunchedEffect(totalQty) {
+            if (totalQty > prevQty) view.sandosHaptic(SandosHaptic.ADD)
+            prevQty = totalQty
+        }
+
         val freebieStage = cartState.freebie(todaysOffer)?.stage
         var lastStage by remember { mutableStateOf<FreebieStage?>(null) }
         var confetti by remember { mutableStateOf<Int?>(null) }
         LaunchedEffect(freebieStage) {
             if (freebieStage != null) {
-                if (shouldCelebrate(lastStage, freebieStage)) confetti = (confetti ?: 0) + 1
+                if (shouldCelebrate(lastStage, freebieStage)) {
+                    confetti = (confetti ?: 0) + 1
+                    view.sandosHaptic(SandosHaptic.FREEBIE_UNLOCKED)
+                }
                 lastStage = freebieStage
             }
         }
@@ -221,7 +263,7 @@ fun SandosRoot(
                 onFrame = { frame ->
                     when {
                         frame.kind == "CATALOG_UPDATED" -> menu.refresh()
-                        orders.onFrame(frame) != null -> account.load() // the apology credit lands in the wallet
+                        orders.onFrame(frame) != null -> account.load()
                     }
                 },
             ).also { it.start() }
@@ -240,7 +282,7 @@ fun SandosRoot(
         }
 
         val pending by link.collectAsState()
-        LaunchedEffect(pending) {
+        LaunchedEffect(pending, menuState.catalog) {
             when (val target = pending) {
                 is DeepLink.Group -> {
                     group.open(target.code)
@@ -252,6 +294,77 @@ fun SandosRoot(
                 }
                 is DeepLink.Tracker -> nav.open(Routes.tracker(target.orderId))
                 is DeepLink.Track -> nav.open(Routes.track(target.token))
+                is DeepLink.Action -> when (target.action) {
+                    "track" -> {
+                        val active = ordersState.orders.firstOrNull { it.status in ACTIVE_STATUSES } ?: ordersState.current
+                        if (active != null) nav.open(Routes.tracker(active.id)) else nav.open(Routes.ORDERS)
+                    }
+                    "usual" -> {
+                        app.quickAction.value = "usual"
+                        nav.open(Routes.HOME)
+                    }
+                    "voice" -> {
+                        app.quickAction.value = "voice"
+                        nav.open(Routes.HOME)
+                    }
+                    "group" -> nav.open(Routes.GROUP)
+                }
+                is DeepLink.AppFunction -> {
+                    val active = ordersState.orders.firstOrNull { it.status in ACTIVE_STATUSES } ?: ordersState.current
+                    val res = SandosAppFunctions.invoke(
+                        target.fn,
+                        target.query,
+                        menuState.catalog?.items.orEmpty(),
+                        personalState.usual,
+                        active,
+                        settings.language,
+                    )
+                    deps.notice.value = res.headline + if (res.details.isNotBlank()) ": ${res.details}" else ""
+                    if (target.fn.lowercase().startsWith("search") && !target.query.isNullOrBlank()) {
+                        menu.setQuery(target.query)
+                        nav.open(Routes.HOME)
+                    } else if (target.fn.lowercase().startsWith("reorder")) {
+                        app.quickAction.value = "usual"
+                        nav.open(Routes.HOME)
+                    } else if (active != null) {
+                        nav.open(Routes.tracker(active.id))
+                    }
+                }
+                is DeepLink.SharedCart -> {
+                    val itemsMap = menuState.catalog?.items.orEmpty().associateBy { it.id }
+                    if (itemsMap.isEmpty()) return@LaunchedEffect
+                    if (!target.storeCode.isNullOrBlank() && target.storeCode != settings.storeCode) {
+                        menu.selectStore(target.storeCode)
+                    }
+                    val parsed = target.itemsSpec.split(',').mapNotNull { token ->
+                        val parts = token.split(':')
+                        val id = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+                        val qty = (parts.getOrNull(1)?.toIntOrNull() ?: 1).coerceIn(1, 20)
+                        val item = itemsMap[id]?.takeIf { it.isAvailable } ?: return@mapNotNull null
+                        val reqIds = item.modifierGroups.filter { it.isRequired && it.maxSelect == 1 }
+                            .mapNotNull { g -> g.options.firstOrNull { it.isAvailable }?.id }
+                        CartLine(
+                            menuItemId = item.id,
+                            name = item.name,
+                            isVeg = item.isVeg,
+                            unitPrice = unitPrice(item, reqIds),
+                            quantity = qty,
+                            optionIds = reqIds,
+                            optionLabels = com.sandos.app.domain.optionLabels(item, reqIds),
+                        )
+                    }
+                    if (parsed.isNotEmpty()) {
+                        cart.replaceCart(parsed)
+                        nav.open(Routes.CHECKOUT)
+                    }
+                }
+                is DeepLink.TableQr -> {
+                    if (!target.storeCode.isNullOrBlank() && target.storeCode != settings.storeCode) {
+                        menu.selectStore(target.storeCode)
+                    }
+                    deps.prefs.update { it.copy(mode = "DINE_IN", tableNumber = target.tableNumber.take(10)) }
+                    nav.open(Routes.HOME)
+                }
                 null -> return@LaunchedEffect
             }
             link.value = null
@@ -271,39 +384,46 @@ fun SandosRoot(
         }
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route
+        val smartPlan by app.smartReorderPlan.collectAsState()
 
         Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = colors.canvas,
-            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-            snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                if (route in Routes.TABS) SandosBottomBar(route) { nav.open(it) }
-            },
-        ) { padding ->
-            NavHost(
-                nav,
-                startDestination = Routes.HOME,
-                modifier = Modifier.fillMaxSize().padding(padding).then(
-                    if (route in Routes.TABS) Modifier else Modifier.navigationBarsPadding(),
-                ),
-            ) {
-                composable(Routes.HOME) { HomeScreen(app) }
-                composable(Routes.ORDERS) { OrdersScreen(app) }
-                composable(Routes.FAVORITES) { FavoritesScreen(app) }
-                composable(Routes.PROFILE) { ProfileScreen(app) }
-                composable(Routes.CHECKOUT) { CheckoutScreen(app) }
-                composable(Routes.AUTH) { AuthScreen(app) }
-                composable(Routes.ADDRESSES) { AddressesScreen(app) }
-                composable(Routes.LEGAL) { LegalScreen(app) }
-                composable(Routes.DELETE) { DeleteAccountScreen(app) }
-                composable(Routes.REWARDS) { RewardsScreen(app, referral) }
-                composable(Routes.GROUP) { GroupScreen(app) }
-                composable(Routes.TRACKER) { TrackerScreen(app, it.arguments?.getString("id")?.toIntOrNull() ?: 0) }
-                composable(Routes.TRACK) { PublicTrackScreen(app, it.arguments?.getString("token").orEmpty()) }
+            Scaffold(
+                containerColor = colors.canvas,
+                contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+                snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {
+                    if (route in Routes.TABS) SandosBottomBar(route) { nav.open(it) }
+                },
+            ) { padding ->
+                NavHost(
+                    nav,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier.fillMaxSize().padding(padding).then(
+                        if (route in Routes.TABS) Modifier else Modifier.navigationBarsPadding(),
+                    ),
+                ) {
+                    composable(Routes.HOME) { HomeScreen(app) }
+                    composable(Routes.ORDERS) { OrdersScreen(app) }
+                    composable(Routes.FAVORITES) { FavoritesScreen(app) }
+                    composable(Routes.PROFILE) { ProfileScreen(app) }
+                    composable(Routes.CHECKOUT) { CheckoutScreen(app) }
+                    composable(Routes.AUTH) { AuthScreen(app) }
+                    composable(Routes.ADDRESSES) { AddressesScreen(app) }
+                    composable(Routes.LEGAL) { LegalScreen(app) }
+                    composable(Routes.DELETE) { DeleteAccountScreen(app) }
+                    composable(Routes.REWARDS) { RewardsScreen(app, referral) }
+                    composable(Routes.GROUP) { GroupScreen(app) }
+                    composable(Routes.TRACKER) { TrackerScreen(app, it.arguments?.getString("id")?.toIntOrNull() ?: 0) }
+                    composable(Routes.TRACK) { PublicTrackScreen(app, it.arguments?.getString("token").orEmpty()) }
+                }
             }
+            ConfettiBurstOverlay(confetti, Modifier.fillMaxSize())
         }
-        ConfettiBurstOverlay(confetti, Modifier.fillMaxSize())
+
+        smartPlan?.let { plan ->
+            SmartReorderSubstitutionSheet(app, plan) {
+                app.smartReorderPlan.value = null
+            }
         }
     }
 }
@@ -317,7 +437,6 @@ private val TAB_ITEMS = listOf(
     Tab(Routes.PROFILE, "nav.profile", Icons.Rounded.Person, Icons.Outlined.Person),
 )
 
-/** Clean surface, top hairline, filled-active / outlined-inactive icons in a soft ember pill. */
 @Composable
 private fun SandosBottomBar(route: String?, onSelect: (String) -> Unit) {
     val c = colors
@@ -349,7 +468,6 @@ private fun SandosBottomBar(route: String?, onSelect: (String) -> Unit) {
     }
 }
 
-/** Full-screen maintenance or force-update notice, driven by the server's app config. */
 @Composable
 private fun GateScreen(app: AppModel) {
     val menu by app.menu.state.collectAsState()

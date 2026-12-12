@@ -10,14 +10,14 @@ plugins {
 
 android {
     namespace = "com.sandos.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sandos.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 24
-        versionName = "2.3.0"
+        targetSdk = 36
+        versionCode = 25
+        versionName = "2.4.0"
         buildConfigField("String", "DEFAULT_API_URL", "\"http://192.168.1.6:8000\"")
     }
 
@@ -84,6 +84,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.credentials)
     implementation(libs.okhttp)
     implementation(libs.retrofit)
     implementation(libs.retrofit.serialization)

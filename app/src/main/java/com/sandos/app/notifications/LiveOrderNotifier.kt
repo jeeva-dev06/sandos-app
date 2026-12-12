@@ -1,19 +1,23 @@
 package com.sandos.app.notifications
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.sandos.app.MainActivity
 import com.sandos.app.R
 import com.sandos.app.data.Order
+import com.sandos.app.domain.features.shortCriticalChipText
 import com.sandos.app.i18n.tr
 
 /** What the lock-screen notification shows for one order at one moment. */
@@ -25,6 +29,7 @@ data class LiveContent(
     val max: Int,
     val pin: String?,
     val isTerminal: Boolean,
+    val chipText: String = "",
 )
 
 /** Pure mapping from an order to its live notification content; no Android types. */
@@ -59,7 +64,8 @@ object LiveOrderModel {
         val text = listOfNotNull(eta, pinLine).joinToString(" · ").ifEmpty { stage }
         val bigText = listOfNotNull(eta, pinLine, pin?.let { tr(language, "live.pinHint") })
             .joinToString("\n").ifEmpty { stage }
-        return LiveContent(title, text, bigText, step, MAX_STEP, pin, isTerminal = false)
+        val chip = shortCriticalChipText(order, language)
+        return LiveContent(title, text, bigText, step, MAX_STEP, pin, isTerminal = false, chipText = chip)
     }
 
     /** Only the first post and the arrival at Out for Delivery alert; everything else is silent. */
@@ -70,7 +76,7 @@ object LiveOrderModel {
     }
 }
 
-/** Posts and updates the ongoing, lock-screen-visible notification for active orders. */
+/** Posts and updates the ongoing, lock-screen-visible & Android 16+ promoted Live Update notification. */
 class LiveOrderNotifier(context: Context) {
     private val app = context.applicationContext
     private val last = HashMap<Int, LiveContent>()
@@ -81,6 +87,8 @@ class LiveOrderNotifier(context: Context) {
         const val PERMISSION = Manifest.permission.POST_NOTIFICATIONS
         private const val ID_BASE = 7000
         private const val ACCENT = 0xFFE8590C.toInt()
+        private const val TRACK_COLOR = 0xFF15803D.toInt()
+        private const val MUTED_SEGMENT = 0xFFDAD4C8.toInt()
 
         fun notificationId(orderId: Int) = ID_BASE + orderId
     }
@@ -102,11 +110,11 @@ class LiveOrderNotifier(context: Context) {
             enableVibration(false)
             setSound(null, null)
             setShowBadge(false)
-            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val alerts = NotificationChannel(ALERT_CHANNEL_ID, tr(language, "live.channel"), NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = tr(language, "live.channelBody")
-            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(quiet)
         manager.createNotificationChannel(alerts)
@@ -151,10 +159,47 @@ class LiveOrderNotifier(context: Context) {
         }
     }
 
-    private fun build(orderId: Int, c: LiveContent, alert: Boolean): android.app.Notification {
+    private fun build(orderId: Int, c: LiveContent, alert: Boolean): Notification {
         val open = Intent(Intent.ACTION_VIEW, Uri.parse("sandos://tracker/$orderId"), app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(app, notificationId(orderId), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val channelId = if (alert) ALERT_CHANNEL_ID else CHANNEL_ID
+
+        // #15 Android 16+ (API 36+) Promoted Live Updates with ProgressStyle segments & critical status-bar chip
+        if (Build.VERSION.SDK_INT >= 36) {
+            val segments = (1..c.max).map { idx ->
+                Notification.ProgressStyle.Segment(25)
+                    .setColor(if (idx <= c.step) TRACK_COLOR else MUTED_SEGMENT)
+            }
+            val points = listOf(25, 50, 75, 100).map { pos ->
+                Notification.ProgressStyle.Point(pos).setColor(if (pos <= c.step * 25) ACCENT else MUTED_SEGMENT)
+            }
+            val progressStyle = Notification.ProgressStyle()
+                .setStyledByProgress(true)
+                .setProgress((c.step * 25).coerceIn(0, 100))
+                .setProgressSegments(segments)
+                .setProgressPoints(points)
+                .setProgressTrackerIcon(Icon.createWithResource(app, R.drawable.ic_stat_sandos))
+
+            val promotedExtras = Bundle().apply {
+                putBoolean("android.requestPromotedOngoing", true)
+            }
+            return Notification.Builder(app, channelId)
+                .setSmallIcon(R.drawable.ic_stat_sandos)
+                .setColor(ACCENT)
+                .setContentTitle(c.title)
+                .setContentText(c.text)
+                .setShortCriticalText(c.chipText.take(12))
+                .setStyle(progressStyle)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .addExtras(promotedExtras)
+                .setContentIntent(tap)
+                .build()
+        }
+
         val publicVersion = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sandos)
             .setColor(ACCENT)
@@ -162,7 +207,8 @@ class LiveOrderNotifier(context: Context) {
             .setContentText(c.text)
             .setProgress(c.max, c.step, false)
             .build()
-        return NotificationCompat.Builder(app, if (alert) ALERT_CHANNEL_ID else CHANNEL_ID)
+
+        return NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_stat_sandos)
             .setColor(ACCENT)
             .setContentTitle(c.title)

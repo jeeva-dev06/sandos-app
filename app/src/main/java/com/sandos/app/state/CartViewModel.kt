@@ -122,6 +122,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
     }
 
     fun add(line: CartLine, capOf: (Int) -> Int = { MAX_ITEM_QTY }) = setLines { addLine(it, line, capOf) }
+    fun replaceCart(lines: List<CartLine>) = setLines { lines }
     fun change(key: String, delta: Int, capOf: (Int) -> Int = { MAX_ITEM_QTY }) = setLines { changeQuantity(it, key, delta, capOf) }
     fun clear() {
         setLines { emptyList() }

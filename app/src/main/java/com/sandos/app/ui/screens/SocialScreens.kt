@@ -79,6 +79,9 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.components.softShadow
+import com.sandos.app.ui.features.ContinueOnDeviceCard
+import com.sandos.app.ui.features.PickContactChip
+import com.sandos.app.ui.features.rememberContactPickerLauncher
 import com.sandos.app.ui.shareText
 import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
@@ -111,7 +114,19 @@ fun GroupScreen(app: AppModel) {
     }
 
     Page(t("group.title"), app.back) {
-        Field(settings.participantName, app.group::setName, t("group.name"), icon = Icons.Rounded.Person)
+        val pickContact = rememberContactPickerLauncher { picked ->
+            val currentCart = state.cart
+            if (currentCart != null) {
+                val invite = "${picked.name.ifBlank { "Friend" }} — join my Sandos Group Order! Code: ${currentCart.code} (sandos://group/${currentCart.code})"
+                context.shareText(invite)
+            } else if (picked.name.isNotBlank()) {
+                app.group.setName(picked.name)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field(settings.participantName, app.group::setName, t("group.name"), Modifier.weight(1f), icon = Icons.Rounded.Person)
+        }
+        PickContactChip(pickContact)
         val cart = state.cart
         state.code?.takeIf { cart != null }?.let { room ->
             SplitBillButton(app, paymentMethod = state.result?.order?.paymentMethod) { app.deps.api.groupSplit(room) }
@@ -166,6 +181,7 @@ fun GroupScreen(app: AppModel) {
                 HeroAction(Icons.AutoMirrored.Rounded.ExitToApp, t("group.leave")) { app.group.leave() }
             }
         }
+        ContinueOnDeviceCard("group", null, cart.code)
         if (cart.status == "OPEN") {
             PrimaryButton(t("group.add"), {
                 if (settings.participantName.isBlank()) app.deps.notice.value = needName else picking = true

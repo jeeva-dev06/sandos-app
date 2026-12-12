@@ -101,6 +101,7 @@ import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.features.ChennaiSpiceMeter
 import com.sandos.app.ui.features.DishStoryModal
+import com.sandos.app.ui.features.InteractiveSandoBuilder
 import com.sandos.app.ui.features.VerifiedPhotosStrip
 import com.sandos.app.ui.features.activeDietaryPrefs
 import com.sandos.app.ui.ratingLabel
@@ -254,6 +255,9 @@ fun DishSheet(
             }
         }
         ChennaiSpiceMeter(item)
+        if (item.modifierGroups.isNotEmpty() || item.name.contains("sando", ignoreCase = true) || item.name.contains("parotta", ignoreCase = true) || item.name.contains("burger", ignoreCase = true)) {
+            InteractiveSandoBuilder(item, optionLabels(item, selected.toList()))
+        }
         VerifiedPhotosStrip(item.verifiedPhotos, app.mediaUrl)
         if (allergenConflicts.isNotEmpty()) {
             Row(
