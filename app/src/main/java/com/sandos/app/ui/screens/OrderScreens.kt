@@ -113,12 +113,17 @@ import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.dial
 import com.sandos.app.ui.features.CanvasScratchCardSheet
 import com.sandos.app.ui.features.ContinueOnDeviceCard
+import com.sandos.app.ui.features.DineInRunningTabCard
 import com.sandos.app.ui.features.FreshnessLedgerCard
+import com.sandos.app.ui.features.GstMonthlyBundleCard
+import com.sandos.app.ui.features.KitchenHygieneProofCard
 import com.sandos.app.ui.features.LiveRiderMiniMapCard
 import com.sandos.app.ui.features.PipFloatButton
 import com.sandos.app.ui.features.ScratchCardPromoBanner
 import com.sandos.app.ui.features.UpiIntentPayCard
 import com.sandos.app.ui.features.WhatsAppLiveTrackCard
+import com.sandos.app.domain.features.gstZipFilename
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.LocalDining
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.ui.text.input.KeyboardType
@@ -156,6 +161,8 @@ fun OrdersScreen(app: AppModel) {
     val state by app.orders.state.collectAsState()
     val menu by app.menu.state.collectAsState()
     val signedIn by app.deps.signedIn.collectAsState()
+    val context = LocalContext.current
+    var exportingZip by remember { mutableStateOf(false) }
     val c = colors
     LaunchedEffect(signedIn) {
         app.orders.load()
@@ -165,7 +172,18 @@ fun OrdersScreen(app: AppModel) {
         when {
             !signedIn -> SignInPrompt(app)
             state.orders.isEmpty() -> EmptyState(t("orders.empty"), t("common.retry"), Icons.AutoMirrored.Rounded.ReceiptLong) { app.orders.load() }
-            else -> state.orders.forEach { order ->
+            else -> {
+                GstMonthlyBundleCard(state.orders, exportingZip) { ym, matching ->
+                    exportingZip = true
+                    val target = File(File(context.cacheDir, "invoices"), gstZipFilename(ym))
+                    app.orders.exportMonthlyGstBundle(
+                        orders = matching,
+                        targetZip = target,
+                        onReady = { file, _ -> openZipBundle(context, file) },
+                        onFinished = { exportingZip = false },
+                    )
+                }
+                state.orders.forEach { order ->
                 val tint = statusTint(order.status)
                 SandosCard(onClick = { app.go(Routes.tracker(order.id)) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -192,6 +210,7 @@ fun OrdersScreen(app: AppModel) {
                     }
                 }
             }
+            }
         }
     }
 }
@@ -199,6 +218,14 @@ fun OrdersScreen(app: AppModel) {
 private fun openInvoice(context: Context, file: File) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = android.content.ClipData.newRawUri(null, uri)
+    context.launchSafely(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+}
+
+private fun openZipBundle(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = android.content.ClipData.newRawUri(null, uri)
     context.launchSafely(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -419,16 +446,31 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
 
         if (active && pickup) {
             val sent = t("tracker.sent")
+            if (features.curbsideVehicleTag.isNotBlank()) {
+                MicroBadge(t("curbside.badge", "vehicle" to features.curbsideVehicleTag), c.veg, c.vegTint, Icons.Rounded.DirectionsCar)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(t("tracker.fiveAway"), { app.orders.arrival(order.id, "FIVE_MINS_AWAY", sent) }, Modifier.weight(1f), order.pickupArrivalSignal == null, Icons.AutoMirrored.Rounded.DirectionsWalk)
                 SecondaryButton(t("tracker.outside"), { app.orders.arrival(order.id, "ARRIVED", sent) }, Modifier.weight(1f), order.pickupArrivalSignal != "ARRIVED", Icons.Rounded.Storefront)
             }
+            SecondaryButton(
+                t("curbside.arrivedBtn"),
+                { app.orders.arrival(order.id, "ARRIVED", sent) },
+                Modifier.fillMaxWidth(),
+                order.pickupArrivalSignal != "ARRIVED",
+                Icons.Rounded.DirectionsCar,
+            )
+        }
+
+        if (order.fulfillmentType == "DINE_IN" && order.status != "CANCELLED") {
+            DineInRunningTabCard(app, order, cart.lines.isNotEmpty())
         }
 
         if (active) {
             app.enterPiP?.let { fn -> PipFloatButton(fn) }
             ContinueOnDeviceCard("tracker", order.id, null)
             WhatsAppLiveTrackCard(app, order)
+            KitchenHygieneProofCard(app, menu.catalog?.store, menu.config?.legal?.fssaiLicense)
         }
 
         Timeline(order.status, order.fulfillmentType, order.createdAtIst)

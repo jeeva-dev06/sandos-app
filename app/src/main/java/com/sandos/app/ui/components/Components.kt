@@ -356,13 +356,14 @@ fun DishImage(
 ) {
     val c = colors
     val context = LocalContext.current
+    val lite = com.sandos.app.ui.theme.LocalBasementLite.current
     Box(modifier.clip(shape).background(c.cardSunken), contentAlignment = Alignment.Center) {
         val fallback: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize().background(c.warmGradient), contentAlignment = Alignment.Center) {
                 Text(name.take(1).uppercase(), style = MaterialTheme.typography.displaySmall, color = c.accent.copy(alpha = 0.55f))
             }
         }
-        if (url == null) {
+        if (url == null || lite) {
             fallback()
         } else {
             SubcomposeAsyncImage(

@@ -279,4 +279,111 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
     "tip.promise" to ("100% goes directly to your Sandos rider" to "100% தொகை நேரடியாக உங்கள் ரைடருக்குச் சேரும்"),
     "tip.custom" to ("Custom ₹" to "பிற தொகை ₹"),
     "tip.confirmed" to ("Tipped {amount} to your Sandos rider · 100% direct" to "ரைடருக்கு {amount} டிப்ஸ் வழங்கப்பட்டது · 100% நேரடி"),
+
+    // ================================================================ MILESTONE 4 (#42-#54)
+    // #42 Office Lunch Subscriptions
+    "lunch.title" to ("Office Lunch Drop" to "அலுவலக மதிய உணவுத் திட்டம்"),
+    "lunch.sub" to ("Recurring Mon–Fri drop · Skip or swap before 11 AM IST" to "திங்கள்–வெள்ளி தினசரி டெலிவரி · காலை 11 மணிக்குள் மாற்றலாம்"),
+    "lunch.activeSub" to ("{slot} · {dish} · {place}" to "{slot} · {dish} · {place}"),
+    "lunch.enable" to ("Activate Mon–Fri Lunch Drop" to "திங்கள்–வெள்ளி மதிய உணவை இயக்கு"),
+    "lunch.slot" to ("Preferred Drop Slot" to "விருப்பமான நேரம்"),
+    "lunch.dish" to ("Recurring Sando / Bowl" to "தினசரி சான்டோ / பவுல்"),
+    "lunch.place" to ("Drop Address Label" to "டெலிவரி முகவரி"),
+    "lunch.nextDrop" to ("Next drop: {date}" to "அடுத்த டெலிவரி: {date}"),
+    "lunch.skipBtn" to ("Skip Next Drop" to "அடுத்ததைத் தவிர்க்கவும்"),
+    "lunch.skippedBadge" to ("Skipped for {date}" to "{date} தவிர்க்கப்பட்டது"),
+    "lunch.cutoffClosed" to ("After 11 AM IST cutoff — changes apply from next drop" to "காலை 11 மணிக்குப் பிறகு — அடுத்த டெலிவரியில் மாற்றப்படும்"),
+    "lunch.saved" to ("Office lunch schedule updated" to "அலுவலக மதிய உணவுத் திட்டம் புதுப்பிக்கப்பட்டது"),
+
+    // #43 Bulk Catering Mode
+    "bulk.title" to ("Ordering for 10+? Corporate Bulk Mode" to "10+ பேருக்கு ஆர்டரா? மொத்த ஆர்டர்"),
+    "bulk.sub" to ("10% off 10–24 items · 15% off 25+ items · Instant GST invoice" to "10–24 உணவுகளுக்கு 10% தள்ளுபடி · 25+ உணவுகளுக்கு 15% தள்ளுபடி"),
+    "bulk.unlocked" to ("Bulk Tier Unlocked: {percent}% off (~{amount} est. saving)" to "மொத்த தள்ளுபடி: {percent}% (~{amount} சேமிப்பு)"),
+    "bulk.packHint" to ("Individual labeled boxes + GSTIN billing enabled" to "தனித்தனி பெயரிடப்பட்ட பெட்டிகள் + GST பில் இயக்கப்பட்டது"),
+
+    // #44 Off-Peak Happy Hour
+    "happy.title" to ("Kitchen-Fill Happy Hour · {percent}% Off" to "ஹாப்பி ஹவர் சிறப்பு · {percent}% தள்ளுபடி"),
+    "happy.sub" to ("2:30–5:30 PM IST off-peak specials · Fresh off the grill" to "பிற்பகல் 2:30–5:30 மணி சிறப்புச் சலுகை · சூடான தயாரிப்பு"),
+    "happy.badge" to ("Happy Hour" to "ஹாப்பி ஹவர்"),
+
+    // #45 Pre-Order Meal Planner
+    "planner.openBtn" to ("Plan Today / Tomorrow" to "இன்று / நாளை திட்டமிடு"),
+    "planner.title" to ("Pre-Order Meal Planner" to "முன்பதிவு நேர அட்டவணை"),
+    "planner.today" to ("Today" to "இன்று"),
+    "planner.tomorrow" to ("Tomorrow" to "நாளை"),
+    "planner.empty" to ("No remaining slots for this day" to "இன்றைய நேரங்கள் முடிந்துவிட்டன"),
+    "planner.picked" to ("Scheduled: {day} {time}" to "முன்பதிவு: {day} {time}"),
+
+    // #46 Curbside Bike/Car Pickup
+    "curbside.title" to ("Curbside: Bring to My Bike / Car" to "பைக் / காருக்கு நேராக டெலிவரி"),
+    "curbside.hint" to ("Bike/Car colour & number (e.g. TN 09 Black Creta)" to "வாகன நிறம் & எண் (எ.கா. TN 09 Black Creta)"),
+    "curbside.arrivedBtn" to ("I'm in my Bike/Car" to "நான் பைக்/காரில் உள்ளேன்"),
+    "curbside.badge" to ("Curbside: {vehicle}" to "வாகனம்: {vehicle}"),
+
+    // #47 Weather-Aware Hero Shelf
+    "weather.hotTitle" to ("Chennai Heat Beat · Chillers & Coolers" to "சென்னை வெயிலுக்கு குளிர் பானங்கள்"),
+    "weather.hotSub" to ("Ice-cold shakes & light crisp bites to cool down" to "வெயிலைச் சமாளிக்க ஜில்லென்ற பானங்கள் & லைட் சான்டோஸ்"),
+    "weather.rainyTitle" to ("Chennai Monsoon Comfort · Hot & Crispy" to "மழை நேரச் சூடான ருசி"),
+    "weather.rainySub" to ("Flaky parotta sandos, pepper fries & hot chai comfort" to "சூடான பரோட்டா சான்டோஸ் & மழை நேர சிற்றுண்டிகள்"),
+    "weather.breezyTitle" to ("Marina Breeze Picks · Evening Specials" to "மாலை நேர சிறப்புத் தேர்வுகள்"),
+    "weather.breezySub" to ("Fresh-grilled evening favourites from our Chennai kitchen" to "சென்னை சமையலறையின் மாலை நேரச் சிறப்புகள்"),
+    "weather.modeAuto" to ("Auto" to "தானியங்கி"),
+    "weather.modeHot" to ("Hot Sun" to "வெயில்"),
+    "weather.modeRainy" to ("Rainy" to "மழை"),
+    "weather.profileTitle" to ("Weather Shelf Preview" to "வானிலை மெனு முன்னோட்டம்"),
+
+    // #48 Dine-In Open Running Tab
+    "tab.title" to ("Dine-In Open Running Tab" to "உணவக திறந்த பில் (Running Tab)"),
+    "tab.sub" to ("Table {table} · Current subtotal {amount} (+~{tax} GST)" to "டேபிள் {table} · தற்போதைய தொகை {amount} (+~{tax} GST)"),
+    "tab.addMore" to ("Add More to Table" to "மேலும் உணவு சேர்"),
+    "tab.sendCurrentCart" to ("Send Cart to Table Tab" to "கூடையை டேபிளில் சேர்"),
+    "tab.settle" to ("Ask for Final Bill" to "இறுதி பில் கேட்கவும்"),
+    "tab.settleSent" to ("Server notified to bring final table bill" to "இறுதி பில் கொண்டுவரப் பணியாளருக்குத் தெரிவிக்கப்பட்டது"),
+
+    // #49 Last-Hour Zero-Waste Night Owl Box
+    "nightOwl.title" to ("Zero-Waste Night Owl Box · 35% Off" to "நைட் அவுல் ஜீரோ-வேஸ்ட் பாக்ஸ் · 35% தள்ளுபடி"),
+    "nightOwl.sub" to ("Last-hour fresh kitchen surplus before closing · Zero waste" to "கடைசி மணி நேரச் சிறப்பு விலை · உணவு வீணாவதைத் தடுக்க"),
+    "nightOwl.cta" to ("Add Box · {price}" to "பாக்ஸ் சேர் · {price}"),
+    "nightOwl.demoTitle" to ("Night Owl Box Demo Window" to "நைட் அவுல் பாக்ஸ் சோதனை நேரம்"),
+    "nightOwl.demoSub" to ("Preview the 35%-off last-hour surplus box on Home" to "முகப்பில் 35% தள்ளுபடி நைட் அவுல் பாக்ஸைக் காட்டு"),
+
+    // #50 Auto Low-Bandwidth Basement Lite Mode
+    "lite.banner" to ("Basement Lite Mode active · HD images paused to load fast" to "பேஸ்மென்ட் லைட் பயன்முறை · வேகத்திற்காகப் படங்கள் நிறுத்தப்பட்டன"),
+    "lite.turnOff" to ("Full Mode" to "முழு பயன்முறை"),
+    "lite.profileTitle" to ("Basement Lite Bandwidth Mode" to "குறைந்த இணைய வேக லைட் பயன்முறை"),
+    "lite.profileSub" to ("Skips heavy photos on slow connections (Auto < 450 kbps)" to "மெதுவான நெட்வொர்க்கில் படங்களைத் தவிர்த்து வேகமாக இயங்கும்"),
+    "lite.off" to ("Off" to "ஆஃப்"),
+    "lite.on" to ("On" to "ஆன்"),
+
+    // #51 Monthly Corporate GST Invoice Bundle
+    "gstBundle.title" to ("Monthly Corporate GST Bundle" to "மாதாந்திர GST பில் தொகுப்பு"),
+    "gstBundle.sub" to ("Download all {n} non-cancelled invoices as one ZIP" to "{n} பில்களையும் ஒரே ZIP கோப்பாகப் பதிவிறக்கவும்"),
+    "gstBundle.export" to ("Export GST ZIP" to "GST ZIP பதிவிறக்கு"),
+    "gstBundle.exporting" to ("Preparing ZIP…" to "ZIP தயாராகிறது…"),
+    "gstBundle.empty" to ("No invoices found for {month}" to "{month} மாதத்திற்கான பில்கள் இல்லை"),
+
+    // #52 Live Kitchen Hygiene & Chef Proof
+    "hygiene.title" to ("Kitchen Hygiene & Shift Chef" to "சமையலறை சுகாதாரம் & சமையல்காரர்"),
+    "hygiene.badge" to ("Hygiene {score}% · Tap for Proof" to "சுகாதாரம் {score}% · விவரம் காண்க"),
+    "hygiene.fssai" to ("FSSAI License: {n}" to "FSSAI உரிமம்: {n}"),
+    "hygiene.sanitized" to ("Surface Sanitized: {time}" to "சமையலறை சுத்தம்: {time}"),
+    "hygiene.oil" to ("Fresh Cooking Oil Verified: {time}" to "புதிய சமையல் எண்ணெய்: {time}"),
+    "hygiene.chef" to ("On-Duty Shift Lead: {name}" to "பொறுப்பு சமையல்காரர்: {name}"),
+
+    // #53 Digital Sandos Gift Vouchers
+    "voucher.title" to ("Digital Sandos Gift Cards" to "சாண்டோஸ் டிஜிட்டல் பரிசு அட்டைகள்"),
+    "voucher.sub" to ("Send instant ₹250 / ₹500 / ₹1,000 Chennai craving cards on WhatsApp" to "WhatsApp மூலம் ₹250 / ₹500 / ₹1,000 பரிசு அட்டை அனுப்புங்கள்"),
+    "voucher.recipient" to ("Recipient Name" to "பெறுபவர் பெயர்"),
+    "voucher.message" to ("Personal Note (optional)" to "வாழ்த்துச் செய்தி (விருப்பம்)"),
+    "voucher.mintShare" to ("Create & Share Gift Card" to "பரிசு அட்டை உருவாக்கிப் பகிர்"),
+    "voucher.redeemTitle" to ("Redeem a Gift Code" to "பரிசுக் குறியீட்டைப் பயன்படுத்து"),
+    "voucher.codeHint" to ("SND-GIFT-XXXX" to "SND-GIFT-XXXX"),
+    "voucher.redeemBtn" to ("Redeem" to "பயன்படுத்து"),
+    "voucher.redeemedToast" to ("Redeemed {amount} Gift Card ({code})!" to "{amount} பரிசு அட்டை ({code}) சேர்க்கப்பட்டது!"),
+    "voucher.invalid" to ("Invalid or already redeemed gift code" to "தவறான அல்லது ஏற்கனவே பயன்படுத்திய குறியீடு"),
+    "voucher.shareBtn" to ("Share on WhatsApp" to "WhatsApp-ல் பகிர்"),
+
+    // #54 Real Ingredients & Sourcing Drawer
+    "sourcing.title" to ("Real Ingredients & TN Sourcing" to "உண்மையான மூலப்பொருட்கள் & தமிழ்நாடு கொள்முதல்"),
+    "sourcing.sub" to ("Tap to inspect kitchen provenance & oil transparency" to "சமையலறை மூலப்பொருட்கள் & எண்ணெய் விவரங்களைக் காண தட்டவும்"),
 )

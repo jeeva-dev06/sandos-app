@@ -112,4 +112,9 @@ interface SandosApi {
     @POST("$APP/stamps/claim") suspend fun claimStampReward(): com.sandos.app.data.features.StampClaimResponse
     @POST("$APP/box-qr/claim") suspend fun claimBoxQr(@Body body: com.sandos.app.data.features.BoxQrClaimBody): com.sandos.app.data.features.BoxQrClaimResponse
     @POST("$APP/taste-lab/vote") suspend fun voteTasteLab(@Body body: com.sandos.app.data.features.TasteLabVoteBody): com.sandos.app.data.features.TasteLabVoteResponse
+    @POST("$APP/lunch-subscriptions") suspend fun syncLunchSubscription(@Body body: com.sandos.app.data.features.LunchSubscriptionBody): com.sandos.app.data.features.LunchSubscriptionResponse
+    @POST("$APP/orders/{id}/settle-tab") suspend fun settleDineInTab(@Path("id") id: Int): com.sandos.app.data.features.SettleTabResponse
+    @GET("$APP/hygiene") suspend fun kitchenHygiene(@Query("store_code") storeCode: String?): com.sandos.app.data.features.HygieneProofResponse
+    @POST("$APP/vouchers/purchase") suspend fun purchaseGiftVoucher(@Body body: com.sandos.app.data.features.VoucherPurchaseBody): com.sandos.app.data.features.VoucherPurchaseResponse
+    @POST("$APP/vouchers/redeem") suspend fun redeemGiftVoucher(@Body body: com.sandos.app.data.features.VoucherRedeemBody): com.sandos.app.data.features.VoucherRedeemResponse
 }

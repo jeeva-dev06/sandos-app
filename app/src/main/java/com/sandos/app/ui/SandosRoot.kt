@@ -149,8 +149,16 @@ fun SandosRoot(
     val settings by deps.prefs.settings.collectAsState()
     val features by deps.featurePrefs.state.collectAsState()
     val isPip by inPipMode.collectAsState()
+    val rootContext = LocalContext.current
+    val basementLite = remember(features.basementLiteOverride, rootContext) {
+        val cm = rootContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val caps = runCatching { cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull()
+        val downKbps = caps?.linkDownstreamBandwidthKbps
+        val metered = cm?.isActiveNetworkMetered ?: false
+        com.sandos.app.domain.features.isBasementLiteActive(features.basementLiteOverride, downKbps, metered)
+    }
 
-    SandosTheme(settings.theme, settings.language, seniorSimpleMode = features.seniorSimpleMode) {
+    SandosTheme(settings.theme, settings.language, seniorSimpleMode = features.seniorSimpleMode, basementLite = basementLite) {
         val view = LocalView.current
         val dark = colors.isDark
         SideEffect {

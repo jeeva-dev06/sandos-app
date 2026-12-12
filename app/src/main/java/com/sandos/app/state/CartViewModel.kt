@@ -18,6 +18,7 @@ import com.sandos.app.domain.addLine
 import com.sandos.app.domain.FreebieView
 import com.sandos.app.domain.cartFreebie
 import com.sandos.app.domain.changeQuantity
+import com.sandos.app.domain.features.appendCurbsideNote
 import com.sandos.app.domain.features.mergeDeliveryInstructions
 import com.sandos.app.domain.freebieView
 import com.sandos.app.domain.previewTotal
@@ -59,6 +60,7 @@ data class CheckoutOptions(
     val addressId: Int? = null,
     val instructions: String = "",
     val payment: String? = null,
+    val bulkCatering: Boolean = false,
     /** Today's Offer the customer chose not to take. Any other offer is claimed automatically once earned. */
     val declinedOfferId: Int? = null,
 )
@@ -223,8 +225,12 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             useMealPackCredit = q.useMealPackCredit,
             addressId = o.addressId.takeIf { delivery },
             scheduledFor = scheduledFor(o.schedule, now),
-            deliveryInstructions = mergeDeliveryInstructions(o.instructions, o.separateVegBag, o.forSomeoneElse)
-                ?.takeIf { delivery || o.separateVegBag || o.forSomeoneElse },
+            deliveryInstructions = run {
+                val base = mergeDeliveryInstructions(o.instructions, o.separateVegBag, o.forSomeoneElse)
+                val withCurbside = appendCurbsideNote(base, settings.mode, deps.featurePrefs.value.curbsideVehicleTag)
+                val bulkPrefix = if (o.bulkCatering) "[Bulk Catering]" else null
+                listOfNotNull(bulkPrefix, withCurbside).joinToString(" · ").takeIf { it.isNotEmpty() }
+            },
             includeCutlery = o.cutlery,
             sauceOnSide = o.sauceOnSide,
             dipSelections = o.dips,

@@ -79,7 +79,14 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
                 first = false
                 val status = mutable.value.current?.status
                 if (status != null && status !in ACTIVE_STATUSES) break
-                delay(if (mutable.value.live) 30_000 else 8_000)
+                val lite = deps.featurePrefs.value.basementLiteOverride == true
+                val delayMs = when {
+                    mutable.value.live && lite -> 45_000L
+                    mutable.value.live -> 30_000L
+                    lite -> 15_000L
+                    else -> 8_000L
+                }
+                delay(delayMs)
             }
         }
     }
@@ -177,6 +184,54 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
                 body.use { source -> target.outputStream().use { source.byteStream().copyTo(it) } }
             }
             onReady(target)
+        }
+    }
+
+    /** #48 Requests final bill / settles an open Dine-In table tab with clean v4.4.1 fallback. */
+    fun settleDineInTab(orderId: Int, doneText: String) {
+        viewModelScope.safely(deps) {
+            runCatching { deps.api.settleDineInTab(orderId) }
+                .onFailure { deps.api.arrival(orderId, ArrivalBody("ARRIVED")) }
+            deps.featurePrefs.update { it.copy(dineInTabOrderId = null) }
+            refresh(orderId, reportErrors = false)
+            deps.notice.value = doneText
+        }
+    }
+
+    /** #51 Downloads every non-cancelled invoice PDF in the selected month into one ZIP bundle. */
+    fun exportMonthlyGstBundle(
+        orders: List<Order>,
+        targetZip: java.io.File,
+        onReady: (java.io.File, Int) -> Unit,
+        onFinished: () -> Unit = {},
+    ) {
+        if (orders.isEmpty()) {
+            onFinished()
+            return
+        }
+        viewModelScope.safely(deps, onError = { e ->
+            onFinished()
+            deps.notice.value = e.userMessage()
+        }) {
+            var count = 0
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                targetZip.parentFile?.mkdirs()
+                java.util.zip.ZipOutputStream(targetZip.outputStream().buffered()).use { zip ->
+                    orders.forEach { order ->
+                        val resp = runCatching { deps.api.invoice(order.id) }.getOrNull()
+                        val body = resp?.takeIf { it.isSuccessful }?.body()
+                        if (body != null) {
+                            val tokenClean = order.tokenNumber.removePrefix("#").replace(Regex("[^A-Za-z0-9_-]"), "")
+                            zip.putNextEntry(java.util.zip.ZipEntry("sandos-invoice-$tokenClean-${order.id}.pdf"))
+                            body.use { src -> src.byteStream().copyTo(zip) }
+                            zip.closeEntry()
+                            count++
+                        }
+                    }
+                }
+            }
+            onFinished()
+            if (count > 0) onReady(targetZip, count)
         }
     }
 }

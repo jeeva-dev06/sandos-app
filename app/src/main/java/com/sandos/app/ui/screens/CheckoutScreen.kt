@@ -51,9 +51,12 @@ import com.sandos.app.domain.pairingCartLine
 import com.sandos.app.ui.components.DirectSavingsStrip
 import com.sandos.app.ui.components.MicroBadge
 import com.sandos.app.ui.components.SmartPairingsRail
+import com.sandos.app.ui.features.BulkCateringCard
 import com.sandos.app.ui.features.CartNutritionBar
+import com.sandos.app.ui.features.CurbsidePickupCard
 import com.sandos.app.ui.features.DirectVsAggregatorCard
 import com.sandos.app.ui.features.ExactGapUpsellCard
+import com.sandos.app.ui.features.MealPlannerSheet
 import com.sandos.app.ui.features.PickContactChip
 import com.sandos.app.ui.features.RushHonestyBanner
 import com.sandos.app.ui.features.rememberContactPickerLauncher
@@ -162,6 +165,7 @@ fun CheckoutScreen(app: AppModel) {
     val signedIn by app.deps.signedIn.collectAsState()
     var showCoupons by remember { mutableStateOf(false) }
     var showAddresses by remember { mutableStateOf(false) }
+    var showMealPlanner by remember { mutableStateOf(false) }
     var upsellDish by remember { mutableStateOf<MenuItem?>(null) }
     val now = rememberNow()
     val c = colors
@@ -264,6 +268,11 @@ fun CheckoutScreen(app: AppModel) {
                 Field(settings.tableNumber, { v -> app.prefs.update { it.copy(tableNumber = v.take(10)) } }, t("checkout.table"))
             }
         }
+        if (mode == "SELF_PICKUP") {
+            CurbsidePickupCard(features.curbsideVehicleTag) { tag ->
+                app.deps.featurePrefs.update { it.copy(curbsideVehicleTag = tag) }
+            }
+        }
 
         if (freebie != null) FreebieUnlockCard(app, freebie)
 
@@ -338,6 +347,14 @@ fun CheckoutScreen(app: AppModel) {
         if (features.gymNutritionMode && cart.lines.isNotEmpty()) {
             CartNutritionBar(cart.lines, app.items())
         }
+        BulkCateringCard(
+            totalQty = cart.lines.sumOf { it.quantity },
+            subtotal = currentSubtotal,
+            enabled = o.bulkCatering,
+            onToggle = { on ->
+                app.cart.setOptions { it.copy(bulkCatering = on, gstInvoice = if (on) true else it.gstInvoice) }
+            },
+        )
         DirectVsAggregatorCard(quote, previewTotal(cart.lines))
         val handoffContext = LocalContext.current
         buildSharedCartLink(store?.code, cart.lines)?.let { sharedLink ->
@@ -369,7 +386,9 @@ fun CheckoutScreen(app: AppModel) {
         }
 
         SandosCard {
-            CardHeader(Icons.Rounded.Schedule, t("checkout.when"))
+            CardHeader(Icons.Rounded.Schedule, t("checkout.when"), trailing = {
+                TextAction(t("planner.openBtn"), { showMealPlanner = true })
+            })
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(t("checkout.asap"), o.schedule == Schedule.Asap, { app.cart.setOptions { it.copy(schedule = Schedule.Asap) } }, snooze == null)
                 SCHEDULE_OFFSETS.forEach { mins ->
@@ -535,6 +554,14 @@ fun CheckoutScreen(app: AppModel) {
         }
     }
     upsellDish?.let { item -> DishSheet(app, item, onDismiss = { upsellDish = null }) }
+    if (showMealPlanner) {
+        MealPlannerSheet(
+            snoozeUntil = snooze?.until,
+            selectedInstant = (o.schedule as? Schedule.At)?.time,
+            onSelect = { slot -> app.cart.setOptions { it.copy(schedule = slot) } },
+            onDismiss = { showMealPlanner = false },
+        )
+    }
 }
 
 /** Loyalty points are credited once the order is completed, never at checkout. */

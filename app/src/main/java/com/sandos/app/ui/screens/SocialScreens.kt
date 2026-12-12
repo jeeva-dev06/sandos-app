@@ -88,6 +88,9 @@ import com.sandos.app.ui.features.BirthdayTreatBanner
 import com.sandos.app.ui.features.ContinueOnDeviceCard
 import com.sandos.app.ui.features.DigitalStampCard
 import com.sandos.app.ui.features.EcoImpactCard
+import com.sandos.app.ui.features.GiftVouchersSection
+import com.sandos.app.ui.features.OfficeLunchSheet
+import com.sandos.app.ui.features.OfficeLunchSummaryCard
 import com.sandos.app.ui.features.PickContactChip
 import com.sandos.app.ui.features.QrConverterSheet
 import com.sandos.app.ui.features.TasteLabCard
@@ -341,6 +344,7 @@ fun RewardsScreen(app: AppModel, referralCode: String?) {
     val language = LocalLanguage.current
     var code by rememberSaveable { mutableStateOf(referralCode.orEmpty()) }
     var showQr by remember { mutableStateOf(false) }
+    var showLunchSheet by remember { mutableStateOf(false) }
     LaunchedEffect(signedIn) {
         app.rewards.load()
         if (signedIn && ordersState.orders.isEmpty()) app.orders.load()
@@ -409,6 +413,8 @@ fun RewardsScreen(app: AppModel, referralCode: String?) {
         }
         TasteLabCard(app, account.me?.loyaltyTier)
         EcoImpactCard(features.ecoOrdersSaved)
+        OfficeLunchSummaryCard(app) { showLunchSheet = true }
+        GiftVouchersSection(app)
         if (rewards != null) {
             SandosCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -484,5 +490,8 @@ fun RewardsScreen(app: AppModel, referralCode: String?) {
     }
     if (showQr) {
         QrConverterSheet(app) { showQr = false }
+    }
+    if (showLunchSheet) {
+        OfficeLunchSheet(app) { showLunchSheet = false }
     }
 }

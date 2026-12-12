@@ -139,12 +139,18 @@ import com.sandos.app.ui.theme.t
 import com.sandos.app.i18n.tr
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WbSunny
 import com.sandos.app.ui.features.BiometricVerifyRow
 import com.sandos.app.ui.features.EcoImpactCard
+import com.sandos.app.ui.features.OfficeLunchSheet
+import com.sandos.app.ui.features.OfficeLunchSummaryCard
 
 @Composable
 fun SignInPrompt(app: AppModel) {
@@ -265,6 +271,8 @@ fun ProfileScreen(app: AppModel) {
     var showServer by remember { mutableStateOf(false) }
     var showDietPassport by remember { mutableStateOf(false) }
     var showBirthdaySheet by remember { mutableStateOf(false) }
+    var showLunchSheet by remember { mutableStateOf(false) }
+    var showCurbsideSheet by remember { mutableStateOf(false) }
     val (dietPrefs, _) = activeDietaryPrefs(app)
     LaunchedEffect(signedIn) { app.account.load() }
     val me = account.me
@@ -317,6 +325,7 @@ fun ProfileScreen(app: AppModel) {
             }
         }
         EcoImpactCard(features.ecoOrdersSaved)
+        OfficeLunchSummaryCard(app) { showLunchSheet = true }
         SettingsGroup(t("profile.preferences")) {
             val dietSummary = buildList {
                 if (dietPrefs.isNotEmpty()) add(dietPrefs.joinToString(" · ") { tr(language, "diet.tag.$it") })
@@ -381,6 +390,47 @@ fun ProfileScreen(app: AppModel) {
             BiometricVerifyRow(features.biometricLockEnabled) { on ->
                 app.deps.featurePrefs.update { it.copy(biometricLockEnabled = on) }
             }
+            SettingsRow(
+                Icons.Rounded.DirectionsCar,
+                t("curbside.title"),
+                subtitle = features.curbsideVehicleTag.ifBlank { t("curbside.hint") },
+                tint = c.accent,
+                onClick = { showCurbsideSheet = true },
+            )
+            SettingsRow(
+                Icons.Rounded.NightsStay,
+                t("nightOwl.demoTitle"),
+                subtitle = t("nightOwl.demoSub"),
+                tint = c.amber,
+                badge = c.amberTint,
+                onClick = { app.deps.featurePrefs.update { it.copy(nightOwlDemoMode = !it.nightOwlDemoMode) } },
+                trailing = { ThemeSwitch(features.nightOwlDemoMode) { on -> app.deps.featurePrefs.update { it.copy(nightOwlDemoMode = on) } } },
+            )
+            SettingsRow(
+                Icons.Rounded.WbSunny,
+                t("weather.profileTitle"),
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(null to t("weather.modeAuto"), "HOT" to t("weather.modeHot"), "RAINY" to t("weather.modeRainy")).forEach { (ov, lbl) ->
+                            Chip(lbl, features.weatherOverride == ov, { app.deps.featurePrefs.update { it.copy(weatherOverride = ov) } }, height = 28.dp)
+                        }
+                    }
+                },
+            )
+            SettingsRow(
+                Icons.Rounded.SignalCellularAlt,
+                t("lite.profileTitle"),
+                subtitle = t("lite.profileSub"),
+                tint = c.amber,
+                badge = c.amberTint,
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(null to t("weather.modeAuto"), true to t("lite.on"), false to t("lite.off")).forEach { (ov, lbl) ->
+                            Chip(lbl, features.basementLiteOverride == ov, { app.deps.featurePrefs.update { it.copy(basementLiteOverride = ov) } }, height = 28.dp)
+                        }
+                    }
+                },
+            )
             SettingsRow(Icons.Rounded.Translate, t("profile.language"), trailing = { LanguagePill(app) })
             SettingsRow(Icons.Rounded.DarkMode, t("profile.darkMode"), tint = c.ink, badge = c.cardSunken, onClick = {
                 app.prefs.update { it.copy(theme = if (c.isDark) "light" else "dark") }
@@ -443,6 +493,21 @@ fun ProfileScreen(app: AppModel) {
                 app.deps.notice.value = savedText
                 showBirthdaySheet = false
             }, enabled = validDate)
+        }
+    }
+    if (showLunchSheet) {
+        OfficeLunchSheet(app) { showLunchSheet = false }
+    }
+    if (showCurbsideSheet) {
+        var vehicle by remember(features.curbsideVehicleTag) { mutableStateOf(features.curbsideVehicleTag) }
+        Sheet({ showCurbsideSheet = false }) {
+            Text(t("curbside.title"), style = MaterialTheme.typography.titleLarge)
+            Field(vehicle, { vehicle = it.take(48) }, t("curbside.hint"))
+            PrimaryButton(t("profile.save"), {
+                app.deps.featurePrefs.update { it.copy(curbsideVehicleTag = vehicle.trim()) }
+                app.deps.notice.value = savedText
+                showCurbsideSheet = false
+            })
         }
     }
 }

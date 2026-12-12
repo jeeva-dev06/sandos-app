@@ -190,16 +190,27 @@ import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.components.shimmer
 import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.features.AllergenHardLockDialog
+import com.sandos.app.ui.features.BasementLiteBanner
 import com.sandos.app.ui.features.BirthdayTreatBanner
 import com.sandos.app.ui.features.CartNutritionBar
 import com.sandos.app.ui.features.DishStoryModal
 import com.sandos.app.ui.features.ExpressReadyStrip
+import com.sandos.app.ui.features.HappyHourShelf
+import com.sandos.app.ui.features.KitchenHygieneSheet
 import com.sandos.app.ui.features.MoodPickerStrip
+import com.sandos.app.ui.features.NightOwlBoxBanner
 import com.sandos.app.ui.features.QrConverterSheet
 import com.sandos.app.ui.features.RushHonestyBanner
 import com.sandos.app.ui.features.SlideToReorderSheet
+import com.sandos.app.ui.features.WeatherHeroShelf
 import com.sandos.app.ui.features.activeDietaryPrefs
 import com.sandos.app.ui.features.claimBirthdayTreat
+import com.sandos.app.domain.IST
+import com.sandos.app.domain.features.isHappyHourWindow
+import com.sandos.app.domain.features.isNightOwlWindow
+import com.sandos.app.domain.features.resolveWeatherMood
+import com.sandos.app.ui.theme.LocalBasementLite
+import java.time.ZonedDateTime
 import com.sandos.app.ui.ratingLabel
 import com.sandos.app.ui.searchHints
 import com.sandos.app.ui.shortBranchName
@@ -272,10 +283,13 @@ fun HomeScreen(app: AppModel) {
     var showTodaysOffer by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
+    var showHygiene by remember { mutableStateOf(false) }
+    val basementLite = LocalBasementLite.current
     val personal by app.personal.state.collectAsState()
     val features by app.deps.featurePrefs.state.collectAsState()
     val (dietaryPrefs, _) = activeDietaryPrefs(app)
     val now = rememberNow()
+    val nowIst = remember(now) { ZonedDateTime.ofInstant(now, IST) }
     val clipboard = LocalClipboardManager.current
 
     val quickAction by app.quickAction.collectAsState()
@@ -368,6 +382,25 @@ fun HomeScreen(app: AppModel) {
                         )
                     }
                 }
+                if (basementLite) {
+                    item(key = "basement-lite") {
+                        BasementLiteBanner { app.deps.featurePrefs.update { it.copy(basementLiteOverride = false) } }
+                    }
+                }
+                val tabOrderId = features.dineInTabOrderId
+                if (tabOrderId != null && cart.lines.isNotEmpty() && settings.mode == "DINE_IN") {
+                    item(key = "active-tab-banner") {
+                        SandosCard(
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            color = colors.accentTint,
+                            border = colors.accent.copy(alpha = 0.35f),
+                            padding = 12.dp,
+                            onClick = { app.cart.addToOrder(tabOrderId) { app.go(Routes.tracker(tabOrderId)) } },
+                        ) {
+                            Text(t("tab.sendCurrentCart"), style = MaterialTheme.typography.titleSmall, color = colors.accent)
+                        }
+                    }
+                }
                 val bdayActive = isBirthdayWeek(features.birthMonth, features.birthDay) && features.birthdayTreatClaimedYear != LocalDate.now().year
                 if (bdayActive) {
                     item(key = "birthday-treat") {
@@ -444,6 +477,41 @@ fun HomeScreen(app: AppModel) {
                             ExpressReadyStrip(app, expressItems, store, catalog, features.truePriceMode) { dish = it }
                         }
                     }
+                    if (menu.query.isBlank() && menu.selectedMood == null) {
+                        val weatherMood = resolveWeatherMood(nowIst, features.weatherOverride, features.rainDemoMode)
+                        item(key = "weather-shelf") {
+                            WeatherHeroShelf(
+                                app = app,
+                                items = catalog.items,
+                                mood = weatherMood,
+                                override = features.weatherOverride,
+                                truePriceMode = features.truePriceMode,
+                                onSetOverride = { ov -> app.deps.featurePrefs.update { it.copy(weatherOverride = ov) } },
+                                onOpenDish = { dish = it },
+                            )
+                        }
+                        if (isHappyHourWindow(nowIst, store?.liveKitchenLoad, catalog.offers)) {
+                            item(key = "happy-hour") {
+                                HappyHourShelf(app, catalog.items, features.truePriceMode) { dish = it }
+                            }
+                        }
+                        val closingHour = catalog.daypartContext?.closingHourIst ?: 23
+                        if (isNightOwlWindow(closingHour, nowIst, features.nightOwlDemoMode)) {
+                            item(key = "night-owl") {
+                                NightOwlBoxBanner(app, catalog.items) { lead, boxPrice ->
+                                    app.addToCart(
+                                        CartLine(
+                                            menuItemId = lead.id,
+                                            name = lead.name,
+                                            isVeg = lead.isVeg,
+                                            unitPrice = boxPrice,
+                                            itemTag = "Night Owl 35% Off",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 // Only present while the merchant runs an offer: switched off, it leaves no gap behind.
                 if (todaysOffer != null) {
@@ -510,15 +578,21 @@ fun HomeScreen(app: AppModel) {
                     }
                 }
                 val fssai = store?.fssaiLicense ?: menu.config?.legal?.fssaiLicense
-                if (fssai != null) {
+                if (fssai != null || store != null) {
                     item(key = "fssai") {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                            Modifier.fillMaxWidth().clickable { showHygiene = true }.padding(horizontal = 16.dp, vertical = 18.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(16.dp))
-                            Text(t("home.fssai", "n" to fssai), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = colors.veg, modifier = Modifier.size(16.dp))
+                            Text(
+                                fssai?.let { t("home.fssai", "n" to it) } ?: t("hygiene.title"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkMuted,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MicroBadge(t("hygiene.badge", "score" to 99), colors.veg, colors.vegTint)
                         }
                     }
                 }
@@ -564,6 +638,7 @@ fun HomeScreen(app: AppModel) {
     if (showBranches) BranchSheet(app) { showBranches = false }
     if (showNotifications) NotificationsSheet(app, now, applyOffer) { showNotifications = false }
     if (showQr) QrConverterSheet(app) { showQr = false }
+    if (showHygiene) KitchenHygieneSheet(app, store, menu.config?.legal?.fssaiLicense) { showHygiene = false }
     dish?.let { item -> DishSheet(app, item, onDismiss = { dish = null }) }
     if (showCombo) VisualComboStudioSheet(app) { showCombo = false }
     if (showVoice) VoiceOrderSheet(app) { showVoice = false }

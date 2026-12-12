@@ -78,6 +78,7 @@ val DarkColors = SandosColors(
 
 val LocalColors = staticCompositionLocalOf { LightColors }
 val LocalLanguage = staticCompositionLocalOf { "en" }
+val LocalBasementLite = staticCompositionLocalOf { false }
 
 /** Translated copy for the current language. */
 @Composable
@@ -129,6 +130,7 @@ fun SandosTheme(
     themeSetting: String,
     language: String,
     seniorSimpleMode: Boolean = false,
+    basementLite: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeSetting) {
@@ -156,6 +158,7 @@ fun SandosTheme(
     CompositionLocalProvider(
         LocalColors provides c,
         LocalLanguage provides language,
+        LocalBasementLite provides basementLite,
         LocalDensity provides effectiveDensity,
     ) {
         MaterialTheme(colorScheme = scheme, typography = SandosType, content = content)
