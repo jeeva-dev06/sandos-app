@@ -63,6 +63,7 @@ interface SandosApi {
     @GET("$APP/addresses") suspend fun addresses(): AddressesResponse
     @POST("$APP/addresses") suspend fun addAddress(@Body body: AddressBody): AddressResponse
     @PATCH("$APP/addresses/{id}") suspend fun updateAddress(@Path("id") id: Int, @Body body: AddressBody): AddressResponse
+    @PATCH("$APP/addresses/{id}") suspend fun updateAddressFields(@Path("id") id: Int, @Body body: kotlinx.serialization.json.JsonObject): AddressResponse
     @DELETE("$APP/addresses/{id}") suspend fun deleteAddress(@Path("id") id: Int): Response<ResponseBody>
 
     @GET("$APP/favorites") suspend fun favorites(): FavoritesResponse

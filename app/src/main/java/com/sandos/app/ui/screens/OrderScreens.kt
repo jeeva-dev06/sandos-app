@@ -336,7 +336,7 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
             }
         }
 
-        SplitBillButton(app) { app.deps.api.orderSplit(order.id) }
+        SplitBillButton(app, paymentMethod = order.paymentMethod) { app.deps.api.orderSplit(order.id) }
 
         val pin = order.deliveryPin
         if (active && delivery && pin != null) {

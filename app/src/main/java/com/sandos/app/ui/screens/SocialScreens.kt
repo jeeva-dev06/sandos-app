@@ -113,7 +113,9 @@ fun GroupScreen(app: AppModel) {
     Page(t("group.title"), app.back) {
         Field(settings.participantName, app.group::setName, t("group.name"), icon = Icons.Rounded.Person)
         val cart = state.cart
-        state.code?.takeIf { cart != null }?.let { room -> SplitBillButton(app) { app.deps.api.groupSplit(room) } }
+        state.code?.takeIf { cart != null }?.let { room ->
+            SplitBillButton(app, paymentMethod = state.result?.order?.paymentMethod) { app.deps.api.groupSplit(room) }
+        }
         if (state.code == null || cart == null) {
             SandosCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

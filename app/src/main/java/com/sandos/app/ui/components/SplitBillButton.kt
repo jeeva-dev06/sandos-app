@@ -16,7 +16,12 @@ import kotlinx.coroutines.launch
 
 /** Loads a bill split on demand and shows it in [GroupUpiSplitSheet]; a backend without the endpoint just says so. */
 @Composable
-fun SplitBillButton(app: AppModel, modifier: Modifier = Modifier.fillMaxWidth(), loader: suspend () -> GroupSplit) {
+fun SplitBillButton(
+    app: AppModel,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    paymentMethod: String? = null,
+    loader: suspend () -> GroupSplit,
+) {
     val scope = rememberCoroutineScope()
     var split by remember { mutableStateOf<GroupSplit?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -42,5 +47,5 @@ fun SplitBillButton(app: AppModel, modifier: Modifier = Modifier.fillMaxWidth(),
         modifier,
         enabled = !loading,
     )
-    split?.let { GroupUpiSplitSheet(app, it) { split = null } }
+    split?.let { GroupUpiSplitSheet(app, it, paymentMethod = paymentMethod) { split = null } }
 }

@@ -12,6 +12,7 @@ import com.sandos.app.data.MeUpdate
 import com.sandos.app.data.OtpRequest
 import com.sandos.app.data.OtpVerify
 import com.sandos.app.data.RefreshBody
+import com.sandos.app.data.SandosJson
 import com.sandos.app.data.SavedCreation
 import com.sandos.app.data.orThrow
 import com.sandos.app.data.statusCode
@@ -20,6 +21,9 @@ import com.sandos.app.domain.Validate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 data class AccountState(
     val me: Me? = null,
@@ -117,8 +121,17 @@ class AccountViewModel(private val deps: Deps) : ViewModel() {
         }
     }
 
-    fun saveAddress(id: Int?, body: AddressBody, onSaved: (Address) -> Unit) = run {
-        val saved = if (id == null) deps.api.addAddress(body).address else deps.api.updateAddress(id, body).address
+    fun saveAddress(id: Int?, body: AddressBody, clearPin: Boolean = false, onSaved: (Address) -> Unit) = run {
+        val saved = when {
+            id == null -> deps.api.addAddress(body).address
+            clearPin && body.lat == null && body.lng == null -> {
+                val fields = SandosJson.encodeToJsonElement(AddressBody.serializer(), body).jsonObject.toMutableMap()
+                fields["lat"] = JsonNull
+                fields["lng"] = JsonNull
+                deps.api.updateAddressFields(id, JsonObject(fields)).address
+            }
+            else -> deps.api.updateAddress(id, body).address
+        }
         val all = deps.api.addresses().addresses
         mutable.update { it.copy(addresses = all) }
         onSaved(saved)

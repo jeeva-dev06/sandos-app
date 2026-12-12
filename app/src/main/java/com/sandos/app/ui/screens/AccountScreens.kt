@@ -1,5 +1,8 @@
 package com.sandos.app.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.sandos.app.ui.components.LifetimeSavingsCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -8,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CardMembership
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -47,6 +53,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PinDrop
@@ -68,6 +75,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -99,6 +107,7 @@ import com.sandos.app.domain.quantityOf
 import com.sandos.app.domain.rupees
 import com.sandos.app.i18n.plural
 import com.sandos.app.ui.AppModel
+import com.sandos.app.ui.LocationOutcome
 import com.sandos.app.ui.Routes
 import com.sandos.app.ui.components.Chip
 import com.sandos.app.ui.components.EmptyState
@@ -119,6 +128,8 @@ import com.sandos.app.ui.components.ToggleRow
 import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.dial
 import com.sandos.app.ui.email
+import com.sandos.app.ui.fetchCurrentLocation
+import com.sandos.app.ui.hasLocationPermission
 import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.numeric
@@ -389,6 +400,7 @@ fun AddressList(app: AppModel, selectedId: Int? = null, onPick: ((Address) -> Un
 @Composable
 private fun AddressEditor(app: AppModel, address: Address?, onDone: (Address?) -> Unit) {
     val account by app.account.state.collectAsState()
+    val context = LocalContext.current
     val c = colors
     var label by remember { mutableStateOf(address?.label ?: "Home") }
     var name by remember { mutableStateOf(address?.recipientName ?: account.me?.name.orEmpty()) }
@@ -398,17 +410,67 @@ private fun AddressEditor(app: AppModel, address: Address?, onDone: (Address?) -
     var landmark by remember { mutableStateOf(address?.landmark.orEmpty()) }
     var city by remember { mutableStateOf(address?.city.orEmpty()) }
     var pincode by remember { mutableStateOf(address?.pincode.orEmpty()) }
+    var lat by remember { mutableStateOf(address?.lat) }
+    var lng by remember { mutableStateOf(address?.lng) }
+    var locating by remember { mutableStateOf(false) }
+    var locationNotice by remember { mutableStateOf<String?>(null) }
+    var cancelLocate by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isDefault by remember { mutableStateOf(address?.isDefault ?: false) }
     var presets by remember { mutableStateOf(address?.deliveryPresets?.toSet() ?: emptySet()) }
     val valid = name.isNotBlank() && Validate.phone(phone) && line1.trim().length >= 3 && city.trim().length >= 2 && Validate.pincode(pincode)
 
+    val deniedText = t("address.locationDenied")
+    val gpsOffText = t("address.gpsOff")
+    val unavailableText = t("address.locationUnavailable")
+
+    DisposableEffect(Unit) {
+        onDispose { cancelLocate?.invoke() }
+    }
+
+    val captureLocation = {
+        locationNotice = null
+        locating = true
+        cancelLocate?.invoke()
+        cancelLocate = fetchCurrentLocation(context) { outcome ->
+            locating = false
+            cancelLocate = null
+            when (outcome) {
+                is LocationOutcome.Found -> {
+                    lat = outcome.lat
+                    lng = outcome.lng
+                }
+                LocationOutcome.LocationOff -> locationNotice = gpsOffText
+                LocationOutcome.Unavailable -> locationNotice = unavailableText
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) {
+            captureLocation()
+        } else {
+            locating = false
+            locationNotice = deniedText
+        }
+    }
+
     Sheet({ onDone(null) }, footer = {
         PrimaryButton(t("profile.save"), {
             val body = AddressBody(
-                label, name.trim(), phone, line1.trim(), line2.trim().ifEmpty { null }, landmark.trim().ifEmpty { null },
-                city.trim(), pincode, isDefault, DELIVERY_PRESETS.filter { it in presets },
+                label = label,
+                recipientName = name.trim(),
+                recipientPhone = phone,
+                addressLine1 = line1.trim(),
+                addressLine2 = line2.trim().ifEmpty { null },
+                landmark = landmark.trim().ifEmpty { null },
+                city = city.trim(),
+                pincode = pincode,
+                isDefault = isDefault,
+                deliveryPresets = DELIVERY_PRESETS.filter { it in presets },
+                lat = lat,
+                lng = lng,
             )
-            app.account.saveAddress(address?.id, body) { onDone(it) }
+            val clearPin = address != null && (address.lat != null || address.lng != null) && lat == null && lng == null
+            app.account.saveAddress(address?.id, body, clearPin = clearPin) { onDone(it) }
         }, enabled = valid && !account.busy)
     }) {
         Text(t(if (address == null) "address.new" else "address.edit"), style = MaterialTheme.typography.titleLarge)
@@ -423,6 +485,67 @@ private fun AddressEditor(app: AppModel, address: Address?, onDone: (Address?) -
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Field(city, { city = it.take(80) }, t("address.city"), Modifier.weight(1f), icon = Icons.Rounded.LocationCity)
             Field(pincode, { pincode = it.filter(Char::isDigit).take(6) }, t("address.pincode"), Modifier.weight(1f), keyboard = KeyboardType.Number, icon = Icons.Rounded.PinDrop)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(
+                text = t(if (locating) "address.locating" else "address.useCurrentLocation"),
+                selected = lat != null && lng != null,
+                onClick = {
+                    if (hasLocationPermission(context)) {
+                        captureLocation()
+                    } else {
+                        permissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ),
+                        )
+                    }
+                },
+                enabled = !locating,
+                icon = Icons.Rounded.MyLocation,
+            )
+            if (lat != null && lng != null) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.vegTint)
+                        .border(1.dp, c.veg.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = c.veg, modifier = Modifier.size(16.dp))
+                    Text(t("address.pinAttached"), style = MaterialTheme.typography.labelMedium, color = c.veg, modifier = Modifier.weight(1f))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                lat = null
+                                lng = null
+                                locationNotice = null
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = t("address.removePin"), tint = c.veg, modifier = Modifier.size(14.dp))
+                        Text(t("address.removePin"), style = MaterialTheme.typography.labelSmall, color = c.veg)
+                    }
+                }
+            }
+            locationNotice?.let { msg ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.amberTint)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = c.amber, modifier = Modifier.size(16.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = c.amber, modifier = Modifier.weight(1f))
+                }
+            }
         }
         SectionTitle(t("address.presets"))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

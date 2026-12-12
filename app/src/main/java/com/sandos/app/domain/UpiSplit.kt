@@ -54,6 +54,21 @@ fun shareMessage(split: GroupSplit, language: String): String {
     return if (body.isEmpty()) header else header + "\n\n" + body
 }
 
+/** Whether the order for this bill split has actually been paid (`is_paid` or `payment_status == "PAID"`). */
+fun isHostBillPaid(split: GroupSplit): Boolean =
+    split.isPaid || split.paymentStatus.equals("PAID", ignoreCase = true)
+
+/** String key for the host share's payment status label: paid vs pay-on-delivery vs general unpaid. */
+fun hostStatusKey(split: GroupSplit, paymentMethod: String? = null): String = when {
+    isHostBillPaid(split) -> "split.hostPaid"
+    paymentMethod.equals("COD", ignoreCase = true) -> "split.hostPayOnDelivery"
+    else -> "split.hostUnpaid"
+}
+
+/** Localised host share payment label (`Paid the bill` / `To pay on delivery` / `Bill unpaid`). */
+fun hostStatusLabel(split: GroupSplit, language: String, paymentMethod: String? = null): String =
+    tr(language, hostStatusKey(split, paymentMethod))
+
 /** Builds a split from the v4.2 group cart and its split summary (no tax/fee breakdown, no payee). */
 fun fromLegacy(cart: GroupCart, splitSummary: List<SplitShare>): GroupSplit {
     val itemsByName = cart.participants.associateBy { it.participantName }

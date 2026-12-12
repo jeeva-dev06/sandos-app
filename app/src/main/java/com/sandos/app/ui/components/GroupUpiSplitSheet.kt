@@ -27,6 +27,8 @@ import com.sandos.app.data.SandosApi
 import com.sandos.app.data.SplitPart
 import com.sandos.app.data.statusCode
 import com.sandos.app.domain.fromLegacy
+import com.sandos.app.domain.hostStatusLabel
+import com.sandos.app.domain.isHostBillPaid
 import com.sandos.app.domain.payLinkFor
 import com.sandos.app.domain.rupees
 import com.sandos.app.domain.shareMessage
@@ -67,11 +69,13 @@ private fun Context.launch(intent: Intent): Boolean = try {
 
 /** One card per participant, a 1-tap UPI payment for each non-host, and a WhatsApp share of the whole split. */
 @Composable
-fun GroupUpiSplitSheet(app: AppModel, split: GroupSplit, onDismiss: () -> Unit) {
+fun GroupUpiSplitSheet(app: AppModel, split: GroupSplit, paymentMethod: String? = null, onDismiss: () -> Unit) {
     val c = colors
     val context = LocalContext.current
     val language = LocalLanguage.current
     val notice = app.deps.notice
+    val hostPaid = isHostBillPaid(split)
+    val hostStatus = hostStatusLabel(split, language, paymentMethod)
 
     fun pay(link: String) {
         if (!context.launch(Intent(Intent.ACTION_VIEW, Uri.parse(link)))) notice.value = tr(language, "split.noUpi")
@@ -98,13 +102,27 @@ fun GroupUpiSplitSheet(app: AppModel, split: GroupSplit, onDismiss: () -> Unit) 
         footer = { PrimaryButton(t("split.share"), onClick = ::shareOnWhatsApp, icon = Icons.Rounded.Share) },
     ) {
         split.shares.forEach { share ->
-            ShareCard(share, payLink = payLinkFor(share, split), payee = split.payeeName, onPay = ::pay)
+            ShareCard(
+                share = share,
+                hostStatus = hostStatus,
+                hostPaid = hostPaid,
+                payLink = payLinkFor(share, split),
+                payee = split.payeeName,
+                onPay = ::pay,
+            )
         }
     }
 }
 
 @Composable
-private fun ShareCard(share: SplitPart, payLink: String?, payee: String, onPay: (String) -> Unit) {
+private fun ShareCard(
+    share: SplitPart,
+    hostStatus: String,
+    hostPaid: Boolean,
+    payLink: String?,
+    payee: String,
+    onPay: (String) -> Unit,
+) {
     val c = colors
     SandosCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -128,7 +146,7 @@ private fun ShareCard(share: SplitPart, payLink: String?, payee: String, onPay: 
         if (share.discountShare > 0) AmountRow(t("split.discount"), "−" + rupees(share.discountShare), c.veg)
         AmountRow(t("split.total"), rupees(share.total), strong = true)
         if (share.isHost) {
-            Text(t("split.hostPaid"), style = MaterialTheme.typography.labelMedium, color = c.inkMuted)
+            Text(hostStatus, style = MaterialTheme.typography.labelMedium, color = if (hostPaid) c.veg else c.amber)
         } else if (payLink != null) {
             PrimaryButton(
                 t("split.payUpi") + " · " + rupees(share.total), onClick = { onPay(payLink) },

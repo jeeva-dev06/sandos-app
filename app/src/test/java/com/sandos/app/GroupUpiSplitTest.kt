@@ -4,11 +4,14 @@ import com.sandos.app.data.GroupCart
 import com.sandos.app.data.GroupLine
 import com.sandos.app.data.GroupParticipant
 import com.sandos.app.data.GroupSplit
+import com.sandos.app.data.SandosJson
 import com.sandos.app.data.SplitLine
 import com.sandos.app.data.SplitPart
 import com.sandos.app.data.SplitShare
 import com.sandos.app.domain.FreebieStage
 import com.sandos.app.domain.fromLegacy
+import com.sandos.app.domain.hostStatusLabel
+import com.sandos.app.domain.isHostBillPaid
 import com.sandos.app.domain.payLinkFor
 import com.sandos.app.domain.shareMessage
 import com.sandos.app.domain.sharesReconcile
@@ -132,5 +135,47 @@ class GroupUpiSplitTest {
         assertFalse(shouldCelebrate(FreebieStage.UNLOCKED, FreebieStage.CLAIMED))
         assertFalse(shouldCelebrate(FreebieStage.IDLE, FreebieStage.UNLOCKED))
         assertFalse(shouldCelebrate(FreebieStage.LOCKED, FreebieStage.LOCKED))
+    }
+
+    @Test fun groupSplitParsesBackendPaymentStateFields() {
+        val unpaid = SandosJson.decodeFromString(
+            GroupSplit.serializer(),
+            """{"code":"SND-ABC123","order_id":9,"grand_total":240.0,"payee_name":"Sandos","is_paid":false,"payment_status":"UNPAID","shares":[]}""",
+        )
+        assertFalse(unpaid.isPaid)
+        assertEquals("UNPAID", unpaid.paymentStatus)
+        assertFalse(isHostBillPaid(unpaid))
+
+        val paid = SandosJson.decodeFromString(
+            GroupSplit.serializer(),
+            """{"code":"SND-ABC123","order_id":9,"grand_total":240.0,"payee_name":"Sandos","is_paid":true,"payment_status":"PAID","shares":[]}""",
+        )
+        assertTrue(paid.isPaid)
+        assertEquals("PAID", paid.paymentStatus)
+        assertTrue(isHostBillPaid(paid))
+
+        val legacyOmitted = SandosJson.decodeFromString(
+            GroupSplit.serializer(),
+            """{"code":"SND-ABC123","grand_total":240.0,"payee_name":"Sandos","shares":[]}""",
+        )
+        assertFalse(legacyOmitted.isPaid)
+        assertEquals("UNPAID", legacyOmitted.paymentStatus)
+        assertFalse(isHostBillPaid(legacyOmitted))
+    }
+
+    @Test fun hostStatusLabelReflectsPaidVsUnpaidInEnglishAndTamil() {
+        val paidSplit = GroupSplit(isPaid = true, paymentStatus = "PAID")
+        assertEquals("Paid the bill", hostStatusLabel(paidSplit, "en", "ONLINE_UPI"))
+        assertEquals("பில் செலுத்தியவர்", hostStatusLabel(paidSplit, "ta", "ONLINE_UPI"))
+        assertEquals("Paid the bill", hostStatusLabel(paidSplit, "en", "COD"))
+        assertEquals("பில் செலுத்தியவர்", hostStatusLabel(paidSplit, "ta", "COD"))
+
+        val unpaidSplit = GroupSplit(isPaid = false, paymentStatus = "UNPAID")
+        assertEquals("To pay on delivery", hostStatusLabel(unpaidSplit, "en", "COD"))
+        assertEquals("டெலிவரியில் செலுத்த வேண்டும்", hostStatusLabel(unpaidSplit, "ta", "COD"))
+        assertEquals("Bill unpaid", hostStatusLabel(unpaidSplit, "en", "PAY_AT_PICKUP"))
+        assertEquals("பில் செலுத்தப்படவில்லை", hostStatusLabel(unpaidSplit, "ta", "PAY_AT_PICKUP"))
+        assertEquals("Bill unpaid", hostStatusLabel(unpaidSplit, "en", null))
+        assertEquals("பில் செலுத்தப்படவில்லை", hostStatusLabel(unpaidSplit, "ta", null))
     }
 }

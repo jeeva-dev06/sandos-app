@@ -1,7 +1,11 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.sandos.app.data
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 /*
  * v2.2 wire models, matching backend v4.3 (`app/schemas/v43.py`): response keys are snake_case and
@@ -179,6 +183,8 @@ data class GroupSplit(
     @SerialName("grand_total") val grandTotal: Double = 0.0,
     @SerialName("payee_vpa") val payeeVpa: String? = null,
     @SerialName("payee_name") val payeeName: String = "",
+    @SerialName("is_paid") @JsonNames("isPaid") val isPaid: Boolean = false,
+    @SerialName("payment_status") @JsonNames("paymentStatus") val paymentStatus: String = "UNPAID",
     val shares: List<SplitPart> = emptyList(),
 )
 

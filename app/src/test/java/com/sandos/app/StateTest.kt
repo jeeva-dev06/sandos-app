@@ -1,5 +1,7 @@
 package com.sandos.app
 
+import com.sandos.app.data.Address
+import com.sandos.app.data.AddressBody
 import com.sandos.app.data.LiveFrame
 import com.sandos.app.data.MemoryPreferences
 import com.sandos.app.data.MemoryTokenStore
@@ -221,5 +223,28 @@ class StateTest {
         reply("GET /config", """{"forceUpdate":true}""")
         menu.checkConfig()
         assertTrue(menu.state.await { it.config?.forceUpdate == true }.blocked)
+    }
+
+    @Test fun saveAddressSendsOptionalCoordinatesAndClearsWhenDetached() {
+        val sample = """{"id":5,"label":"Home","recipientName":"Priya","recipientPhone":"9876500000","addressLine1":"4, Lake View","city":"Chennai","pincode":"600097","lat":12.94,"lng":80.23,"isDefault":true,"deliveryPresets":[]}"""
+        reply("POST /addresses", """{"address":$sample}""", 201)
+        reply("PATCH /addresses/5", """{"address":{"id":5,"label":"Home","recipientName":"Priya","recipientPhone":"9876500000","addressLine1":"4, Lake View","city":"Chennai","pincode":"600097","lat":null,"lng":null,"isDefault":true,"deliveryPresets":[]}}""")
+        reply("GET /addresses", """{"addresses":[$sample]}""")
+
+        val account = AccountViewModel(deps)
+        var saved: Address? = null
+        val body = AddressBody("Home", "Priya", "9876500000", "4, Lake View", city = "Chennai", pincode = "600097", lat = 12.94, lng = 80.23)
+        account.saveAddress(null, body) { saved = it }
+        until { saved != null }
+        val postBody = bodies.single { it.first == "POST /addresses" }.second
+        assertTrue(postBody.contains("\"lat\":12.94"))
+        assertTrue(postBody.contains("\"lng\":80.23"))
+
+        var cleared: Address? = null
+        account.saveAddress(5, body.copy(lat = null, lng = null), clearPin = true) { cleared = it }
+        until { cleared != null }
+        val patchBody = bodies.single { it.first == "PATCH /addresses/5" }.second
+        assertTrue(patchBody.contains("\"lat\":null"))
+        assertTrue(patchBody.contains("\"lng\":null"))
     }
 }

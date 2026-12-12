@@ -20,6 +20,8 @@ internal val studioStrings: Map<String, Pair<String, String>> = mapOf(
     "split.total" to ("Owes" to "செலுத்த வேண்டியது"),
     "split.host" to ("Host" to "ஹோஸ்ட்"),
     "split.hostPaid" to ("Paid the bill" to "பில் செலுத்தியவர்"),
+    "split.hostPayOnDelivery" to ("To pay on delivery" to "டெலிவரியில் செலுத்த வேண்டும்"),
+    "split.hostUnpaid" to ("Bill unpaid" to "பில் செலுத்தப்படவில்லை"),
     "split.payUpi" to ("Pay via UPI" to "UPI மூலம் செலுத்து"),
     "split.share" to ("Share Split on WhatsApp" to "WhatsApp-இல் பகிர்"),
     "split.noUpi" to ("No UPI app found on this phone" to "இந்தப் போனில் UPI ஆப் இல்லை"),

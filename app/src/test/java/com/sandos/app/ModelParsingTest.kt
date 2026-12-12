@@ -1,5 +1,8 @@
 package com.sandos.app
 
+import com.sandos.app.data.Address
+import com.sandos.app.data.AddressBody
+import com.sandos.app.data.AddressResponse
 import com.sandos.app.data.AppConfig
 import com.sandos.app.data.Catalog
 import com.sandos.app.data.GroupCartResponse
@@ -13,7 +16,9 @@ import com.sandos.app.data.Store
 import com.sandos.app.data.StoresResponse
 import com.sandos.app.data.errorDetail
 import com.sandos.app.data.parseFrame
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -113,5 +118,49 @@ class ModelParsingTest {
         assertEquals("bad pincode; bad city", errorDetail("""{"detail":[{"msg":"bad pincode"},{"msg":"bad city"}]}"""))
         assertNull(errorDetail("<html>"))
         assertNull(errorDetail(null))
+    }
+
+    @Test fun addressBodySerializesLatLngWhenPresentAndOmitsWhenNull() {
+        val withPin = AddressBody(
+            label = "Home",
+            recipientName = "Priya",
+            recipientPhone = "9876500000",
+            addressLine1 = "4, Lake View",
+            city = "Chennai",
+            pincode = "600097",
+            lat = 12.945678,
+            lng = 80.234567,
+        )
+        val pinnedJson = SandosJson.parseToJsonElement(SandosJson.encodeToString(AddressBody.serializer(), withPin)).jsonObject
+        assertEquals(12.945678, pinnedJson.getValue("lat").jsonPrimitive.double, 0.000001)
+        assertEquals(80.234567, pinnedJson.getValue("lng").jsonPrimitive.double, 0.000001)
+
+        val withoutPin = withPin.copy(lat = null, lng = null)
+        val plainJson = SandosJson.parseToJsonElement(SandosJson.encodeToString(AddressBody.serializer(), withoutPin)).jsonObject
+        assertFalse("lat" in plainJson)
+        assertFalse("lng" in plainJson)
+    }
+
+    @Test fun addressResponseParsesLatLngPresentAndNull() {
+        val pinned = SandosJson.decodeFromString(
+            AddressResponse.serializer(),
+            """{"address":{"id":10,"label":"Work","recipientName":"Priya","recipientPhone":"9876500000","addressLine1":"Tidel Park","city":"Chennai","pincode":"600113","lat":12.9893,"lng":80.2489,"isDefault":true,"deliveryPresets":[]}}""",
+        ).address
+        assertEquals(12.9893, pinned.lat!!, 0.0001)
+        assertEquals(80.2489, pinned.lng!!, 0.0001)
+
+        val explicitNull = SandosJson.decodeFromString(
+            Address.serializer(),
+            """{"id":11,"label":"Home","recipientName":"Priya","recipientPhone":"9876500000","addressLine1":"4, Road","city":"Chennai","pincode":"600097","lat":null,"lng":null}""",
+        )
+        assertNull(explicitNull.lat)
+        assertNull(explicitNull.lng)
+
+        val omitted = SandosJson.decodeFromString(
+            Address.serializer(),
+            """{"id":12,"label":"Home","recipientName":"Priya","recipientPhone":"9876500000","addressLine1":"4, Road","city":"Chennai","pincode":"600097"}""",
+        )
+        assertNull(omitted.lat)
+        assertNull(omitted.lng)
     }
 }
