@@ -1,5 +1,15 @@
 package com.sandos.app.ui
 
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.sandos.app.domain.ACTIVE_STATUSES
+import com.sandos.app.domain.FreebieStage
+import com.sandos.app.notifications.LiveOrderNotifier
+import com.sandos.app.state.freebie
+import com.sandos.app.ui.components.ConfettiBurstOverlay
+import com.sandos.app.ui.components.shouldCelebrate
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +86,7 @@ import com.sandos.app.state.Deps
 import com.sandos.app.state.GroupViewModel
 import com.sandos.app.state.MenuViewModel
 import com.sandos.app.state.OrdersViewModel
+import com.sandos.app.state.PersonalViewModel
 import com.sandos.app.state.RewardsViewModel
 import com.sandos.app.ui.components.PrimaryButton
 import com.sandos.app.ui.screens.AddressesScreen
@@ -118,6 +129,7 @@ fun SandosRoot(
     orders: OrdersViewModel,
     group: GroupViewModel,
     rewards: RewardsViewModel,
+    personal: PersonalViewModel,
     link: MutableStateFlow<DeepLink?>,
 ) {
     val settings by deps.prefs.settings.collectAsState()
@@ -135,7 +147,7 @@ fun SandosRoot(
         var referral by remember { mutableStateOf<String?>(null) }
         val app = remember(nav) {
             AppModel(
-                deps, menu, cart, account, orders, group, rewards,
+                deps, menu, cart, account, orders, group, rewards, personal,
                 mediaUrl = network::mediaUrl,
                 appVersion = BuildConfig.VERSION_NAME,
                 go = { nav.open(it) },
@@ -147,6 +159,7 @@ fun SandosRoot(
                         deps.sessionEnded()
                         cart.clear()
                         orders.clear()
+                        personal.clear()
                         group.leave()
                         deps.prefs.update { it.copy(serverUrl = url, storeCode = null) }
                         menu.selectStore("")
@@ -158,6 +171,38 @@ fun SandosRoot(
         val menuState by menu.state.collectAsState()
         val groupState by group.state.collectAsState()
         val scope = rememberCoroutineScope()
+
+        // Lock-screen tracker: one ongoing notification per active order, asked for once after the first order.
+        val context = LocalContext.current
+        val notifier = remember { LiveOrderNotifier(context) }
+        val ordersState by orders.state.collectAsState()
+        var askedNotifications by remember { mutableStateOf(false) }
+        val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        LaunchedEffect(ordersState.current, ordersState.orders, settings.language, signedIn) {
+            if (!signedIn) {
+                notifier.cancelAll()
+                return@LaunchedEffect
+            }
+            val all = (listOfNotNull(ordersState.current) + ordersState.orders).distinctBy { it.id }
+            all.forEach { notifier.update(it, settings.language) }
+            if (!askedNotifications && Build.VERSION.SDK_INT >= 33 && all.any { it.status in ACTIVE_STATUSES } && !notifier.canPost()) {
+                askedNotifications = true
+                notificationPermission.launch(LiveOrderNotifier.PERMISSION)
+            }
+        }
+
+        // Confetti the moment Today's Offer freebie is earned.
+        val cartState by cart.state.collectAsState()
+        val todaysOffer by deps.todaysOffer.collectAsState()
+        val freebieStage = cartState.freebie(todaysOffer)?.stage
+        var lastStage by remember { mutableStateOf<FreebieStage?>(null) }
+        var confetti by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(freebieStage) {
+            if (freebieStage != null) {
+                if (shouldCelebrate(lastStage, freebieStage)) confetti = (confetti ?: 0) + 1
+                lastStage = freebieStage
+            }
+        }
 
         LaunchedEffect(Unit) { menu.checkConfig() }
         LaunchedEffect(signedIn) {
@@ -173,7 +218,12 @@ fun SandosRoot(
                 token = { deps.tokens.read()?.accessToken },
                 onAuthRejected = { network.refresher.refresh(it) },
                 onConnected = orders::setLive,
-                onFrame = { frame -> if (frame.kind == "CATALOG_UPDATED") menu.refresh() else orders.onFrame(frame) },
+                onFrame = { frame ->
+                    when {
+                        frame.kind == "CATALOG_UPDATED" -> menu.refresh()
+                        orders.onFrame(frame) != null -> account.load() // the apology credit lands in the wallet
+                    }
+                },
             ).also { it.start() }
             onStopOrDispose { socket?.stop() }
         }
@@ -222,6 +272,7 @@ fun SandosRoot(
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route
 
+        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = colors.canvas,
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
@@ -251,6 +302,8 @@ fun SandosRoot(
                 composable(Routes.TRACKER) { TrackerScreen(app, it.arguments?.getString("id")?.toIntOrNull() ?: 0) }
                 composable(Routes.TRACK) { PublicTrackScreen(app, it.arguments?.getString("token").orEmpty()) }
             }
+        }
+        ConfettiBurstOverlay(confetti, Modifier.fillMaxSize())
         }
     }
 }

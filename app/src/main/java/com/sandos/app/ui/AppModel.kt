@@ -17,6 +17,7 @@ import com.sandos.app.state.Deps
 import com.sandos.app.state.GroupViewModel
 import com.sandos.app.state.MenuViewModel
 import com.sandos.app.state.OrdersViewModel
+import com.sandos.app.state.PersonalViewModel
 import com.sandos.app.state.RewardsViewModel
 
 object Routes {
@@ -47,6 +48,7 @@ class AppModel(
     val orders: OrdersViewModel,
     val group: GroupViewModel,
     val rewards: RewardsViewModel,
+    val personal: PersonalViewModel,
     val mediaUrl: (String?) -> String?,
     val appVersion: String,
     val go: (String) -> Unit,

@@ -1,5 +1,7 @@
 package com.sandos.app.ui.screens
 
+import com.sandos.app.ui.components.DelayApologyBanner
+import com.sandos.app.ui.components.SplitBillButton
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
@@ -298,6 +300,7 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
         val pickup = order.fulfillmentType == "SELF_PICKUP" || order.fulfillmentType == "TAKEAWAY"
         val tint = statusTint(order.status)
 
+        state.apologyFor(orderId)?.let { DelayApologyBanner(it) }
         val heroShape = RoundedCornerShape(20.dp)
         Column(
             Modifier.fillMaxWidth().softShadow(4.dp, heroShape).clip(heroShape).background(c.card).background(c.warmGradient)
@@ -332,6 +335,8 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
                 }
             }
         }
+
+        SplitBillButton(app) { app.deps.api.orderSplit(order.id) }
 
         val pin = order.deliveryPin
         if (active && delivery && pin != null) {

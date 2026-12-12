@@ -17,11 +17,14 @@ import com.sandos.app.data.SettingsStore
 import com.sandos.app.domain.DeepLink
 import com.sandos.app.domain.parseDeepLink
 import com.sandos.app.state.AccountViewModel
+import com.sandos.app.data.CatalogCache
+import com.sandos.app.data.CatalogSyncManager
 import com.sandos.app.state.CartViewModel
 import com.sandos.app.state.Deps
 import com.sandos.app.state.GroupViewModel
 import com.sandos.app.state.MenuViewModel
 import com.sandos.app.state.OrdersViewModel
+import com.sandos.app.state.PersonalViewModel
 import com.sandos.app.state.RewardsViewModel
 import com.sandos.app.ui.SandosRoot
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +43,8 @@ class SandosApp : Application() {
         val prefs = SettingsStore(this, CoroutineScope(SupervisorJob() + Dispatchers.IO))
         val tokens = SecureTokenStore(this)
         network = Network(tokens, baseUrl = { prefs.value.serverUrl ?: BuildConfig.DEFAULT_API_URL }) { deps.signedIn.value = false }
-        deps = Deps(network.api, tokens, prefs)
+        val sync = CatalogSyncManager(network.api, CatalogCache.from(this), { prefs.value.serverUrl ?: BuildConfig.DEFAULT_API_URL })
+        deps = Deps(network.api, tokens, prefs, sync)
     }
 }
 
@@ -56,6 +60,7 @@ class MainActivity : ComponentActivity() {
             initializer { OrdersViewModel(deps) }
             initializer { GroupViewModel(deps) }
             initializer { RewardsViewModel(deps) }
+            initializer { PersonalViewModel(deps) }
         }
     }
 
@@ -67,6 +72,7 @@ class MainActivity : ComponentActivity() {
     private val orders by model<OrdersViewModel>()
     private val group by model<GroupViewModel>()
     private val rewards by model<RewardsViewModel>()
+    private val personal by model<PersonalViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,7 +81,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) link.value = parseDeepLink(intent?.dataString)
         val app = application as SandosApp
         setContent {
-            SandosRoot(app.deps, app.network, menu, cart, account, orders, group, rewards, link)
+            SandosRoot(app.deps, app.network, menu, cart, account, orders, group, rewards, personal, link)
         }
     }
 

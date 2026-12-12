@@ -14,6 +14,8 @@ class Deps(
     val api: SandosApi,
     val tokens: TokenStore,
     val prefs: Preferences,
+    /** Saved-menu cache with ETag revalidation; null in tests and wherever caching is not wanted. */
+    val catalogSync: com.sandos.app.data.CatalogSyncManager? = null,
 ) {
     /** One-line notices shown as a snackbar. */
     val notice = MutableStateFlow<String?>(null)

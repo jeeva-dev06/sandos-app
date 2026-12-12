@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sandos.app.data.AppConfig
 import com.sandos.app.data.Catalog
+import com.sandos.app.data.CatalogSyncManager
+import com.sandos.app.data.MenuSnapshot
+import com.sandos.app.data.SyncResult
+import com.sandos.app.data.isOfflineFallback
 import com.sandos.app.data.Store
 import com.sandos.app.data.userMessage
 import com.sandos.app.domain.MenuFilter
@@ -22,6 +26,8 @@ data class MenuState(
     val query: String = "",
     val categoryId: Int? = null,
     val filters: Set<MenuFilter> = emptySet(),
+    /** True while the saved menu is shown because the server could not be reached. */
+    val offline: Boolean = false,
 ) {
     val blocked: Boolean get() = config?.maintenanceMode == true || config?.forceUpdate == true
 }
@@ -41,6 +47,11 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
 
     fun refresh() {
         loading?.cancel()
+        val sync = deps.catalogSync
+        if (sync != null) {
+            refreshCached(sync)
+            return
+        }
         mutable.update { it.copy(loading = true, error = null) }
         loading = viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(loading = false, error = e.userMessage()) }
@@ -59,6 +70,45 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
                     loading = false,
                 )
             }
+        }
+    }
+
+    /** Stale-while-revalidate: show the saved menu at once, then check the server with If-None-Match. */
+    private fun refreshCached(sync: CatalogSyncManager) {
+        val preferred = deps.prefs.value.storeCode
+        mutable.update { it.copy(loading = it.catalog == null, error = null) }
+        loading = viewModelScope.safely(deps, onError = { e ->
+            mutable.update { it.copy(loading = false, error = e.userMessage()) }
+        }) {
+            var shown: MenuSnapshot? = null
+            if (mutable.value.catalog == null) {
+                shown = sync.hydrate(preferred)
+                shown?.catalog?.let { show(it, shown.stores, offline = false) }
+            }
+            val result = sync.revalidate(preferred, shown)
+            val snapshot = result.snapshot
+            val catalog = snapshot?.catalog
+            if (catalog == null) {
+                if (result is SyncResult.Offline) throw result.error
+                mutable.update { it.copy(loading = false) }
+                return@safely
+            }
+            val code = snapshot.storeCode
+            if (code != null && code != deps.prefs.value.storeCode) deps.prefs.update { it.copy(storeCode = code) }
+            show(catalog, snapshot.stores, offline = isOfflineFallback(result))
+        }
+    }
+
+    private fun show(catalog: Catalog, stores: List<Store>, offline: Boolean) {
+        deps.todaysOffer.value = catalog.todaysOffer
+        mutable.update { current ->
+            val distances = current.stores.associateBy { it.code }
+            current.copy(
+                stores = stores.map { s -> s.copy(distanceKm = s.distanceKm ?: distances[s.code]?.distanceKm) },
+                catalog = catalog,
+                loading = false,
+                offline = offline,
+            )
         }
     }
 

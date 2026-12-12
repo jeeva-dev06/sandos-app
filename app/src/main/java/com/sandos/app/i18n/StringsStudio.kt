@@ -1,0 +1,33 @@
+package com.sandos.app.i18n
+
+/** v2.2 combo studio and group UPI split copy (owned by the combo studio / split module). */
+internal val studioStrings: Map<String, Pair<String, String>> = mapOf(
+    "studio.title" to ("Combo Studio" to "காம்போ ஸ்டுடியோ"),
+    "studio.subtitle" to ("Pick a main, a side and a drink" to "ஒரு மெயின், ஒரு சைடு, ஒரு பானம் தேர்ந்தெடுங்கள்"),
+    "studio.slot.main" to ("Main" to "மெயின்"),
+    "studio.slot.side" to ("Side" to "சைடு"),
+    "studio.slot.drink" to ("Drink" to "பானம்"),
+    "studio.saves" to ("Combo saves {amount}" to "காம்போவில் {amount} சேமிப்பு"),
+    "studio.hint" to ("Fill all three to save up to {amount}" to "மூன்றையும் நிரப்பி {amount} வரை சேமியுங்கள்"),
+    "studio.add" to ("Add Combo · {price}" to "காம்போ சேர் · {price}"),
+    "studio.step" to ("Step {n} of 3" to "படி {n} / 3"),
+    "split.title" to ("Split the bill" to "பில்லைப் பிரி"),
+    "split.subtitle" to ("Everyone's share, tax and discounts included" to "வரி, தள்ளுபடி சேர்த்து ஒவ்வொருவரின் பங்கு"),
+    "split.items" to ("Items" to "உணவுகள்"),
+    "split.tax" to ("Tax share" to "வரிப் பங்கு"),
+    "split.fees" to ("Fees share" to "கட்டணப் பங்கு"),
+    "split.discount" to ("Discount share" to "தள்ளுபடிப் பங்கு"),
+    "split.total" to ("Owes" to "செலுத்த வேண்டியது"),
+    "split.host" to ("Host" to "ஹோஸ்ட்"),
+    "split.hostPaid" to ("Paid the bill" to "பில் செலுத்தியவர்"),
+    "split.payUpi" to ("Pay via UPI" to "UPI மூலம் செலுத்து"),
+    "split.share" to ("Share Split on WhatsApp" to "WhatsApp-இல் பகிர்"),
+    "split.noUpi" to ("No UPI app found on this phone" to "இந்தப் போனில் UPI ஆப் இல்லை"),
+    "split.noWhatsapp" to ("WhatsApp isn't installed — sharing another way" to "WhatsApp இல்லை — வேறு வழியில் பகிர்கிறோம்"),
+    "split.payee" to ("Pay to {name}" to "{name}-க்குச் செலுத்து"),
+    "split.grand" to ("Grand total {amount}" to "மொத்தம் {amount}"),
+    "split.open" to ("Split bill" to "பில்லைப் பிரி"),
+    "split.unavailable" to ("The split isn't ready yet" to "பிரிப்பு இன்னும் தயாராகவில்லை"),
+    "split.msg.header" to ("Sandos bill split · Token {token} · Total {total}" to "Sandos பில் பிரிப்பு · டோக்கன் {token} · மொத்தம் {total}"),
+    "studio.cleared" to ("Tap a filled slot to clear it" to "நிரப்பிய இடத்தைத் தொட்டு நீக்கலாம்"),
+)

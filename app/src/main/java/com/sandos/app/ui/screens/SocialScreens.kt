@@ -1,5 +1,6 @@
 package com.sandos.app.ui.screens
 
+import com.sandos.app.ui.components.SplitBillButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,6 +113,7 @@ fun GroupScreen(app: AppModel) {
     Page(t("group.title"), app.back) {
         Field(settings.participantName, app.group::setName, t("group.name"), icon = Icons.Rounded.Person)
         val cart = state.cart
+        state.code?.takeIf { cart != null }?.let { room -> SplitBillButton(app) { app.deps.api.groupSplit(room) } }
         if (state.code == null || cart == null) {
             SandosCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

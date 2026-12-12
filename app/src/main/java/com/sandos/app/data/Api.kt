@@ -32,6 +32,24 @@ interface SandosApi {
 
     @POST("$APP/quote") suspend fun quote(@Body body: QuoteBody): Quote
 
+    // v4.3
+    /**
+     * The catalog revalidated against a cached copy: 304 (no body) when [ifNoneMatch] still matches,
+     * otherwise 200 with a fresh body and its `ETag` header.
+     */
+    @GET("$APP/catalog")
+    suspend fun catalogConditional(
+        @Query("store_code") storeCode: String?,
+        @Header("If-None-Match") ifNoneMatch: String?,
+        @Query("apiVersion") apiVersion: Int = 4,
+    ): Response<Catalog>
+
+    @POST("$APP/voice-parse") suspend fun voiceParse(@Body body: VoiceParseBody): VoiceParseResult
+    @GET("$APP/personalization") suspend fun personalization(@Query("store_id") storeId: Int?): Personalization
+    @POST("$APP/pairings") suspend fun pairings(@Body body: PairingsBody): PairingsResponse
+    @GET("$APP/group-carts/{code}/split") suspend fun groupSplit(@Path("code") code: String, @Query("payee_vpa") payeeVpa: String? = null): GroupSplit
+    @GET("$APP/orders/{id}/split") suspend fun orderSplit(@Path("id") id: Int): GroupSplit
+
     // auth
     @POST("$APP/auth/request-otp") suspend fun requestOtp(@Body body: OtpRequest): OtpRequestResponse
     @POST("$APP/auth/verify-otp") suspend fun verifyOtp(@Body body: OtpVerify): TokenPair

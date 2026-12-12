@@ -40,9 +40,14 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import com.sandos.app.domain.directSavingsOf
+import com.sandos.app.domain.pairingCartLine
+import com.sandos.app.ui.components.DirectSavingsStrip
+import com.sandos.app.ui.components.SmartPairingsRail
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -168,6 +173,11 @@ fun CheckoutScreen(app: AppModel) {
     val belowMinimum = mode == "DELIVERY" && store != null && quote != null && quote.subtotal < store.minDeliveryOrder
     val total = quote?.let { rupees(payable(it)) } ?: rupees(previewTotal(cart.lines))
     val freebie = cart.checkoutFreebie(menu.catalog?.todaysOffer)
+    val personal by app.personal.state.collectAsState()
+    val dishIds = remember(cart.lines) { cart.lines.flatMap { it.units().keys }.distinct().sorted() }
+    LaunchedEffect(dishIds, store?.code, signedIn) {
+        app.personal.refreshPairings(store?.code, store?.id, if (signedIn) dishIds else emptyList())
+    }
 
     Page(
         t("checkout.title"),
@@ -238,6 +248,12 @@ fun CheckoutScreen(app: AppModel) {
 
         if (freebie != null) FreebieUnlockCard(app, freebie)
 
+        SmartPairingsRail(
+            personal.pairings, app.mediaUrl,
+            inCart = { id -> cart.lines.filter { it.menuItemId == id }.sumOf { it.quantity } },
+            onAdd = { pairing -> pairingCartLine(pairing, app.items())?.let { app.addToCart(it) } },
+        )
+
         SandosCard {
             CardHeader(Icons.Rounded.ShoppingBag, t("checkout.yourOrder"), itemCount(cart.lines.sumOf { it.quantity }))
             cart.lines.forEachIndexed { index, line ->
@@ -277,15 +293,7 @@ fun CheckoutScreen(app: AppModel) {
             }
         }
 
-        if (quote != null && quote.directSavingsVsAggregator > 0) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.vegTint).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(Icons.Rounded.Savings, contentDescription = null, tint = c.veg)
-                Text(t("checkout.savings", "amount" to rupees(quote.directSavingsVsAggregator)), color = c.veg, style = MaterialTheme.typography.titleSmall)
-            }
-        }
+        directSavingsOf(quote)?.let { DirectSavingsStrip(it) }
 
         val applied = quote?.appliedOfferCode?.takeIf { it.isNotBlank() }
         SandosCard(onClick = { showCoupons = true }, border = if (applied != null) c.veg.copy(alpha = 0.4f) else null) {
@@ -391,7 +399,11 @@ fun CheckoutScreen(app: AppModel) {
             }
         }
 
-        if (quote != null) BillCard(quote) else if (cart.quoteError != null) {
+        if (quote != null) {
+            BillCard(quote)
+            // Points are held as pending until the order completes, so say so before payment.
+            if (signedIn) PointsOnCompletionNote()
+        } else if (cart.quoteError != null) {
             SecondaryButton(t("common.retry"), { app.cart.requote() }, Modifier.fillMaxWidth())
         }
     }
@@ -438,6 +450,19 @@ fun CheckoutScreen(app: AppModel) {
                 showAddresses = false
             }
         }
+    }
+}
+
+/** Loyalty points are credited once the order is completed, never at checkout. */
+@Composable
+private fun PointsOnCompletionNote() {
+    val c = colors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.amberTint).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.Stars, contentDescription = null, tint = c.amber, modifier = Modifier.size(18.dp))
+        Text(t("checkout.pointsOnCompletion"), style = MaterialTheme.typography.bodySmall, color = c.ink)
     }
 }
 

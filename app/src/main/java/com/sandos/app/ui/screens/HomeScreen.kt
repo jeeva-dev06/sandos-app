@@ -9,6 +9,12 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import com.sandos.app.domain.kitchenPulseOf
+import com.sandos.app.domain.usualCartLines
+import com.sandos.app.ui.components.KitchenPulsePill
+import com.sandos.app.ui.components.VisualComboStudioSheet
+import com.sandos.app.ui.components.VoiceOrderSheet
+import com.sandos.app.ui.components.YourUsualCard
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -227,6 +233,8 @@ fun HomeScreen(app: AppModel) {
     var dish by remember { mutableStateOf<MenuItem?>(null) }
     var showCombo by remember { mutableStateOf(false) }
     var showTodaysOffer by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
+    val personal by app.personal.state.collectAsState()
     val now = rememberNow()
     val clipboard = LocalClipboardManager.current
 
@@ -244,6 +252,7 @@ fun HomeScreen(app: AppModel) {
     val freebie = cart.freebie(todaysOffer)
     val hasAlerts = catalog != null && (catalog.offers.isNotEmpty() || catalog.activeFlashDrops.isNotEmpty())
     val language = settings.language
+    LaunchedEffect(signedIn, store?.id) { if (signedIn) app.personal.load(store?.id) }
     val applyOffer: (Offer) -> Unit = { offer ->
         app.cart.setOptions { it.copy(offerCode = offer.code) }
         clipboard.setText(AnnotatedString(offer.code))
@@ -275,9 +284,33 @@ fun HomeScreen(app: AppModel) {
                     item(key = "status") {
                         StatusStrip(app, catalog, now, cartHasItems = cart.lines.isNotEmpty())
                     }
+                    kitchenPulseOf(store, catalog)?.let { pulse ->
+                        item(key = "pulse") { KitchenPulsePill(pulse, Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
+                    }
+                }
+                if (menu.offline) {
+                    item(key = "offline") {
+                        Text(
+                            t("cache.offline"), style = MaterialTheme.typography.labelMedium, color = colors.amber,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                personal.usual?.let { usual ->
+                    item(key = "usual") {
+                        YourUsualCard(
+                            usual, app.mediaUrl,
+                            onAddAgain = {
+                                val result = usualCartLines(usual, app.items())
+                                result.lines.forEach { app.addToCart(it) }
+                                if (result.skipped > 0) app.deps.notice.value = tr(language, "usual.partial")
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
                 }
                 stickyHeader(key = "search") {
-                    SearchBar(app, menu.query, catalog?.items.orEmpty(), language)
+                    SearchBar(app, menu.query, catalog?.items.orEmpty(), onVoice = { showVoice = true })
                 }
                 if (catalog != null && categories.isNotEmpty()) {
                     item(key = "rail") { CategoryRail(app, catalog, menu.categoryId) }
@@ -372,7 +405,8 @@ fun HomeScreen(app: AppModel) {
     if (showBranches) BranchSheet(app) { showBranches = false }
     if (showNotifications) NotificationsSheet(app, now, applyOffer) { showNotifications = false }
     dish?.let { item -> DishSheet(app, item, onDismiss = { dish = null }) }
-    if (showCombo) ComboSheet(app) { showCombo = false }
+    if (showCombo) VisualComboStudioSheet(app) { showCombo = false }
+    if (showVoice) VoiceOrderSheet(app) { showVoice = false }
     if (showTodaysOffer) {
         if (todaysOffer == null) showTodaysOffer = false else TodaysOfferSheet(app, todaysOffer, freebie) { showTodaysOffer = false }
     }
@@ -480,7 +514,7 @@ private fun StatusStrip(app: AppModel, catalog: Catalog?, now: Instant, cartHasI
 }
 
 @Composable
-private fun SearchBar(app: AppModel, query: String, items: List<MenuItem>, language: String) {
+private fun SearchBar(app: AppModel, query: String, items: List<MenuItem>, onVoice: () -> Unit) {
     val c = colors
     val focus = LocalFocusManager.current
     val hints = remember(items) { searchHints(items) }
@@ -490,9 +524,6 @@ private fun SearchBar(app: AppModel, query: String, items: List<MenuItem>, langu
             delay(2_800)
             hint = (hint + 1) % hints.size
         }
-    }
-    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(app.menu::setQuery)
     }
     Box(Modifier.fillMaxWidth().background(c.canvas).padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(
@@ -533,13 +564,7 @@ private fun SearchBar(app: AppModel, query: String, items: List<MenuItem>, langu
                     if (query.isNotEmpty()) {
                         app.menu.setQuery("")
                     } else {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (language == "ta") "ta-IN" else "en-IN")
-                        try {
-                            voice.launch(intent)
-                        } catch (_: ActivityNotFoundException) {
-                        }
+                        onVoice()
                     }
                 }.semantics { contentDescription = if (query.isNotEmpty()) clearLabel else voiceLabel },
                 contentAlignment = Alignment.Center,

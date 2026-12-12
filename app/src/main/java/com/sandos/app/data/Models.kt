@@ -43,6 +43,8 @@ data class Store(
     val liveDeliveryEtaMins: Int? = null,
     val distanceKm: Double? = null,
     val isWithinDeliveryRadius: Boolean? = null,
+    /** v4.3: how busy the grill is right now. */
+    @SerialName("kitchen_pulse") @JsonNames("kitchenPulse") val kitchenPulse: KitchenPulse? = null,
 )
 
 @Serializable data class StoresResponse(val stores: List<Store> = emptyList())
@@ -187,6 +189,8 @@ data class Catalog(
     val activeFlashDrops: List<FlashDrop> = emptyList(),
     val customerTier: String? = null,
     @SerialName("todays_offer") @JsonNames("todaysOffer") val todaysOffer: TodaysOffer? = null,
+    /** v4.3: the catalog store's kitchen pulse. */
+    @SerialName("kitchen_pulse") @JsonNames("kitchenPulse") val kitchenPulse: KitchenPulse? = null,
 )
 
 @Serializable
@@ -223,6 +227,8 @@ data class OrderLineInput(
     val tag: String = "",
     val isCombo: Boolean = false,
     val comboItems: List<ComboItemIn>? = null,
+    /** Omitted unless set (voice orders carry spice and a KOT note). */
+    val modifiers: LineModifiersInput? = null,
 )
 
 @Serializable
@@ -306,6 +312,8 @@ data class Quote(
     @SerialName("daily_offer_progress") @JsonNames("dailyOfferProgress") val dailyOfferProgress: DailyOfferProgress? = null,
     @SerialName("applied_freebie") @JsonNames("appliedFreebie") val appliedFreebie: AppliedFreebie? = null,
     @SerialName("freebie_items") @JsonNames("freebieItems") val freebieItems: List<AppliedFreebie> = emptyList(),
+    /** v4.3: the saving broken down; its total equals [directSavingsVsAggregator]. */
+    @SerialName("direct_savings") @JsonNames("directSavings") val directSavings: DirectSavings? = null,
 ) {
     /** The free line the server priced in, wherever this backend build reports it. */
     val freebie: AppliedFreebie? get() = appliedFreebie ?: freebieItems.firstOrNull()
@@ -382,6 +390,15 @@ data class Order(
     val canAddItems: Boolean = false,
     val addonWindowEndsAtIst: String? = null,
     val riderLocation: RiderLocation? = null,
+    @SerialName("direct_savings") @JsonNames("directSavings") val directSavings: DirectSavings? = null,
+    /** v4.3: wallet credit given because the order ran late (0 = none). */
+    @SerialName("delay_apology_amount") @JsonNames("delayApologyAmount") val delayApologyAmount: Double = 0.0,
+    @SerialName("delay_apology_credited_at") @JsonNames("delayApologyCreditedAt") val delayApologyCreditedAt: String? = null,
+    @SerialName("direct_savings_amount") @JsonNames("directSavingsAmount") val directSavingsAmount: Double = 0.0,
+    @SerialName("promised_prep_mins") @JsonNames("promisedPrepMins") val promisedPrepMins: Int? = null,
+    @SerialName("estimated_ready_at") @JsonNames("estimatedReadyAt") val estimatedReadyAt: String? = null,
+    /** NEW=1, PREPARING=2, READY=3, OUT_FOR_DELIVERY=4, COMPLETED=5, cancelled=0; null before v4.3. */
+    @SerialName("status_step") @JsonNames("statusStep") val statusStep: Int? = null,
 )
 
 @Serializable data class OrderResponse(val order: Order)
@@ -450,6 +467,8 @@ data class Me(
     val streakBonusPoints: Int = 0,
     val referralCode: String? = null,
     val activeSubscriptions: List<Subscription> = emptyList(),
+    /** v4.3: everything saved by ordering direct instead of through an aggregator. */
+    @SerialName("lifetime_direct_savings") @JsonNames("lifetimeDirectSavings") val lifetimeDirectSavings: Double = 0.0,
 )
 
 @Serializable data class MeUpdate(val name: String? = null, val email: String? = null, val companyName: String? = null, val gstin: String? = null)
@@ -595,10 +614,27 @@ data class LiveFrame(
     @SerialName("event") val eventName: String? = null,
     val orderId: Int? = null,
     val order: Order? = null,
-    val message: OrderMessage? = null,
+    /** An [OrderMessage] object on ORDER_MESSAGE; plain text on ORDER_DELAY_APOLOGY. */
+    val message: kotlinx.serialization.json.JsonElement? = null,
     val code: String? = null,
     val version: Int? = null,
     val status: String? = null,
+    val tokenNumber: String? = null,
+    /** ORDER_DELAY_APOLOGY: wallet credit in rupees (0 when the branch gives none). */
+    val amount: Double? = null,
+    val walletBalance: Double? = null,
+    /** v4.3 order frames: the live step, ready time and (only while out for delivery) the PIN. */
+    @SerialName("status_step") @JsonNames("statusStep") val statusStep: Int? = null,
+    @SerialName("estimated_ready_at") @JsonNames("estimatedReadyAt") val estimatedReadyAt: String? = null,
+    @SerialName("delivery_pin") @JsonNames("deliveryPin") val deliveryPin: String? = null,
 ) {
     val kind: String get() = type ?: eventName ?: ""
+
+    val orderMessage: OrderMessage?
+        get() = (message as? kotlinx.serialization.json.JsonObject)?.let {
+            runCatching { SandosJson.decodeFromJsonElement(OrderMessage.serializer(), it) }.getOrNull()
+        }
+
+    val messageText: String?
+        get() = (message as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
 }

@@ -1,5 +1,6 @@
 package com.sandos.app.ui.screens
 
+import com.sandos.app.ui.components.LifetimeSavingsCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -256,6 +257,8 @@ fun ProfileScreen(app: AppModel) {
                 PrimaryButton(t("profile.signIn"), { app.go(Routes.AUTH) }, icon = Icons.Rounded.PhoneAndroid)
             }
         } else if (me != null) {
+            val personal by app.personal.state.collectAsState()
+            LifetimeSavingsCard(maxOf(me.lifetimeDirectSavings, personal.lifetimeDirectSavings))
             LoyaltyCard(
                 name = me.name?.takeIf { it.isNotBlank() } ?: "+91 ${me.phone}",
                 phone = "+91 ${me.phone}",

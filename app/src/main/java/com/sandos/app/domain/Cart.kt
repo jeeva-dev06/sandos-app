@@ -1,12 +1,14 @@
 package com.sandos.app.domain
 
 import com.sandos.app.data.ComboItemIn
+import com.sandos.app.data.LineModifiersInput
 import com.sandos.app.data.MenuItem
 import com.sandos.app.data.OrderLineInput
 import kotlinx.serialization.Serializable
 
 const val MAX_ITEM_QTY = 20
 const val MAX_TAG_LENGTH = 40
+const val MAX_KITCHEN_NOTE = 300
 
 @Serializable data class ComboPart(val menuItemId: Int, val name: String, val quantity: Int = 1)
 
@@ -21,6 +23,10 @@ data class CartLine(
     val optionLabels: List<String> = emptyList(),
     val itemTag: String? = null,
     val comboItems: List<ComboPart> = emptyList(),
+    /** Voice orders: MILD | MEDIUM | SPICY, sent as `modifiers.spiceLevel`. */
+    val spiceLevel: String? = null,
+    /** Voice orders: a KOT note, sent as `modifiers.kitchenNote`. */
+    val kitchenNote: String? = null,
 ) {
     val isCombo: Boolean get() = comboItems.isNotEmpty()
 
@@ -31,9 +37,15 @@ data class CartLine(
             return if (isCombo) {
                 "combo|" + comboItems.map { "${it.menuItemId}x${it.quantity}" }.sorted().joinToString("+") + "|$tag"
             } else {
-                "item|$menuItemId|${optionIds.sorted().joinToString(",")}|$tag"
+                "item|$menuItemId|${optionIds.sorted().joinToString(",")}|$tag" + modifierKey()
             }
         }
+
+    private fun modifierKey(): String {
+        val spice = spiceLevel.orEmpty()
+        val note = kitchenNote.orEmpty().trim()
+        return if (spice.isEmpty() && note.isEmpty()) "" else "|$spice|$note"
+    }
 
     /** Units of each menu item consumed by one of this line. */
     fun units(): Map<Int, Int> = if (isCombo) {
@@ -92,6 +104,11 @@ fun toOrderLines(lines: List<CartLine>): List<OrderLineInput> = lines.map { line
             comboItems = line.comboItems.map { ComboItemIn(it.menuItemId, it.quantity) },
         )
     } else {
-        OrderLineInput(menuItemId = line.menuItemId, quantity = line.quantity, optionIds = line.optionIds.distinct(), tag = tag)
+        val spice = line.spiceLevel?.trim().orEmpty()
+        val note = line.kitchenNote?.trim().orEmpty().take(MAX_KITCHEN_NOTE)
+        OrderLineInput(
+            menuItemId = line.menuItemId, quantity = line.quantity, optionIds = line.optionIds.distinct(), tag = tag,
+            modifiers = if (spice.isEmpty() && note.isEmpty()) null else LineModifiersInput(spice.ifEmpty { null }, note.ifEmpty { null }),
+        )
     }
 }

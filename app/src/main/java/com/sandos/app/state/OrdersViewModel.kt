@@ -14,6 +14,8 @@ import com.sandos.app.data.SupportBody
 import com.sandos.app.data.orThrow
 import com.sandos.app.data.userMessage
 import com.sandos.app.domain.ACTIVE_STATUSES
+import com.sandos.app.domain.DelayApology
+import com.sandos.app.domain.delayApologyOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +32,13 @@ data class OrdersState(
     val presets: List<String> = emptyList(),
     val live: Boolean = false,
     val track: PublicTrack? = null,
-)
+    /** Late-order apologies received live, by order id (the order's own fields cover restarts). */
+    val apologies: Map<Int, DelayApology> = emptyMap(),
+) {
+    /** The apology to show for [orderId]: the live frame, else what the order itself records. */
+    fun apologyFor(orderId: Int): DelayApology? =
+        apologies[orderId] ?: delayApologyOf(current?.takeIf { it.id == orderId } ?: orders.firstOrNull { it.id == orderId })
+}
 
 class OrdersViewModel(private val deps: Deps) : ViewModel() {
     private val mutable = MutableStateFlow(OrdersState())
@@ -98,16 +106,21 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
         )
     }
 
-    /** Applies one `/ws/app` frame. */
-    fun onFrame(frame: LiveFrame) {
+    /** Applies one `/ws/app` frame. Returns the apology it carried, if any, so the caller can refresh the wallet. */
+    fun onFrame(frame: LiveFrame): DelayApology? {
+        delayApologyOf(frame)?.let { apology ->
+            mutable.update { s -> s.copy(apologies = s.apologies + (apology.orderId to apology)) }
+            return apology
+        }
         val order = frame.order
-        val message = frame.message
+        val message = frame.orderMessage
         when {
             order != null && mutable.value.current?.id == order.id -> apply(order)
             order != null -> mutable.update { s -> s.copy(orders = s.orders.map { if (it.id == order.id) order else it }) }
             frame.kind == "ORDER_MESSAGE" && message != null && mutable.value.current?.id == frame.orderId ->
                 mutable.update { s -> if (s.messages.any { it.id == message.id }) s else s.copy(messages = s.messages + message) }
         }
+        return null
     }
 
     private fun act(orderId: Int, done: String? = null, block: suspend () -> Unit) {
