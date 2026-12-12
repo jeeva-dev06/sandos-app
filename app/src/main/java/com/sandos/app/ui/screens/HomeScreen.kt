@@ -112,6 +112,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -149,6 +150,8 @@ import com.sandos.app.domain.effectivePrice
 import com.sandos.app.domain.features.TanglishSearch
 import com.sandos.app.domain.features.conflictingAllergens
 import com.sandos.app.domain.features.expressDishes
+import com.sandos.app.domain.features.hardLockedAllergenConflicts
+import com.sandos.app.domain.features.isBirthdayWeek
 import com.sandos.app.domain.features.isExpressDish
 import com.sandos.app.domain.features.isExpressPulseFriendly
 import com.sandos.app.domain.features.matchesDietaryPassport
@@ -186,26 +189,34 @@ import com.sandos.app.ui.components.Stepper
 import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.components.shimmer
 import com.sandos.app.ui.components.softShadow
+import com.sandos.app.ui.features.AllergenHardLockDialog
+import com.sandos.app.ui.features.BirthdayTreatBanner
 import com.sandos.app.ui.features.CartNutritionBar
 import com.sandos.app.ui.features.DishStoryModal
 import com.sandos.app.ui.features.ExpressReadyStrip
 import com.sandos.app.ui.features.MoodPickerStrip
+import com.sandos.app.ui.features.QrConverterSheet
 import com.sandos.app.ui.features.RushHonestyBanner
 import com.sandos.app.ui.features.SlideToReorderSheet
 import com.sandos.app.ui.features.activeDietaryPrefs
+import com.sandos.app.ui.features.claimBirthdayTreat
 import com.sandos.app.ui.ratingLabel
 import com.sandos.app.ui.searchHints
 import com.sandos.app.ui.shortBranchName
+import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.itemCount
 import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriceCheck
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import kotlinx.coroutines.delay
 import java.time.Instant
+import java.time.LocalDate
 
 /** Ticks once a second, for countdowns. */
 @Composable
@@ -260,6 +271,7 @@ fun HomeScreen(app: AppModel) {
     var showCombo by remember { mutableStateOf(false) }
     var showTodaysOffer by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
     val personal by app.personal.state.collectAsState()
     val features by app.deps.featurePrefs.state.collectAsState()
     val (dietaryPrefs, _) = activeDietaryPrefs(app)
@@ -313,7 +325,7 @@ fun HomeScreen(app: AppModel) {
         val isSplitPane = maxWidth >= 600.dp
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(if (isSplitPane) 0.62f else 1f).fillMaxHeight().statusBarsPadding()) {
-                HomeTopBar(app, store, settings.mode, hasAlerts, onBranches = { showBranches = true }, onBell = { showNotifications = true })
+                HomeTopBar(app, store, settings.mode, hasAlerts, onBranches = { showBranches = true }, onQr = { showQr = true }, onBell = { showNotifications = true })
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = if (!isSplitPane && cart.lines.isNotEmpty()) 104.dp else 24.dp),
@@ -354,6 +366,14 @@ fun HomeScreen(app: AppModel) {
                             t("cache.offline"), style = MaterialTheme.typography.labelMedium, color = colors.amber,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
+                    }
+                }
+                val bdayActive = isBirthdayWeek(features.birthMonth, features.birthDay) && features.birthdayTreatClaimedYear != LocalDate.now().year
+                if (bdayActive) {
+                    item(key = "birthday-treat") {
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            BirthdayTreatBanner(app) { claimBirthdayTreat(app, language) }
+                        }
                     }
                 }
                 personal.usual?.let { usual ->
@@ -543,6 +563,7 @@ fun HomeScreen(app: AppModel) {
 
     if (showBranches) BranchSheet(app) { showBranches = false }
     if (showNotifications) NotificationsSheet(app, now, applyOffer) { showNotifications = false }
+    if (showQr) QrConverterSheet(app) { showQr = false }
     dish?.let { item -> DishSheet(app, item, onDismiss = { dish = null }) }
     if (showCombo) VisualComboStudioSheet(app) { showCombo = false }
     if (showVoice) VoiceOrderSheet(app) { showVoice = false }
@@ -573,7 +594,7 @@ fun HomeScreen(app: AppModel) {
 }
 
 @Composable
-private fun HomeTopBar(app: AppModel, store: Store?, mode: String, hasAlerts: Boolean, onBranches: () -> Unit, onBell: () -> Unit) {
+private fun HomeTopBar(app: AppModel, store: Store?, mode: String, hasAlerts: Boolean, onBranches: () -> Unit, onQr: () -> Unit, onBell: () -> Unit) {
     val c = colors
     Row(
         Modifier.fillMaxWidth().height(52.dp).padding(start = 8.dp, end = 16.dp),
@@ -609,9 +630,18 @@ private fun HomeTopBar(app: AppModel, store: Store?, mode: String, hasAlerts: Bo
                 }
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         LanguagePill(app)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
+        val qrLabel = t("qr.title")
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(c.card).border(1.dp, c.hairline, CircleShape).clickable(onClick = onQr)
+                .semantics { contentDescription = qrLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(6.dp))
         Box(
             Modifier.size(36.dp).clip(CircleShape).background(c.card).border(1.dp, c.hairline, CircleShape).clickable(onClick = onBell)
                 .semantics { contentDescription = "Notifications" },
@@ -978,15 +1008,24 @@ fun DishCard(
     val spicy = matches(item, setOf(MenuFilter.SPICY))
     val dietMatch = matchesDietaryPassport(item, dietaryPrefs)
     val allergenConflicts = remember(item.allergens, dietaryPrefs) { conflictingAllergens(item, dietaryPrefs) }
+    val hardLockConflicts = remember(item.allergens, item.name, item.description, features.allergenHardLockEnabled, features.lockedAllergens) {
+        hardLockedAllergenConflicts(item, features.allergenHardLockEnabled, features.lockedAllergens)
+    }
+    var showHardLockConfirm by remember(item.id) { mutableStateOf(false) }
     val shownPrice = truePriceAmount(effectivePrice(item), features.truePriceMode)
     val showStoryBadge = onPlayStory != null && (item.isBestseller || item.videoUrl != null || item.imageUrl != null)
 
+    val performDirectAdd: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        app.addToCart(CartLine(menuItemId = item.id, name = item.name, isVeg = item.isVeg, unitPrice = unitPrice(item, emptyList())))
+    }
     val add: () -> Unit = {
         if (customisable || !allowed) {
             onOpen()
+        } else if (hardLockConflicts.isNotEmpty()) {
+            showHardLockConfirm = true
         } else {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            app.addToCart(CartLine(menuItemId = item.id, name = item.name, isVeg = item.isVeg, unitPrice = unitPrice(item, emptyList())))
+            performDirectAdd()
         }
     }
     val remove: () -> Unit = {
@@ -999,7 +1038,7 @@ fun DishCard(
         }
     }
 
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    Column(Modifier.fillMaxWidth().alpha(if (hardLockConflicts.isNotEmpty()) 0.72f else 1f).clickable(onClick = onOpen)) {
         Row(Modifier.fillMaxWidth().padding(16.dp)) {
             Column(Modifier.weight(1f).padding(end = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1007,6 +1046,7 @@ fun DishCard(
                     if (item.isBestseller) MicroBadge(t("menu.bestseller"), c.amber, c.amberTint, Icons.Rounded.Star)
                     if (spicy) MicroBadge(t("filter.spicy"), c.nonVeg, c.nonVegTint, Icons.Rounded.LocalFireDepartment)
                     if (dietMatch) MicroBadge(t("diet.matches"), c.veg, c.vegTint, Icons.Rounded.VerifiedUser)
+                    if (hardLockConflicts.isNotEmpty()) MicroBadge(t("allergen.lockedBadge"), c.nonVeg, c.nonVegTint, Icons.Rounded.Lock)
                 }
                 Text(displayName(item), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1078,6 +1118,17 @@ fun DishCard(
             }
         }
         if (divider) HairlineDivider(Modifier.padding(horizontal = 16.dp))
+    }
+    if (showHardLockConfirm) {
+        AllergenHardLockDialog(
+            dishName = displayName(item),
+            conflicts = hardLockConflicts,
+            onCancel = { showHardLockConfirm = false },
+            onOverrideConfirm = {
+                showHardLockConfirm = false
+                performDirectAdd()
+            },
+        )
     }
 }
 

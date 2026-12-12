@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +31,8 @@ import com.sandos.app.data.GroupSplit
 import com.sandos.app.data.SandosApi
 import com.sandos.app.data.SplitPart
 import com.sandos.app.data.statusCode
+import com.sandos.app.domain.features.nudgeParticipantMessage
+import com.sandos.app.domain.features.settlementKey
 import com.sandos.app.domain.fromLegacy
 import com.sandos.app.domain.hostStatusLabel
 import com.sandos.app.domain.isHostBillPaid
@@ -67,26 +74,36 @@ private fun Context.launch(intent: Intent): Boolean = try {
     false
 }
 
-/** One card per participant, a 1-tap UPI payment for each non-host, and a WhatsApp share of the whole split. */
+/** One card per participant, a 1-tap UPI payment for each non-host, settlement tracking (#38), and WhatsApp share. */
 @Composable
 fun GroupUpiSplitSheet(app: AppModel, split: GroupSplit, paymentMethod: String? = null, onDismiss: () -> Unit) {
     val c = colors
     val context = LocalContext.current
     val language = LocalLanguage.current
     val notice = app.deps.notice
+    val features by app.deps.featurePrefs.state.collectAsState()
     val hostPaid = isHostBillPaid(split)
     val hostStatus = hostStatusLabel(split, language, paymentMethod)
+    val sKey = settlementKey(split.code, split.orderId)
+    val settledSet = features.groupPaidParticipants[sKey].orEmpty()
 
     fun pay(link: String) {
         if (!context.launch(Intent(Intent.ACTION_VIEW, Uri.parse(link)))) notice.value = tr(language, "split.noUpi")
     }
 
-    fun shareOnWhatsApp() {
-        val text = shareMessage(split, language)
+    fun sendWhatsApp(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         if (!context.launch(Intent(send).setPackage("com.whatsapp"))) {
             notice.value = tr(language, "split.noWhatsapp")
             context.launch(Intent.createChooser(send, null))
+        }
+    }
+
+    fun toggleSettled(participantName: String) {
+        app.deps.featurePrefs.update { cur ->
+            val current = cur.groupPaidParticipants[sKey].orEmpty()
+            val updated = if (participantName in current) current - participantName else current + participantName
+            cur.copy(groupPaidParticipants = cur.groupPaidParticipants + (sKey to updated))
         }
     }
 
@@ -99,16 +116,21 @@ fun GroupUpiSplitSheet(app: AppModel, split: GroupSplit, paymentMethod: String? 
                 Text(t("split.grand", "amount" to rupees(split.grandTotal)), style = numeric(15, FontWeight.ExtraBold), color = c.accent)
             }
         },
-        footer = { PrimaryButton(t("split.share"), onClick = ::shareOnWhatsApp, icon = Icons.Rounded.Share) },
+        footer = { PrimaryButton(t("split.share"), onClick = { sendWhatsApp(shareMessage(split, language)) }, icon = Icons.Rounded.Share) },
     ) {
         split.shares.forEach { share ->
+            val link = payLinkFor(share, split)
+            val isParticipantPaid = share.participantName in settledSet
             ShareCard(
                 share = share,
                 hostStatus = hostStatus,
                 hostPaid = hostPaid,
-                payLink = payLinkFor(share, split),
+                participantPaid = isParticipantPaid,
+                payLink = link,
                 payee = split.payeeName,
                 onPay = ::pay,
+                onTogglePaid = { toggleSettled(share.participantName) },
+                onNudge = { sendWhatsApp(nudgeParticipantMessage(share.participantName, share.total, link, language)) },
             )
         }
     }
@@ -119,9 +141,12 @@ private fun ShareCard(
     share: SplitPart,
     hostStatus: String,
     hostPaid: Boolean,
+    participantPaid: Boolean,
     payLink: String?,
     payee: String,
     onPay: (String) -> Unit,
+    onTogglePaid: () -> Unit,
+    onNudge: () -> Unit,
 ) {
     val c = colors
     SandosCard {
@@ -147,12 +172,27 @@ private fun ShareCard(
         AmountRow(t("split.total"), rupees(share.total), strong = true)
         if (share.isHost) {
             Text(hostStatus, style = MaterialTheme.typography.labelMedium, color = if (hostPaid) c.veg else c.amber)
-        } else if (payLink != null) {
-            PrimaryButton(
-                t("split.payUpi") + " · " + rupees(share.total), onClick = { onPay(payLink) },
-                icon = Icons.Rounded.Payments,
-            )
-            if (payee.isNotBlank()) Text(t("split.payee", "name" to payee), style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chip(
+                    text = t(if (participantPaid) "split.markPaid" else "split.markPending"),
+                    selected = participantPaid,
+                    onClick = onTogglePaid,
+                    icon = if (participantPaid) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
+                    iconTint = if (participantPaid) c.veg else c.amber,
+                    height = 34.dp,
+                )
+                if (!participantPaid) {
+                    TextAction(t("split.nudgeWhatsapp"), onClick = onNudge, icon = Icons.Rounded.NotificationsActive)
+                }
+            }
+            if (payLink != null && !participantPaid) {
+                PrimaryButton(
+                    t("split.payUpi") + " · " + rupees(share.total), onClick = { onPay(payLink) },
+                    icon = Icons.Rounded.Payments,
+                )
+                if (payee.isNotBlank()) Text(t("split.payee", "name" to payee), style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+            }
         }
     }
 }

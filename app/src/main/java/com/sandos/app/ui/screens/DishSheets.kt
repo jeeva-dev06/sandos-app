@@ -75,6 +75,7 @@ import com.sandos.app.domain.comboDiscount
 import com.sandos.app.domain.comboSlots
 import com.sandos.app.domain.effectivePrice
 import com.sandos.app.domain.features.conflictingAllergens
+import com.sandos.app.domain.features.hardLockedAllergenConflicts
 import com.sandos.app.domain.features.matchesDietaryPassport
 import com.sandos.app.domain.features.preferredSpiceOptionId
 import com.sandos.app.domain.features.truePriceAmount
@@ -99,6 +100,7 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.Stepper
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.VegMark
+import com.sandos.app.ui.features.AllergenHardLockDialog
 import com.sandos.app.ui.features.ChennaiSpiceMeter
 import com.sandos.app.ui.features.DishStoryModal
 import com.sandos.app.ui.features.InteractiveSandoBuilder
@@ -174,6 +176,10 @@ fun DishSheet(
     val tagPresets = TAG_PRESETS.map { t(it) }
     val dietMatch = remember(item.id, dietPrefs) { matchesDietaryPassport(item, dietPrefs) }
     val allergenConflicts = remember(item.id, dietPrefs) { conflictingAllergens(item, dietPrefs) }
+    val hardLockConflicts = remember(item.id, features.allergenHardLockEnabled, features.lockedAllergens) {
+        hardLockedAllergenConflicts(item, features.allergenHardLockEnabled, features.lockedAllergens)
+    }
+    var showHardLockConfirm by remember(item.id) { mutableStateOf(false) }
     val displayPrice = truePriceAmount(effectivePrice(item), features.truePriceMode)
 
     val add = {
@@ -189,6 +195,9 @@ fun DishSheet(
             )
         }
         onDismiss()
+    }
+    val triggerAdd = {
+        if (hardLockConflicts.isNotEmpty()) showHardLockConfirm = true else add()
     }
 
     Sheet(
@@ -216,7 +225,7 @@ fun DishSheet(
                 }
                 PrimaryButton(
                     if (item.isAvailable) t("menu.addToCart", "price" to rupees(truePriceAmount(money(unitPrice(item, selected) * quantity), features.truePriceMode))) else t("menu.soldOut"),
-                    onClick = add,
+                    onClick = triggerAdd,
                     modifier = Modifier.weight(1f),
                     enabled = item.isAvailable && problem == null && allowed,
                 )
@@ -387,6 +396,17 @@ fun DishSheet(
                 }
             },
             onDismiss = { showStory = false },
+        )
+    }
+    if (showHardLockConfirm) {
+        AllergenHardLockDialog(
+            dishName = name,
+            conflicts = hardLockConflicts,
+            onCancel = { showHardLockConfirm = false },
+            onOverrideConfirm = {
+                showHardLockConfirm = false
+                add()
+            },
         )
     }
 }

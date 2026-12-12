@@ -74,10 +74,12 @@ import com.sandos.app.BuildConfig
 import com.sandos.app.appfunctions.SandosAppFunctions
 import com.sandos.app.data.LiveSocket
 import com.sandos.app.data.Network
+import com.sandos.app.data.features.AbandonedCartScheduler
 import com.sandos.app.domain.ACTIVE_STATUSES
 import com.sandos.app.domain.CartLine
 import com.sandos.app.domain.DeepLink
 import com.sandos.app.domain.FreebieStage
+import com.sandos.app.domain.previewTotal
 import com.sandos.app.domain.unitPrice
 import com.sandos.app.notifications.LiveOrderNotifier
 import com.sandos.app.state.AccountViewModel
@@ -224,13 +226,16 @@ fun SandosRoot(
             return@SandosTheme
         }
 
-        // Confetti & custom haptics (#21) on freebie unlock + cart add
+        // Confetti & custom haptics (#21) + Abandoned-Cart WorkManager nudge (#34)
         val cartState by cart.state.collectAsState()
         val totalQty = remember(cartState.lines) { cartState.lines.sumOf { it.quantity } }
         var prevQty by remember { mutableIntStateOf(totalQty) }
         LaunchedEffect(totalQty) {
             if (totalQty > prevQty) view.sandosHaptic(SandosHaptic.ADD)
             prevQty = totalQty
+        }
+        LaunchedEffect(cartState.lines, settings.language) {
+            AbandonedCartScheduler.sync(context, previewTotal(cartState.lines), settings.language, features.lastAbandonedNudgeEpochMs)
         }
 
         val freebieStage = cartState.freebie(todaysOffer)?.stage
@@ -308,6 +313,7 @@ fun SandosRoot(
                         nav.open(Routes.HOME)
                     }
                     "group" -> nav.open(Routes.GROUP)
+                    "checkout" -> nav.open(Routes.CHECKOUT)
                 }
                 is DeepLink.AppFunction -> {
                     val active = ordersState.orders.firstOrNull { it.status in ACTIVE_STATUSES } ?: ordersState.current

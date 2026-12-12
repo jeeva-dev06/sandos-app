@@ -146,6 +146,20 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
     fun support(orderId: Int, body: SupportBody, done: String) = act(orderId, done) { deps.api.support(orderId, body).orThrow() }
     fun review(orderId: Int, body: ReviewBody, done: String) = act(orderId, done) { deps.api.review(orderId, body).orThrow() }
 
+    /** Silent refresh used when returning from an external UPI payment app (#29). */
+    fun refreshOnce(orderId: Int) {
+        viewModelScope.launch { refresh(orderId, reportErrors = false) }
+    }
+
+    /** Sends an optional post-delivery rider tip (#41) with local persistence fallback. */
+    fun tipRider(orderId: Int, amount: Double) {
+        if (amount <= 0.0) return
+        deps.featurePrefs.update { cur -> cur.copy(tippedOrders = cur.tippedOrders + (orderId to amount)) }
+        viewModelScope.launch {
+            runCatching { deps.api.tipRider(orderId, com.sandos.app.data.features.RiderTipBody(amount)) }
+        }
+    }
+
     fun publicTrack(token: String) {
         mutable.update { it.copy(track = null) }
         viewModelScope.safely(deps) {

@@ -56,10 +56,14 @@ import androidx.compose.ui.unit.dp
 import com.sandos.app.data.MenuItem
 import com.sandos.app.domain.Validate
 import com.sandos.app.domain.effectivePrice
+import com.sandos.app.domain.features.activeScratchPerks
+import com.sandos.app.domain.features.computeStampProgress
+import com.sandos.app.domain.features.isBirthdayWeek
 import com.sandos.app.domain.normaliseGroupCode
 import com.sandos.app.domain.paymentMethods
 import com.sandos.app.domain.rupees
 import com.sandos.app.i18n.plural
+import com.sandos.app.i18n.tr
 import com.sandos.app.ui.AppModel
 import com.sandos.app.ui.Routes
 import com.sandos.app.ui.components.Chip
@@ -70,6 +74,7 @@ import com.sandos.app.ui.components.Field
 import com.sandos.app.ui.components.HairlineDivider
 import com.sandos.app.ui.components.IconBadge
 import com.sandos.app.ui.components.KeyValue
+import com.sandos.app.ui.components.MicroBadge
 import com.sandos.app.ui.components.Page
 import com.sandos.app.ui.components.PrimaryButton
 import com.sandos.app.ui.components.SandosCard
@@ -79,9 +84,18 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.VegMark
 import com.sandos.app.ui.components.softShadow
+import com.sandos.app.ui.features.BirthdayTreatBanner
 import com.sandos.app.ui.features.ContinueOnDeviceCard
+import com.sandos.app.ui.features.DigitalStampCard
+import com.sandos.app.ui.features.EcoImpactCard
 import com.sandos.app.ui.features.PickContactChip
+import com.sandos.app.ui.features.QrConverterSheet
+import com.sandos.app.ui.features.TasteLabCard
+import com.sandos.app.ui.features.claimBirthdayTreat
 import com.sandos.app.ui.features.rememberContactPickerLauncher
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import java.time.LocalDate
 import com.sandos.app.ui.shareText
 import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
@@ -318,12 +332,19 @@ private fun GroupCheckout(app: AppModel, fulfillment: String, total: Double?, re
 @Composable
 fun RewardsScreen(app: AppModel, referralCode: String?) {
     val state by app.rewards.state.collectAsState()
+    val account by app.account.state.collectAsState()
+    val ordersState by app.orders.state.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
     val signedIn by app.deps.signedIn.collectAsState()
     val context = LocalContext.current
     val c = colors
     val language = LocalLanguage.current
     var code by rememberSaveable { mutableStateOf(referralCode.orEmpty()) }
-    LaunchedEffect(signedIn) { app.rewards.load() }
+    var showQr by remember { mutableStateOf(false) }
+    LaunchedEffect(signedIn) {
+        app.rewards.load()
+        if (signedIn && ordersState.orders.isEmpty()) app.orders.load()
+    }
     Page(t("rewards.title"), app.back) {
         if (!signedIn) {
             SignInPrompt(app)
@@ -346,6 +367,48 @@ fun RewardsScreen(app: AppModel, referralCode: String?) {
                 }
             }
         }
+        if (isBirthdayWeek(features.birthMonth, features.birthDay) && features.birthdayTreatClaimedYear != LocalDate.now().year) {
+            BirthdayTreatBanner(app) { claimBirthdayTreat(app, language) }
+        }
+        val stampProgress = remember(ordersState.orders, features.stampCount, features.stampRedeemedCount) {
+            computeStampProgress(
+                completedOrdersCount = ordersState.orders.count { it.status == "COMPLETED" },
+                localExtraStamps = features.stampCount,
+                redeemedCount = features.stampRedeemedCount,
+            )
+        }
+        DigitalStampCard(app, stampProgress) { msg -> app.deps.notice.value = msg }
+        SandosCard(onClick = { showQr = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(Icons.Rounded.QrCodeScanner, tint = c.accent, background = c.accentTint)
+                Column(Modifier.weight(1f)) {
+                    Text(t("qr.title"), style = MaterialTheme.typography.titleSmall)
+                    Text(t("qr.sub"), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+                }
+                TextAction(t("qr.claimBtn"), { showQr = true })
+            }
+        }
+        val activePerks = remember(features.scratchPerks) { activeScratchPerks(features.scratchPerks, System.currentTimeMillis()) }
+        if (activePerks.isNotEmpty()) {
+            SectionTitle(t("scratch.savedTitle"))
+            activePerks.forEach { perk ->
+                SandosCard(color = c.amberTint, border = c.star.copy(alpha = 0.35f), padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconBadge(Icons.Rounded.AutoAwesome, tint = Color.White, background = c.star, size = 34.dp, iconSize = 18.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(if (language == "ta") perk.titleTa else perk.titleEn, style = MaterialTheme.typography.titleSmall)
+                            MicroBadge(perk.code, c.accent, c.card)
+                        }
+                        TextAction(t("checkout.apply"), {
+                            app.cart.setOptions { it.copy(offerCode = perk.code) }
+                            app.deps.notice.value = tr(language, "offer.copied", "code" to perk.code)
+                        })
+                    }
+                }
+            }
+        }
+        TasteLabCard(app, account.me?.loyaltyTier)
+        EcoImpactCard(features.ecoOrdersSaved)
         if (rewards != null) {
             SandosCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -418,5 +481,8 @@ fun RewardsScreen(app: AppModel, referralCode: String?) {
                 }
             }
         }
+    }
+    if (showQr) {
+        QrConverterSheet(app) { showQr = false }
     }
 }

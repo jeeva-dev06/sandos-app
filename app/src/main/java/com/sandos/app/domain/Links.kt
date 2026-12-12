@@ -68,7 +68,7 @@ fun parseDeepLink(url: String?): DeepLink? {
                 else -> null
             }
         }
-        "action" -> value?.lowercase()?.takeIf { it in setOf("track", "usual", "voice", "group") }?.let { DeepLink.Action(it) }
+        "action" -> value?.lowercase()?.takeIf { it in setOf("track", "usual", "voice", "group", "checkout") }?.let { DeepLink.Action(it) }
         "appfunction" -> value?.lowercase()?.let { fn ->
             DeepLink.AppFunction(fn, queryParam(uri.rawQuery, "q"))
         }

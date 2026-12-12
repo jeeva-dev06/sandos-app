@@ -185,4 +185,98 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
     "shortcut.usual" to ("Reorder Usual" to "வழக்க ஆர்டர்"),
     "shortcut.voice" to ("Voice Order" to "குரல் ஆர்டர்"),
     "shortcut.group" to ("Group Cart" to "குழு கூடை"),
+
+    // ================================================================ MILESTONE 3 (#29-#41)
+    // #29 Instant UPI Intent
+    "upi.instantTitle" to ("Pay Instantly via UPI App" to "UPI செயலி மூலம் உடனடி கட்டணம்"),
+    "upi.instantSub" to ("Opens GPay / PhonePe / Paytm for {amount} & auto-refreshes" to "GPay / PhonePe / Paytm-ல் {amount} செலுத்தி தானாக புதுப்பிக்கும்"),
+    "upi.payNow" to ("Pay {amount} via UPI App" to "UPI மூலம் {amount} செலுத்துக"),
+    "upi.chooserTitle" to ("Choose UPI App" to "UPI செயலியைத் தேர்ந்தெடுக்கவும்"),
+
+    // #30 Scratch Card
+    "scratch.bannerTitle" to ("You won a Scratch Card!" to "உங்களுக்கு ஒரு ஸ்கிராட்ச் கார்டு!"),
+    "scratch.bannerSub" to ("Scratch to reveal a 7-day perk on your next order" to "அடுத்த ஆர்டருக்கான 7 நாள் பரிசை அறிய தேய்க்கவும்"),
+    "scratch.tapOpen" to ("Scratch" to "தேய்"),
+    "scratch.sheetTitle" to ("Sandos Scratch & Win" to "சாண்டோஸ் ஸ்கிராட்ச் பரிசு"),
+    "scratch.sheetSub" to ("Rub the gold foil to unlock your 7-day reward" to "உங்கள் 7 நாள் பரிசைத் திறக்க தங்கப் படலத்தைத் தேய்க்கவும்"),
+    "scratch.dragHint" to ("Scratch here with your finger" to "விரலால் இங்கே தேய்க்கவும்"),
+    "scratch.validSevenDays" to ("Saved in Rewards · Valid for 7 days" to "ரிவார்ட்ஸில் சேமிக்கப்பட்டது · 7 நாட்கள் செல்லும்"),
+    "scratch.applyCode" to ("Apply {code} to Cart" to "கூடையில் {code} பயன்படுத்து"),
+    "scratch.revealNow" to ("Reveal Reward" to "பரிசைக் காட்டு"),
+    "scratch.savedTitle" to ("Your Scratch & Bonus Perks" to "உங்களின் ஸ்கிராட்ச் & போனஸ் பரிசுகள்"),
+
+    // #31 Stamp Card
+    "stamp.title" to ("5-Sandos Stamp Card" to "5-சான்டோஸ் ஸ்டாம்ப் கார்டு"),
+    "stamp.sub" to ("Buy 5 Sandos, get the 6th Free!" to "5 சான்டோஸ் வாங்கினால் 6-வது இலவசம்!"),
+    "stamp.sixthFree" to ("6th Free" to "6-வது இலவசம்"),
+    "stamp.claim" to ("Claim 6th Free Sando" to "6-வது இலவச சான்டோவைப் பெறு"),
+    "stamp.claimed" to ("Unlocked free Sando code {code}!" to "இலவச சான்டோ குறியீடு {code} திறக்கப்பட்டது!"),
+
+    // #32 Box QR & Table QR Scanner
+    "qr.title" to ("Scan Box / Table QR" to "பாக்ஸ் / டேபிள் QR ஸ்கேன்"),
+    "qr.sub" to ("Convert aggregator box QR to ₹50 Direct Bonus or scan Table QR" to "பாக்ஸ் QR மூலம் ₹50 போனஸ் அல்லது டேபிள் QR-ஐ ஸ்கேன் செய்"),
+    "qr.openScanner" to ("Open Camera QR Scanner" to "கேமரா QR ஸ்கேனர் திற"),
+    "qr.scannerUnavailable" to ("No QR scanner app found — enter code below" to "QR ஸ்கேனர் இல்லை — கீழே குறியீட்டை உள்ளிடவும்"),
+    "qr.inputHint" to ("Enter Box QR or Table QR code" to "பாக்ஸ் அல்லது டேபிள் QR குறியீடு"),
+    "qr.claimBtn" to ("Verify & Claim" to "சரிபார்த்துப் பெறு"),
+    "qr.alreadyClaimed" to ("This Box QR bonus was already claimed on this device" to "இந்த பாக்ஸ் QR போனஸ் ஏற்கனவே பெறப்பட்டுவிட்டது"),
+    "qr.boxSuccess" to ("{amount} Direct Bonus ({code}) applied to your cart!" to "{amount} நேரடி போனஸ் ({code}) கூடையில் சேர்க்கப்பட்டது!"),
+    "qr.tableSwitched" to ("Switched to Dine-In · Table {table}" to "உணவகத்தில் அமர்ந்து உண்ணல் · டேபிள் {table}"),
+    "qr.invalid" to ("Enter a valid Sandos Box or Table QR code" to "சரியான Sandos பாக்ஸ் அல்லது டேபிள் QR-ஐ உள்ளிடவும்"),
+
+    // #33 Birthday Treat
+    "bday.bannerTitle" to ("Happy Birthday Week!" to "பிறந்தநாள் வார வாழ்த்துக்கள்!"),
+    "bday.bannerSub" to ("Your complimentary Sandos craving treat is unlocked" to "உங்களின் இலவச பிறந்தநாள் விருந்து தயாராக உள்ளது"),
+    "bday.claim" to ("Claim Treat" to "பரிசு பெறு"),
+    "bday.claimed" to ("Birthday treat BDAYTREAT applied & saved!" to "பிறந்தநாள் பரிசு BDAYTREAT சேர்க்கப்பட்டது!"),
+    "bday.profileTitle" to ("Birthday / Craving Day" to "பிறந்தநாள் / சிறப்பு நாள்"),
+    "bday.profileEmpty" to ("Set date to unlock your Birthday-Week freebie" to "பிறந்தநாள் வார இலவசத்தைப் பெற தேதியை அமைக்கவும்"),
+    "bday.month" to ("Birth Month (1-12)" to "பிறந்த மாதம் (1-12)"),
+    "bday.day" to ("Birth Day (1-31)" to "பிறந்த தேதி (1-31)"),
+
+    // #34 Abandoned Cart Nudge
+    "nudge.channel" to ("Cart Reminders" to "கூடை நினைவூட்டல்"),
+    "nudge.title" to ("Your Sandos basket is waiting!" to "உங்கள் சாண்டோஸ் கூடை காத்திருக்கிறது!"),
+    "nudge.body" to ("Complete your {amount} order direct with ₹0 platform fees" to "₹0 கட்டணத்துடன் உங்கள் {amount} ஆர்டரை முடிக்கவும்"),
+
+    // #35 Care Tip & Micro-Issue Auto-Credit
+    "care.title" to ("Chef's Care & Reheat Tip" to "சமையல்காரரின் பராமரிப்பு குறிப்பு"),
+    "care.parotta" to ("Best enjoyed hot! Warm flaky parotta sando on a dry tawa for 45s per side." to "சூடாகச் சாப்பிடுங்கள்! தவா அல்லது ஏர்-ஃப்ரையரில் 45 விநாடி சூடாக்கினால் மொறுமொறுப்பு கூடும்."),
+    "care.sando" to ("Best enjoyed fresh! Toast in an air-fryer or sandwich griller for 60s for peak crunch." to "சூடாகச் சாப்பிடுங்கள்! 60 விநாடிகள் கிரில் செய்தால் மொறுமொறு சுவை கிடைக்கும்."),
+    "care.cooler" to ("Serve chilled with ice! Give the bottle a gentle swirl before pouring." to "குளிர்ச்சியாகப் பரிமாறுங்கள்! ஊற்றும் முன் பாட்டிலை மெதுவாகக் குலுக்கவும்."),
+    "support.autoCreditBadge" to ("Instant Micro-Credit Eligible: ~{amount}" to "உடனடி வாலெட் கிரெடிட் தகுதி: ~{amount}"),
+
+    // #36 Taste Lab
+    "tastelab.title" to ("Sandos Taste Lab" to "சாண்டோஸ் சுவை ஆய்வகம்"),
+    "tastelab.sub" to ("Vote for next month's Chennai test-kitchen drop" to "அடுத்த மாத சென்னை சிறப்பு உணவுக்கு வாக்களியுங்கள்"),
+    "tastelab.secretOpen" to ("Secret Menu Unlocked" to "ரகசிய மெனு திறந்தது"),
+    "tastelab.secretLocked" to ("Silver/Gold Secret Menu" to "சில்வர்/கோல்டு ரகசிய மெனு"),
+
+    // #37 Eco Impact
+    "eco.title" to ("{n} plastic cutlery sets saved" to "{n} பிளாஸ்டிக் கட்லரி செட்கள் சேமிக்கப்பட்டன"),
+    "eco.sub" to ("Thank you for keeping cutlery skipped on direct Sandos orders" to "பிளாஸ்டிக் கட்லரி தவிர்த்ததற்கு நன்றி"),
+    "eco.heroBadge" to ("Zero-Plastic Hero" to "பிளாஸ்டிக் தவிர்ப்பு வீரர்"),
+
+    // #38 Group Split Who Paid Tracker
+    "split.markPaid" to ("Mark Paid ✓" to "செலுத்தியதாக குறி ✓"),
+    "split.markPending" to ("Pending ⏳" to "நிலுவையில் ⏳"),
+    "split.nudgeWhatsapp" to ("Nudge on WhatsApp" to "WhatsApp நினைவூட்டல்"),
+
+    // #39 Shared Cart Handoff
+    "cart.handoff" to ("Hand Off My Cart" to "கூடையைப் பகிர்"),
+    "cart.handoffSub" to ("Share a 1-tap link so a friend can inspect & pay for this exact cart" to "நண்பர் இந்தக் கூடையைப் பார்த்து கட்டணம் செலுத்த 1-தட்டு இணைப்பு"),
+
+    // #40 Severe Allergen Hard Lock Shield
+    "allergen.shieldTitle" to ("Allergen Hard Lock Shield" to "தீவிர அலர்ஜி பாதுகாப்புப் பூட்டு"),
+    "allergen.shieldSub" to ("Blocks conflicting dishes with a lock & requires confirmation before adding" to "அலர்ஜி உணவுகளைப் பூட்டி, சேர்க்கும் முன் உறுதிப்படுத்தல் கேட்கும்"),
+    "allergen.lockedBadge" to ("Allergen Lock" to "அலர்ஜி பூட்டு"),
+    "allergen.lockTitle" to ("Severe Allergen Lock" to "தீவிர அலர்ஜி எச்சரிக்கை"),
+    "allergen.lockBody" to ("{dish} contains {list}, which is on your Hard Lock Shield. Add anyway?" to "{dish}-ல் {list} உள்ளது (உங்கள் அலர்ஜி பூட்டில் உள்ளது). சேர்க்கவா?"),
+    "allergen.override" to ("Yes, Add Anyway" to "ஆம், சேர்"),
+
+    // #41 Rider Tipping
+    "tip.title" to ("Tip Your Sandos Rider" to "ரைடருக்கு டிப்ஸ் கொடுங்கள்"),
+    "tip.promise" to ("100% goes directly to your Sandos rider" to "100% தொகை நேரடியாக உங்கள் ரைடருக்குச் சேரும்"),
+    "tip.custom" to ("Custom ₹" to "பிற தொகை ₹"),
+    "tip.confirmed" to ("Tipped {amount} to your Sandos rider · 100% direct" to "ரைடருக்கு {amount} டிப்ஸ் வழங்கப்பட்டது · 100% நேரடி"),
 )

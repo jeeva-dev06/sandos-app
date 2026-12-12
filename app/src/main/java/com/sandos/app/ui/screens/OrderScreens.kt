@@ -82,6 +82,11 @@ import com.sandos.app.domain.ServerUrl
 import com.sandos.app.domain.clockLabel
 import com.sandos.app.domain.countdown
 import com.sandos.app.domain.dateTimeLabel
+import com.sandos.app.domain.features.RIDER_TIP_PRESETS
+import com.sandos.app.domain.features.careTipKeyForOrder
+import com.sandos.app.domain.features.estimateMicroCredit
+import com.sandos.app.domain.features.isScratchEligible
+import com.sandos.app.domain.features.needsUpiPayment
 import com.sandos.app.domain.parseTime
 import com.sandos.app.domain.rupees
 import com.sandos.app.domain.timelineIndex
@@ -106,11 +111,18 @@ import com.sandos.app.ui.components.Sheet
 import com.sandos.app.ui.components.TextAction
 import com.sandos.app.ui.components.softShadow
 import com.sandos.app.ui.dial
+import com.sandos.app.ui.features.CanvasScratchCardSheet
 import com.sandos.app.ui.features.ContinueOnDeviceCard
 import com.sandos.app.ui.features.FreshnessLedgerCard
 import com.sandos.app.ui.features.LiveRiderMiniMapCard
 import com.sandos.app.ui.features.PipFloatButton
+import com.sandos.app.ui.features.ScratchCardPromoBanner
+import com.sandos.app.ui.features.UpiIntentPayCard
 import com.sandos.app.ui.features.WhatsAppLiveTrackCard
+import androidx.compose.material.icons.rounded.LocalDining
+import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sandos.app.ui.launchSafely
 import com.sandos.app.ui.openMap
 import com.sandos.app.ui.shareText
@@ -279,17 +291,23 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
     val cart by app.cart.state.collectAsState()
     val menu by app.menu.state.collectAsState()
     val account by app.account.state.collectAsState()
+    val features by app.deps.featurePrefs.state.collectAsState()
     val context = LocalContext.current
     val now = rememberNow()
     val c = colors
     var message by remember { mutableStateOf("") }
     var showSupport by remember { mutableStateOf(false) }
     var showRating by remember { mutableStateOf(false) }
+    var showScratch by remember { mutableStateOf(false) }
     val signedIn by app.deps.signedIn.collectAsState()
 
     DisposableEffect(orderId, signedIn) {
         if (signedIn) app.orders.track(orderId)
         onDispose { app.orders.stopTracking() }
+    }
+    LifecycleResumeEffect(orderId, signedIn) {
+        if (signedIn) app.orders.refreshOnce(orderId)
+        onPauseOrDispose {}
     }
 
     Page(t("tracker.title"), app.back) {
@@ -308,6 +326,12 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
         val tint = statusTint(order.status)
 
         state.apologyFor(orderId)?.let { DelayApologyBanner(it) }
+        if (needsUpiPayment(order)) {
+            UpiIntentPayCard(app, order)
+        }
+        if (isScratchEligible(order, features.scratchedOrderIds)) {
+            ScratchCardPromoBanner { showScratch = true }
+        }
         val heroShape = RoundedCornerShape(20.dp)
         Column(
             Modifier.fillMaxWidth().softShadow(4.dp, heroShape).clip(heroShape).background(c.card).background(c.warmGradient)
@@ -518,6 +542,24 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
         }
 
         if (order.status == "COMPLETED") {
+            SandosCard(color = c.amberTint, border = c.amber.copy(alpha = 0.25f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconBadge(Icons.Rounded.LocalDining, tint = c.amber, background = c.card, size = 34.dp, iconSize = 18.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(t("care.title"), style = MaterialTheme.typography.titleSmall)
+                        Text(t(careTipKeyForOrder(order)), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+                    }
+                }
+            }
+            features.tippedOrders[order.id]?.let { tipped ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.vegTint).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.VolunteerActivism, contentDescription = null, tint = c.veg)
+                    Text(t("tip.confirmed", "amount" to rupees(tipped)), color = c.veg, style = MaterialTheme.typography.labelLarge)
+                }
+            }
             if (!order.hasReview) PrimaryButton(t("tracker.rate"), { showRating = true }, icon = Icons.Rounded.Star)
             order.review?.merchantReply?.let {
                 SandosCard(color = c.vegTint) {
@@ -531,6 +573,7 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
     val order = state.current?.takeIf { it.id == orderId } ?: return
     if (showSupport) SupportSheet(app, order) { showSupport = false }
     if (showRating) RatingSheet(app, order) { showRating = false }
+    if (showScratch) CanvasScratchCardSheet(app, order) { showScratch = false }
 }
 
 @Composable
@@ -548,6 +591,8 @@ private fun SupportSheet(app: AppModel, order: Order, onDismiss: () -> Unit) {
     var issue by remember { mutableStateOf("MISSING") }
     var note by remember { mutableStateOf("") }
     val sent = t("tracker.helpSent")
+    val selectedPrice = order.items.firstOrNull { it.name == item }?.totalPrice ?: 0.0
+    val autoCredit = estimateMicroCredit(issue, selectedPrice, order.grandTotal)
     Sheet(onDismiss, footer = {
         PrimaryButton(t("common.submit"), {
             app.orders.support(order.id, SupportBody(item, issue, note.trim().ifEmpty { null }), sent)
@@ -565,6 +610,9 @@ private fun SupportSheet(app: AppModel, order: Order, onDismiss: () -> Unit) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("MISSING", "SPILLED", "WRONG_ITEM", "COLD", "OTHER").forEach { Chip(t("issue.$it"), issue == it, { issue = it }) }
+        }
+        if (autoCredit > 0.0) {
+            MicroBadge(t("support.autoCreditBadge", "amount" to rupees(autoCredit)), colors.veg, colors.vegTint, Icons.Rounded.Verified)
         }
         Field(note, { note = it.take(400) }, t("tracker.describe"), singleLine = false)
     }
@@ -590,9 +638,15 @@ private fun RatingSheet(app: AppModel, order: Order, onDismiss: () -> Unit) {
     var food by remember { mutableIntStateOf(0) }
     var delivery by remember { mutableIntStateOf(0) }
     var comment by remember { mutableStateOf("") }
+    var tipPreset by remember { mutableIntStateOf(0) }
+    var customTip by remember { mutableStateOf("") }
+    val selectedTip = customTip.toDoubleOrNull()?.takeIf { it > 0.0 } ?: tipPreset.toDouble()
     val thanks = t("tracker.thanks")
     Sheet(onDismiss, footer = {
         PrimaryButton(t("common.submit"), {
+            if (order.fulfillmentType == "DELIVERY" && selectedTip > 0.0) {
+                app.orders.tipRider(order.id, selectedTip)
+            }
             app.orders.review(order.id, ReviewBody(food, delivery.takeIf { it > 0 }, comment = comment.trim().ifEmpty { null }), thanks)
             onDismiss()
         }, enabled = food > 0)
@@ -603,6 +657,17 @@ private fun RatingSheet(app: AppModel, order: Order, onDismiss: () -> Unit) {
         if (order.fulfillmentType == "DELIVERY") {
             SectionTitle(t("tracker.delivery"))
             Stars(delivery) { delivery = it }
+            SectionTitle(t("tip.title"))
+            Text(t("tip.promise"), style = MaterialTheme.typography.bodySmall, color = colors.veg)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RIDER_TIP_PRESETS.forEach { amt ->
+                    Chip(rupees(amt.toDouble()), tipPreset == amt && customTip.isEmpty(), {
+                        tipPreset = if (tipPreset == amt) 0 else amt
+                        customTip = ""
+                    }, icon = Icons.Rounded.VolunteerActivism, iconTint = colors.veg)
+                }
+            }
+            Field(customTip, { customTip = it.filter(Char::isDigit).take(4); if (customTip.isNotEmpty()) tipPreset = 0 }, t("tip.custom"), keyboard = KeyboardType.Number)
         }
         Field(comment, { comment = it.take(500) }, t("tracker.comment"), singleLine = false)
     }

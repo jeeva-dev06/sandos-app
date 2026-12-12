@@ -93,6 +93,7 @@ import com.sandos.app.domain.Validate
 import com.sandos.app.domain.afterSnoozeSlot
 import com.sandos.app.domain.billRows
 import com.sandos.app.domain.clockLabel
+import com.sandos.app.domain.features.buildSharedCartLink
 import com.sandos.app.domain.freeDeliveryProgress
 import com.sandos.app.domain.payable
 import com.sandos.app.domain.paymentMethods
@@ -106,6 +107,9 @@ import com.sandos.app.i18n.plural
 import com.sandos.app.state.checkoutFreebie
 import com.sandos.app.ui.AppModel
 import com.sandos.app.ui.Routes
+import com.sandos.app.ui.shareText
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Share
 import com.sandos.app.ui.components.Chip
 import com.sandos.app.ui.components.DashedDivider
 import com.sandos.app.ui.components.EmptyState
@@ -335,6 +339,21 @@ fun CheckoutScreen(app: AppModel) {
             CartNutritionBar(cart.lines, app.items())
         }
         DirectVsAggregatorCard(quote, previewTotal(cart.lines))
+        val handoffContext = LocalContext.current
+        buildSharedCartLink(store?.code, cart.lines)?.let { sharedLink ->
+            SandosCard(
+                padding = 12.dp,
+                onClick = { handoffContext.shareText(sharedLink) },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconBadge(Icons.Rounded.Share, tint = c.accent, background = c.accentTint, size = 34.dp, iconSize = 18.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(t("cart.handoff"), style = MaterialTheme.typography.titleSmall)
+                        Text(t("cart.handoffSub"), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+                    }
+                }
+            }
+        }
 
         val applied = quote?.appliedOfferCode?.takeIf { it.isNotBlank() }
         SandosCard(onClick = { showCoupons = true }, border = if (applied != null) c.veg.copy(alpha = 0.4f) else null) {

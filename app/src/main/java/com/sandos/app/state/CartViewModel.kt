@@ -251,8 +251,11 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             if (body.claimDailyOfferId != null && e.statusCode() in listOf(409, 422)) requote()
         }) {
             val order = deps.api.placeOrder(body).order
-            if (someoneElse) {
-                deps.featurePrefs.update { it.copy(excludedUsualOrderIds = it.excludedUsualOrderIds + order.id) }
+            deps.featurePrefs.update { cur ->
+                cur.copy(
+                    excludedUsualOrderIds = if (someoneElse) cur.excludedUsualOrderIds + order.id else cur.excludedUsualOrderIds,
+                    ecoOrdersSaved = if (!body.includeCutlery) cur.ecoOrdersSaved + 1 else cur.ecoOrdersSaved,
+                )
             }
             clear()
             mutable.update { it.copy(placing = false) }
@@ -290,6 +293,9 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             deps.notice.value = e.userMessage()
         }) {
             val order = deps.api.placeOrder(body).order
+            deps.featurePrefs.update { cur ->
+                cur.copy(ecoOrdersSaved = if (!body.includeCutlery) cur.ecoOrdersSaved + 1 else cur.ecoOrdersSaved)
+            }
             mutable.update { it.copy(placing = false) }
             onPlaced(order)
         }

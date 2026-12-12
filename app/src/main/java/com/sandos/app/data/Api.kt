@@ -104,4 +104,12 @@ interface SandosApi {
 
     // public
     @GET("api/v1/public/track/{token}") suspend fun publicTrack(@Path("token") token: String): PublicTrack
+
+    // optional v4.5 progressive endpoints (404/405 handled with clean local fallback)
+    @POST("$APP/orders/{id}/scratch") suspend fun claimScratchCard(@Path("id") id: Int): com.sandos.app.data.features.ScratchResultResponse
+    @POST("$APP/orders/{id}/tip") suspend fun tipRider(@Path("id") id: Int, @Body body: com.sandos.app.data.features.RiderTipBody): Response<ResponseBody>
+    @GET("$APP/stamps") suspend fun stampCard(): com.sandos.app.data.features.StampCardResponse
+    @POST("$APP/stamps/claim") suspend fun claimStampReward(): com.sandos.app.data.features.StampClaimResponse
+    @POST("$APP/box-qr/claim") suspend fun claimBoxQr(@Body body: com.sandos.app.data.features.BoxQrClaimBody): com.sandos.app.data.features.BoxQrClaimResponse
+    @POST("$APP/taste-lab/vote") suspend fun voteTasteLab(@Body body: com.sandos.app.data.features.TasteLabVoteBody): com.sandos.app.data.features.TasteLabVoteResponse
 }

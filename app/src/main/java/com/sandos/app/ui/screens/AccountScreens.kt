@@ -138,11 +138,13 @@ import com.sandos.app.ui.theme.numeric
 import com.sandos.app.ui.theme.t
 import com.sandos.app.i18n.tr
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.VerifiedUser
 import com.sandos.app.ui.features.BiometricVerifyRow
+import com.sandos.app.ui.features.EcoImpactCard
 
 @Composable
 fun SignInPrompt(app: AppModel) {
@@ -262,6 +264,7 @@ fun ProfileScreen(app: AppModel) {
     var taps by remember { mutableIntStateOf(0) }
     var showServer by remember { mutableStateOf(false) }
     var showDietPassport by remember { mutableStateOf(false) }
+    var showBirthdaySheet by remember { mutableStateOf(false) }
     val (dietPrefs, _) = activeDietaryPrefs(app)
     LaunchedEffect(signedIn) { app.account.load() }
     val me = account.me
@@ -313,14 +316,33 @@ fun ProfileScreen(app: AppModel) {
                 SettingsRow(Icons.Rounded.Groups, t("home.groupOrder"), tint = c.veg, onClick = { app.go(Routes.GROUP) })
             }
         }
+        EcoImpactCard(features.ecoOrdersSaved)
         SettingsGroup(t("profile.preferences")) {
+            val dietSummary = buildList {
+                if (dietPrefs.isNotEmpty()) add(dietPrefs.joinToString(" · ") { tr(language, "diet.tag.$it") })
+                if (features.allergenHardLockEnabled && features.lockedAllergens.isNotEmpty()) {
+                    add("${t("allergen.lockedBadge")}: ${features.lockedAllergens.joinToString()}")
+                }
+            }.joinToString(" · ")
             SettingsRow(
                 Icons.Rounded.VerifiedUser,
                 t("diet.title"),
-                subtitle = if (dietPrefs.isEmpty()) t("diet.sub") else dietPrefs.joinToString(" · ") { tr(language, "diet.tag.$it") },
+                subtitle = dietSummary.ifEmpty { t("diet.sub") },
                 tint = c.veg,
                 badge = c.vegTint,
                 onClick = { showDietPassport = true },
+            )
+            val bdaySub = if (features.birthMonth != null && features.birthDay != null) {
+                "%02d/%02d".format(features.birthDay, features.birthMonth)
+            } else {
+                t("bday.profileEmpty")
+            }
+            SettingsRow(
+                Icons.Rounded.Cake,
+                t("bday.profileTitle"),
+                subtitle = bdaySub,
+                tint = c.accent,
+                onClick = { showBirthdaySheet = true },
             )
             SettingsRow(
                 Icons.Rounded.LocalOffer,
@@ -402,6 +424,26 @@ fun ProfileScreen(app: AppModel) {
     }
     if (showDietPassport) {
         DietaryPassportSheet(app, onDismiss = { showDietPassport = false })
+    }
+    if (showBirthdaySheet) {
+        var bMonth by remember { mutableStateOf(features.birthMonth?.toString().orEmpty()) }
+        var bDay by remember { mutableStateOf(features.birthDay?.toString().orEmpty()) }
+        val mInt = bMonth.toIntOrNull()
+        val dInt = bDay.toIntOrNull()
+        val validDate = mInt in 1..12 && dInt in 1..31
+        Sheet({ showBirthdaySheet = false }) {
+            Text(t("bday.profileTitle"), style = MaterialTheme.typography.titleLarge)
+            Text(t("bday.profileEmpty"), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field(bMonth, { bMonth = it.filter(Char::isDigit).take(2) }, t("bday.month"), Modifier.weight(1f), keyboard = KeyboardType.Number)
+                Field(bDay, { bDay = it.filter(Char::isDigit).take(2) }, t("bday.day"), Modifier.weight(1f), keyboard = KeyboardType.Number)
+            }
+            PrimaryButton(t("profile.save"), {
+                app.deps.featurePrefs.update { it.copy(birthMonth = mInt, birthDay = dInt) }
+                app.deps.notice.value = savedText
+                showBirthdaySheet = false
+            }, enabled = validDate)
+        }
     }
 }
 
