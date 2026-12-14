@@ -48,3 +48,11 @@ yarn-error.*
 
 # TypeScript
 *.tsbuildinfo
+
+# Native Android app (android-native/): local SDK path, signing and Gradle outputs stay local
+android-native/local.properties
+android-native/keystore.properties
+android-native/.gradle/
+android-native/.kotlin/
+android-native/**/build/
+android-native/.idea/

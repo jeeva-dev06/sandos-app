@@ -25,6 +25,7 @@ import type {
   UpdateMeBody,
 } from '@/api/types';
 import { useSession } from '@/store/session';
+import { RIDER_POLL_MS } from '@/domain/liveTracker';
 
 export const useIsAuthed = () => useSession((s) => s.status === 'authenticated');
 
@@ -34,15 +35,20 @@ export function useOrders() {
   return useQuery({ queryKey: queryKeys.orders, queryFn: () => fetchOrders(20, 0), enabled: authed });
 }
 
+/**
+ * How often the tracker re-reads one order. v3.4.0: every ~3 s while the rider is on the way (the socket's
+ * fallback for live GPS); otherwise only while the live socket is down and the order is in flight.
+ */
+export function orderPollInterval(order: Pick<CustomerOrder, 'status'> | undefined, live: boolean): number | false {
+  if (order?.status === 'OUT_FOR_DELIVERY') return RIDER_POLL_MS;
+  return !live && order && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' ? 20_000 : false;
+}
+
 export function useOrder(orderId: number, live = true) {
   const authed = useIsAuthed();
   const qc = useQueryClient();
   return useQuery({
-    // Fallback polling only while the live socket is down and the order is in flight.
-    refetchInterval: (query) => {
-      const o = query.state.data as CustomerOrder | undefined;
-      return !live && o && o.status !== 'COMPLETED' && o.status !== 'CANCELLED' ? 20_000 : false;
-    },
+    refetchInterval: (query) => orderPollInterval(query.state.data as CustomerOrder | undefined, live),
     queryKey: queryKeys.order(orderId),
     queryFn: async () => (await fetchOrder(orderId)).order,
     enabled: authed && Number.isFinite(orderId),

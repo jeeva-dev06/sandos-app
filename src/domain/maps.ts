@@ -240,14 +240,15 @@ const DISPATCHED = new Set(['OUT_FOR_DELIVERY', 'PICKED_UP', 'ON_THE_WAY']);
 
 /**
  * "Kitchen prepping", then "Awaiting rider" once the food is ready or a rider is assigned; the moving rider
- * marker appears only once the order is OUT_FOR_DELIVERY (estimated) or a live GPS fix arrives.
+ * marker appears only once the order is OUT_FOR_DELIVERY (estimated along the road, or live GPS).
  */
 export function riderMapPhase(
   order: Pick<CustomerOrder, 'status' | 'deliveryPartnerName' | 'riderLocation'>,
 ): RiderMapPhase {
   const status = String(order.status).trim().toUpperCase();
   if (DONE_STATUSES.has(status)) return 'DELIVERED';
-  if (order.riderLocation && isRoutable(order.riderLocation)) return 'LIVE_GPS';
+  // v3.4.0: the scooter appears only once the order is out for delivery, even if a fix arrives earlier.
+  if (DISPATCHED.has(status) && order.riderLocation && isRoutable(order.riderLocation)) return 'LIVE_GPS';
   if (DISPATCHED.has(status)) return 'ROUTE_ACTIVE';
   if (status === 'READY' || (order.deliveryPartnerName ?? '').trim() !== '') return 'AWAITING_RIDER';
   if (PREP_STATUSES.has(status)) return 'KITCHEN_PREPPING';

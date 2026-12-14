@@ -1,0 +1,31 @@
+package com.sandos.app.i18n
+
+/** v2.2 home, checkout, profile and tracker richness copy (owned by the richness components). */
+internal val richStrings: Map<String, Pair<String, String>> = mapOf(
+    "usual.title" to ("Your Usual" to "உங்கள் வழக்கம்"),
+    "usual.times" to ("Ordered {n} times" to "{n} முறை ஆர்டர்"),
+    "usual.once" to ("Ordered once" to "ஒருமுறை ஆர்டர்"),
+    "usual.addAgain" to ("Add Again" to "மீண்டும் சேர்"),
+    "usual.added" to ("Your usual is in the cart" to "உங்கள் வழக்கம் கார்ட்டில் உள்ளது"),
+    "usual.partial" to ("Some dishes from your usual aren't available right now" to "உங்கள் வழக்கத்தில் சில உணவுகள் இப்போது இல்லை"),
+    "kitchen.pulse" to ("{n} orders on the grill · ~{m} min" to "கிரில்லில் {n} ஆர்டர்கள் · ~{m} நிமி"),
+    "kitchen.pulseOne" to ("1 order on the grill · ~{m} min" to "கிரில்லில் 1 ஆர்டர் · ~{m} நிமி"),
+    "kitchen.pulseIdle" to ("Grill's ready · ~{m} min" to "கிரில் தயார் · ~{m} நிமி"),
+    "kitchen.LOW" to ("Quiet" to "அமைதி"),
+    "kitchen.MODERATE" to ("Steady" to "சீரானது"),
+    "kitchen.BUSY" to ("Busy" to "பிஸி"),
+    "pairings.title" to ("Pairs great with your order" to "உங்கள் ஆர்டருடன் அருமையாகப் பொருந்தும்"),
+    "pairings.add" to ("+ ADD" to "+ சேர்"),
+    "savings.strip" to ("You're saving {amount} vs aggregator apps · ₹0 platform fee" to "அக்ரிகேட்டர் ஆப்களை விட {amount} சேமிப்பு · ₹0 தளக் கட்டணம்"),
+    "savings.breakdown" to ("How you save" to "எப்படிச் சேமிக்கிறீர்கள்"),
+    "savings.platformFee" to ("No platform fee" to "தளக் கட்டணம் இல்லை"),
+    "savings.menuMarkup" to ("No menu markup" to "மெனு விலை உயர்வு இல்லை"),
+    "savings.deliveryMarkup" to ("Lower delivery charge" to "குறைந்த டெலிவரி கட்டணம்"),
+    "savings.lifetime" to ("{amount} saved ordering direct" to "நேரடியாக ஆர்டர் செய்து {amount} சேமிப்பு"),
+    "savings.lifetimeTitle" to ("Lifetime Direct Savings" to "மொத்த நேரடிச் சேமிப்பு"),
+    "savings.lifetimeBody" to ("Compared with ordering the same food on aggregator apps" to "அதே உணவை அக்ரிகேட்டர் ஆப்களில் ஆர்டர் செய்வதுடன் ஒப்பிடுகையில்"),
+    "delay.title" to ("Running a bit behind" to "சற்று தாமதமாகிறது"),
+    "delay.credit" to ("Running a bit behind — {amount} added to your Sandos Wallet" to "சற்று தாமதம் — உங்கள் சாண்டோஸ் வாலட்டில் {amount} சேர்க்கப்பட்டது"),
+    "delay.noCredit" to ("Running a bit behind — sorry! The kitchen is on it." to "சற்று தாமதம் — மன்னிக்கவும்! சமையலறை கவனித்து வருகிறது."),
+    "delay.body" to ("Thanks for your patience. Your order is being prioritised." to "பொறுமைக்கு நன்றி. உங்கள் ஆர்டருக்கு முன்னுரிமை அளிக்கப்படுகிறது."),
+)

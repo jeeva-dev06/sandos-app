@@ -30,6 +30,7 @@ import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatPhone } from '@/lib/format';
 import { useT } from '@/i18n';
+import { useRiderPreview } from '@/store/live';
 import { useWalletBalance } from '@/hooks/useFlagship';
 import { LanguagePill } from '@/components/home/LanguagePill';
 import { usePrefs } from '@/store/prefs';
@@ -90,6 +91,9 @@ export function ServerUrlPanel() {
   const [draft, setDraft] = useState(baseUrl);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setDraft(baseUrl), [baseUrl]);
+  const t = useT();
+  const simulateRider = useRiderPreview((s) => s.simulate);
+  const setSimulateRider = useRiderPreview((s) => s.setSimulate);
 
   const save = async () => {
     const v = validateServerUrl(draft);
@@ -132,6 +136,22 @@ export function ServerUrlPanel() {
       <Txt variant="caption" tone="muted" numberOfLines={1} testID="maps-engine-line">
         {currentMapsLabel()}
       </Txt>
+      {/* v3.4.0: try the live tracker without the Rider app. Off (default) = only real rider GPS moves it. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt variant="bodyStrong">{t('server.simulateRider')}</Txt>
+          <Txt variant="caption" tone="muted">
+            {t('server.simulateRiderHint')}
+          </Txt>
+        </View>
+        <Switch
+          testID="simulate-rider-toggle"
+          value={simulateRider}
+          onValueChange={setSimulateRider}
+          trackColor={{ true: c.accent, false: c.hairline }}
+          thumbColor={c.card}
+        />
+      </View>
     </Card>
   );
 }

@@ -9,6 +9,7 @@ import { useServerConfig } from '@/config/serverUrl';
 import { applyStatus } from '@/domain/tracker';
 import { haptics } from '@/lib/haptics';
 import { useLiveStatus, useRiderFixes } from '@/store/live';
+import { riderFixOf, withRiderFix } from '@/domain/liveTracker';
 import { useSession } from '@/store/session';
 import { updateLiveProgress } from '@/lib/liveProgress';
 import { upsertOrderCache } from './useAccount';
@@ -30,8 +31,12 @@ export function appendMessage(qc: QueryClient, orderId: number, message: OrderMe
 export function applyLiveEvent(qc: QueryClient, ev: WsServerEvent): void {
   if (ev.event === 'READY') return;
   if (ev.event === 'RIDER_LOCATION') {
-    const { lat, lng, at } = ev;
-    if (Number.isFinite(lat) && Number.isFinite(lng)) useRiderFixes.getState().set(ev.orderId, { lat, lng, at });
+    const fix = riderFixOf(ev);
+    if (!fix) return;
+    useRiderFixes.getState().set(ev.orderId, { lat: fix.lat, lng: fix.lng, at: ev.at, etaMins: ev.etaMins ?? null });
+    // Move the rider in the cached order straight away (the v4.4 frame also carries the whole order).
+    const cur = ev.order ?? qc.getQueryData<CustomerOrder>(queryKeys.order(ev.orderId));
+    if (cur) upsertOrderCache(qc, withRiderFix(cur, fix, ev.etaMins));
     return;
   }
   if (ev.event === 'ORDER_MESSAGE') {

@@ -1,0 +1,46 @@
+{
+ "subtotal": 650.0,
+ "comboDiscount": 0.0,
+ "offerDiscount": 130.0,
+ "loyaltyDiscount": 0.0,
+ "deliveryFee": 0.0,
+ "packagingFee": 10.0,
+ "taxableAmount": 530.0,
+ "cgst": 13.25,
+ "sgst": 13.25,
+ "grandTotal": 556.5,
+ "freeDeliveryGap": 0.0,
+ "directSavingsVsAggregator": 140.0,
+ "appliedOfferCode": "SANDOS20",
+ "offerEligibility": [
+  {
+   "code": "SANDOS20",
+   "eligible": true,
+   "reason": "",
+   "estimatedDiscount": 130.0
+  },
+  {
+   "code": "FLAT100",
+   "eligible": true,
+   "reason": "",
+   "estimatedDiscount": 100.0
+  }
+ ],
+ "flashDropId": null,
+ "flashDropDiscount": 0.0,
+ "mealPackDiscount": 0.0,
+ "deliveryFeeWaivedByPass": false,
+ "walletBalance": 0.0,
+ "walletAmountUsed": 0.0,
+ "amountPayable": 556.5,
+ "customerTier": null,
+ "taxBreakdown": [
+  {
+   "sacCode": "996331",
+   "gstRatePercent": 5.0,
+   "taxableAmount": 530.0,
+   "cgst": 13.25,
+   "sgst": 13.25
+  }
+ ]
+}

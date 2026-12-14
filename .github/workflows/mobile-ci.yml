@@ -1,0 +1,80 @@
+name: Mobile CI
+
+# One branch, two apps: the Expo app (iOS, cross-platform) at the repository root and the native Kotlin /
+# Compose Android app in android-native/. Each job checks only its own app.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (android-native)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android-native
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The Gradle daemon is pinned to JDK 25 for local builds; AGP's lint crashes on JDK 25, so CI runs the
+      # whole build on JDK 21 (this edit lives only in the CI checkout).
+      - name: Run the Gradle daemon on JDK 21
+        run: sed -i 's/^toolchainVersion=.*/toolchainVersion=21/' gradle/gradle-daemon-jvm.properties
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests, lint and debug APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports
+          path: |
+            android-native/app/build/reports/
+            android-native/app/build/test-results/
+          if-no-files-found: ignore
+
+  ios-expo:
+    name: iOS / Expo (repository root)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Jest
+        run: npm test -- --ci
+      - name: Public Expo config (no Maps key may appear)
+        run: |
+          npx expo config --type public --json > expo-public-config.json
+          if grep -q 'AIza' expo-public-config.json; then
+            echo "A Google Maps key leaked into the public Expo config" >&2
+            exit 1
+          fi

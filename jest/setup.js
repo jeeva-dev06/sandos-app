@@ -141,14 +141,26 @@ jest.mock('react-native-maps', () => {
   const { View } = require('react-native');
   const MapView = React.forwardRef((props, ref) => {
     React.useImperativeHandle(ref, () => ({ animateToRegion: jest.fn(), fitToCoordinates: jest.fn() }));
-    return React.createElement(View, { testID: props.testID ?? 'map-view', accessibilityLabel: `provider:${props.provider ?? 'default'}` }, props.children);
+    const { children, onPanDrag, onRegionChangeComplete, initialRegion } = props;
+    return React.createElement(
+      View,
+      { testID: props.testID ?? 'map-view', accessibilityLabel: `provider:${props.provider ?? 'default'}`, onPanDrag, onRegionChangeComplete, initialRegion },
+      children,
+    );
   });
-  const leaf = (name) => (props) => React.createElement(View, { testID: props.testID ?? name }, props.children);
+  // Leaves keep the props a test may read (where a marker is, how it is turned, which line is drawn).
+  const leaf = (name) => (props) =>
+    React.createElement(
+      View,
+      { testID: props.testID ?? name, coordinate: props.coordinate, coordinates: props.coordinates, rotation: props.rotation, flat: props.flat, strokeColor: props.strokeColor },
+      props.children,
+    );
   return {
     __esModule: true,
     default: MapView,
     Marker: leaf('map-marker'),
     Polyline: leaf('map-polyline'),
+    Circle: leaf('map-circle'),
     PROVIDER_GOOGLE: 'google',
     PROVIDER_DEFAULT: undefined,
   };

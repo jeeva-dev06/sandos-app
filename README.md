@@ -5,6 +5,29 @@ app-exclusive offers and KDS-synced live order tracking.
 
 `sandos-app` · package `com.sandos.app` · React Native + Expo SDK 58 · TypeScript (strict) · Expo Router
 
+## One branch, two apps
+
+`main` is the only branch. It holds both customer apps side by side, at the same version (v3.4.0, build 32):
+
+| Path | App | Build |
+| --- | --- | --- |
+| `/` (repository root) | Expo / React Native app: the iOS app (and cross-platform) | `npx expo start`, EAS cloud builds (`eas build -p ios`) |
+| `android-native/` | Native Android app in Kotlin + Jetpack Compose: the Android APK | Open `android-native/` in Android Studio, or `./gradlew assembleDebug` inside it |
+
+The two toolchains never see each other: TypeScript, Jest and Metro skip `android-native/`, `.easignore` keeps it
+out of EAS uploads, and Expo's own generated `/android` (prebuild) never collides with `/android-native`.
+Secrets stay local: `.env`, `android-native/local.properties` and `android-native/keystore.properties` are
+gitignored. `.github/workflows/mobile-ci.yml` checks both apps on every push and pull request to `main`:
+Gradle unit tests, lint and a debug APK on JDK 21, and `tsc`, Jest and the public Expo config on Node LTS.
+
+**Live tracker (v3.4.0, both apps).** A hero map with a pulsing LIVE ETA pill (`Arriving in X mins · Y.Z km`,
+then `Arriving soon` under 300 m and `Rider at your door` under 60 m), a scooter that glides between rider
+GPS fixes along the road and turns with it, the road split into a dimmed covered trail and a bright road ahead,
+radar halos, and a camera that follows the ride until you drag or zoom (tap Recenter to resume). Rider fixes
+come from the `/ws/app` `RIDER_LOCATION` frame at once, with a ~3 s poll as the fallback while the order is out
+for delivery. The hidden server dialog (tap the version five times) has **Preview simulated rider motion**,
+off by default, to try it without the Rider app.
+
 ---
 
 ## Highlights

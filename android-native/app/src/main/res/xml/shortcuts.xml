@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="track_order"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_sandos"
+        android:shortcutShortLabel="@string/shortcut_track_short"
+        android:shortcutLongLabel="@string/shortcut_track_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="sandos://action/track"
+            android:targetPackage="com.sandos.app"
+            android:targetClass="com.sandos.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="reorder_usual"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_sandos"
+        android:shortcutShortLabel="@string/shortcut_usual_short"
+        android:shortcutLongLabel="@string/shortcut_usual_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="sandos://action/usual"
+            android:targetPackage="com.sandos.app"
+            android:targetClass="com.sandos.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="voice_order"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_sandos"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="sandos://action/voice"
+            android:targetPackage="com.sandos.app"
+            android:targetClass="com.sandos.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="group_cart"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_sandos"
+        android:shortcutShortLabel="@string/shortcut_group_short"
+        android:shortcutLongLabel="@string/shortcut_group_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="sandos://action/group"
+            android:targetPackage="com.sandos.app"
+            android:targetClass="com.sandos.app.MainActivity" />
+    </shortcut>
+</shortcuts>

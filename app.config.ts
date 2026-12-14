@@ -38,10 +38,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...base,
     name: base.name ?? 'Sandos',
     slug: base.slug ?? 'sandos-app',
-    version: '3.3.1',
+    version: '3.4.0',
     ios: {
       ...base.ios,
-      buildNumber: '31',
+      buildNumber: '32',
       ...(hasKey ? { config: { ...base.ios?.config, googleMapsApiKey: mapsKey } } : {}),
       infoPlist: {
         ...base.ios?.infoPlist,
@@ -57,7 +57,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       ...base.android,
-      versionCode: 31,
+      versionCode: 32,
       ...(hasKey ? { config: { ...base.android?.config, googleMaps: { apiKey: mapsKey } } } : {}),
     },
     plugins: [

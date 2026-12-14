@@ -8,6 +8,9 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^lucide-react-native$': '<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js',
   },
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/android-native/'],
+  modulePathIgnorePatterns: ['<rootDir>/android-native/'],
+  watchPathIgnorePatterns: ['<rootDir>/android-native/'],
   testMatch: ['<rootDir>/__tests__/**/*.test.ts?(x)'],
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native(-community)?|react-native-.*|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|expo-.*|lucide-react-native|@tanstack/.*|zustand))',

@@ -1472,6 +1472,9 @@ export interface WsRiderLocation {
   lng: number;
   /** UTC ISO-8601 of the fix. */
   at: string;
+  /** v4.4 rider route: minutes to the door, and the customer's own order (with the PIN). */
+  etaMins?: number | null;
+  order?: CustomerOrder;
 }
 
 /** v4.0 — a quick-chat message on an order (customer echo, kitchen or rider). */
