@@ -80,6 +80,7 @@ import com.sandos.app.domain.features.headerStatus
 import com.sandos.app.domain.features.isPromoApplied
 import com.sandos.app.i18n.tr
 import com.sandos.app.ui.AppModel
+import com.sandos.app.ui.components.FitText
 import com.sandos.app.ui.components.Chip
 import com.sandos.app.ui.components.IconBadge
 import com.sandos.app.ui.components.PillShape
@@ -271,9 +272,13 @@ internal fun HeaderStatusLine(store: Store, catalog: Catalog?, mode: String, onC
     ) {
         PulseDot(tint, 6.dp)
         Spacer(Modifier.width(2.dp))
-        Text(
-            listOfNotNull(status.etaMins?.let { t("status.eta", "n" to it) }, t("status.pace.${status.load}"), t("status.fee")).joinToString(" · "),
-            style = MaterialTheme.typography.labelMedium, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // When the full line does not fit, the fee note goes first (the info sheet repeats it), then the pace.
+        val eta = status.etaMins?.let { t("status.eta", "n" to it) }
+        val pace = t("status.pace.${status.load}")
+        FitText(
+            listOf(listOfNotNull(eta, pace, t("status.fee")), listOfNotNull(eta, pace), listOfNotNull(eta ?: pace))
+                .map { it.joinToString(" · ") },
+            MaterialTheme.typography.labelMedium, c.inkMuted, minScale = 0.9f,
         )
     }
 }

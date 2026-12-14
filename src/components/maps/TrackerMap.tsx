@@ -38,6 +38,7 @@ import {
 } from '@/domain/maps';
 import { useMenu } from '@/hooks/useCatalog';
 import { useT } from '@/i18n';
+import { isUpcoming, scheduledSlotLabel } from '@/domain/scheduling';
 import { haptics } from '@/lib/haptics';
 import { useRiderFixes, useRiderPreview } from '@/store/live';
 import { useColors, useTheme } from '@/theme/ThemeProvider';
@@ -217,7 +218,8 @@ export function TrackerMap({ order }: { order: CustomerOrder }) {
   const rider = target ? shown ?? target : null;
 
   const split = useMemo(() => (rider && line.length > 1 ? splitRoute(line, rider) : null), [line, rider]);
-  const pill = etaPill(phase, split?.remainingMetres ?? null, simulating ? null : liveFix?.etaMins ?? order.etaMins);
+  const upcomingSlot = isUpcoming(order) ? scheduledSlotLabel(order) : null;
+  const pill = etaPill(phase, split?.remainingMetres ?? null, simulating ? null : liveFix?.etaMins ?? order.etaMins, upcomingSlot);
 
   // Camera: follow the ride until the customer moves the map; Recenter hands it back.
   const follow = useRef(new CameraFollow()).current;

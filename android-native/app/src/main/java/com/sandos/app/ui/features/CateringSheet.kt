@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,7 +88,7 @@ fun CateringSheet(app: AppModel, onDismiss: () -> Unit) {
     val storeCode = menu.catalog?.store?.code ?: app.prefs.value.storeCode.orEmpty()
     val dishes = remember(menu.catalog) { menu.catalog?.items.orEmpty().filter { it.isAvailable }.take(40) }
     val qty = remember { mutableStateMapOf<Int, Int>() }
-    val tomorrow = remember { LocalDate.now().plusDays(1) }
+    val tomorrow = remember { LocalDate.now(com.sandos.app.domain.IST).plusDays(1) }
     var headcount by remember { mutableStateOf("") }
     var dateText by remember { mutableStateOf(tomorrow.toString()) }
     var slot by remember { mutableStateOf("LUNCH") }
@@ -98,10 +101,12 @@ fun CateringSheet(app: AppModel, onDismiss: () -> Unit) {
     val count = headcount.toIntOrNull() ?: 0
     val lines = qty.filterValues { it > 0 }.map { CateringLine(it.key, it.value) }
     val eventDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
-    val dateOk = eventDate != null && !eventDate.isBefore(tomorrow) && !eventDate.isAfter(LocalDate.now().plusDays(90))
+    val dateOk = eventDate != null && !eventDate.isBefore(tomorrow) && !eventDate.isAfter(LocalDate.now(com.sandos.app.domain.IST).plusDays(90))
     val minMsg = t("catering.minHeadcount")
     val pickMsg = t("catering.pickDish")
     val dateMsg = t("catering.eventDate")
+    val maxMsg = t("catering.maxHeadcount")
+    val dishesMsg = t("catering.maxDishes")
 
     Sheet(onDismiss, footer = {
         PrimaryButton(
@@ -110,11 +115,13 @@ fun CateringSheet(app: AppModel, onDismiss: () -> Unit) {
             onClick = {
                 localError = when {
                     count < 10 -> minMsg
+                    count > 1000 -> maxMsg
                     lines.isEmpty() -> pickMsg
+                    lines.size > 20 -> dishesMsg
                     !dateOk -> dateMsg
                     else -> null
                 }
-                if (localError == null && dateOk && eventDate != null) {
+                if (localError == null && eventDate != null) {
                     app.v45.clearError("cateringSend")
                     app.v45.requestCatering(
                         CateringRequestBody(
@@ -145,22 +152,33 @@ fun CateringSheet(app: AppModel, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.vegTint).padding(12.dp),
             )
         }
-        Field(headcount, { headcount = it.filter(Char::isDigit).take(4); localError = null }, t("catering.headcount"), keyboard = KeyboardType.Number)
+        Field(headcount, { headcount = it.filter(Char::isDigit).take(4); localError = null }, t("catering.headcount"),
+            Modifier.testTag("catering-headcount"), keyboard = KeyboardType.Number)
         SectionTitle(t("catering.items"))
         dishes.forEach { item ->
             val q = qty[item.id] ?: 0
+            val name = displayName(item)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VegMark(item.isVeg, 12.dp)
-                Text(displayName(item), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
-                TextAction("", { if (q > 0) qty[item.id] = q - 1 }, icon = Icons.Rounded.Remove)
-                Text("$q", style = numeric(14, FontWeight.Bold), color = if (q > 0) c.accent else c.inkMuted)
-                TextAction("", { qty[item.id] = (q + 1).coerceAtMost(500); localError = null }, icon = Icons.Rounded.Add)
+                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+                // Icon-only steppers carry a spoken label and a test tag (they were silent to TalkBack).
+                TextAction("", { if (q > 0) qty[item.id] = q - 1 },
+                    Modifier.testTag("catering-minus-${item.id}").semantics { contentDescription = "− $name" }, icon = Icons.Rounded.Remove)
+                Text("$q", style = numeric(14, FontWeight.Bold), color = if (q > 0) c.accent else c.inkMuted, modifier = Modifier.testTag("catering-qty-${item.id}"))
+                TextAction("", { qty[item.id] = (q + 1).coerceAtMost(500); localError = null },
+                    Modifier.testTag("catering-plus-${item.id}").semantics { contentDescription = "+ $name" }, icon = Icons.Rounded.Add)
             }
         }
         SecondaryButton(
             t("catering.getQuote"),
             {
-                localError = if (count < 10) minMsg else if (lines.isEmpty()) pickMsg else null
+                localError = when {
+                    count < 10 -> minMsg
+                    count > 1000 -> maxMsg
+                    lines.isEmpty() -> pickMsg
+                    lines.size > 20 -> dishesMsg
+                    else -> null
+                }
                 if (localError == null) {
                     app.v45.clearError("cateringQuote")
                     app.v45.quoteCatering(CateringQuoteBody(storeCode, count, lines))
@@ -189,7 +207,7 @@ fun CateringSheet(app: AppModel, onDismiss: () -> Unit) {
         Text(t("catering.eventDate"), style = MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1L, 3L, 7L, 14L, 30L).forEach { d ->
-                val day = LocalDate.now().plusDays(d)
+                val day = LocalDate.now(com.sandos.app.domain.IST).plusDays(d)
                 Chip(day.format(DAY_FMT), dateText == day.toString(), { dateText = day.toString() })
             }
         }
@@ -199,7 +217,8 @@ fun CateringSheet(app: AppModel, onDismiss: () -> Unit) {
         }
         Field(company, { company = it.take(120) }, t("catering.company"))
         Field(gstin, { gstin = it.uppercase().take(15) }, t("catering.gstin"))
-        Field(note, { note = it.take(500) }, t("catering.note"), singleLine = false)
+        // sandos-backend CateringRequestIn: note ≤ 300, company_name ≤ 160, gstin ≤ 20 (a longer note was a 422).
+        Field(note, { note = it.take(300) }, t("catering.note"), singleLine = false)
         (localError ?: v45.errors["cateringQuote"] ?: v45.errors["cateringSend"])?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = c.nonVeg)
         }

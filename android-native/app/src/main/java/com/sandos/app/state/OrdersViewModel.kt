@@ -164,7 +164,20 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
         }
     }
 
-    fun cancel(orderId: Int) = act(orderId) { apply(deps.api.cancelOrder(orderId, CancelBody()).order) }
+    /**
+     * Cancels while the kitchen has not started (backend: kds_status NEW, upcoming pre-orders included).
+     * A refusal (409: the kitchen already started it) is shown, and the order is reloaded so the screen stops
+     * offering a cancel that can no longer work.
+     */
+    fun cancel(orderId: Int, reason: String? = null) {
+        viewModelScope.safely(deps, onError = { e ->
+            deps.notice.value = e.userMessage()
+            viewModelScope.launch { refresh(orderId, reportErrors = false) }
+        }) {
+            apply(deps.api.cancelOrder(orderId, CancelBody(reason)).order)
+            deps.notice.value = tr(deps.prefs.value.language, "tracker.cancelled")
+        }
+    }
     fun arrival(orderId: Int, signal: String, done: String) = act(orderId, done) { apply(deps.api.arrival(orderId, ArrivalBody(signal)).order) }
     fun send(orderId: Int, text: String) {
         val body = text.trim().take(240)

@@ -4,6 +4,8 @@ import { ChevronRight, ReceiptText, RotateCcw, Star } from 'lucide-react-native'
 import type { CustomerOrder } from '@/api/types';
 import { canRate, isActiveOrder, statusHeadline } from '@/domain/tracker';
 import { formatIstStamp } from '@/domain/time';
+import { orderTypeBadgeKey } from '@/domain/scheduling';
+import { useT } from '@/i18n';
 import { formatINR, formatToken } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, radius, space } from '@/theme/tokens';
@@ -24,6 +26,8 @@ export function OrderCard({
   onRate: (o: CustomerOrder) => void;
 }) {
   const c = useColors();
+  const t = useT();
+  const typeKey = orderTypeBadgeKey(order);
   const active = isActiveOrder(order);
   const cancelled = order.status === 'CANCELLED';
   const summary = order.items.map((i) => `${i.quantity} × ${i.name}`).join(', ');
@@ -41,14 +45,16 @@ export function OrderCard({
       >
         <DishImage uri={thumbUrl} size={56} radius={radius.md} testID={`order-thumb-${order.id}`} />
         <View style={{ flex: 1, gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Txt variant="subheading" tabular>
+          {/* "#P-0001" pre-order tokens never wrap: the tags give way (shrink / wrap below) first. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs }}>
+            <Txt variant="subheading" tabular numberOfLines={1} testID={`order-token-${order.id}`} style={{ flexShrink: 0 }}>
               {formatToken(order.tokenNumber)}
             </Txt>
             <Tag
               label={statusHeadline(order).toUpperCase()}
               tone={cancelled ? 'danger' : active ? 'accent' : 'veg'}
             />
+            {typeKey ? <Tag testID={`order-type-${order.id}`} label={t(typeKey).toUpperCase()} tone="accent" /> : null}
           </View>
           <Txt variant="caption" tone="muted" numberOfLines={2}>
             {summary}

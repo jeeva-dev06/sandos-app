@@ -173,7 +173,8 @@ fun LiveRiderMiniMapCard(
                 RiderMapPhase.ROUTE_ACTIVE -> c.accent to c.accentTint
                 RiderMapPhase.KITCHEN_PREPPING, RiderMapPhase.AWAITING_RIDER -> c.amber to c.amberTint
             }
-            MicroBadge(t(phase.labelKey), tint, tintBg)
+            val slot = if (com.sandos.app.domain.features.isUpcoming(order)) com.sandos.app.domain.features.scheduledSlotLabel(order) else null
+            MicroBadge(if (slot != null) t("map.scheduled", "time" to slot) else t(phase.labelKey), tint, tintBg)
         }
 
         BoxWithConstraints(

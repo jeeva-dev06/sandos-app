@@ -47,7 +47,7 @@ object LiveOrderModel {
     fun liveContent(order: Order, language: String): LiveContent? {
         val delivery = order.fulfillmentType == "DELIVERY"
         val (step, stageKey) = when (order.status) {
-            "NEW" -> 1 to "live.stage.confirmed"
+            "NEW" -> 1 to if (com.sandos.app.domain.features.isUpcoming(order)) "live.stage.scheduled" else "live.stage.confirmed"
             "PREPARING" -> 2 to "live.stage.grilling"
             "READY" -> 3 to if (delivery) "live.stage.packing" else "live.stage.ready"
             "OUT_FOR_DELIVERY" -> 4 to "live.stage.out"
@@ -56,7 +56,7 @@ object LiveOrderModel {
         }
         val stage = tr(language, stageKey)
         val title = tr(language, "live.title", "token" to "#" + order.tokenNumber.removePrefix("#"), "stage" to stage)
-        val eta = order.etaMins?.takeIf { it > 0 }?.let {
+        val eta = order.etaMins?.takeIf { it > 0 && com.sandos.app.domain.features.showsLiveEta(order) }?.let {
             tr(language, if (delivery) "live.eta" else "live.etaPickup", "n" to it)
         }
         val pin = visiblePin(order)

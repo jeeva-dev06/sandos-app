@@ -397,6 +397,12 @@ data class Order(
     val taxBreakdown: List<TaxSlab> = emptyList(),
     val items: List<OrderItem> = emptyList(),
     val scheduledFor: String? = null,
+    /** v4.6.1: STANDARD (cooked now), SCHEDULED (a booked slot) or BULK (a confirmed catering order). */
+    val orderType: String = "STANDARD",
+    /** v4.6.1: UPCOMING while the kitchen holds it for later, then ACTIVE; null from older servers. */
+    val kitchenQueue: String? = null,
+    /** v4.6.1: when the kitchen starts a SCHEDULED / BULK order (ISO with offset); null when cooked now. */
+    val prepStartAt: String? = null,
     val hasReview: Boolean = false,
     val review: Review? = null,
     val createdAtIst: String? = null,

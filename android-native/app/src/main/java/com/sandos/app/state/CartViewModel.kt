@@ -250,6 +250,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
             settings.mode == "DELIVERY" && o.addressId == null -> "checkout.needAddress"
             settings.mode == "DINE_IN" && !Validate.table(settings.tableNumber) -> "checkout.badTable"
             o.gstInvoice && !Validate.gstin(o.gstin) -> "checkout.badGstin"
+            !com.sandos.app.domain.scheduleInWindow(o.schedule, now) -> "checkout.slotPassed"
             else -> null
         }
     }

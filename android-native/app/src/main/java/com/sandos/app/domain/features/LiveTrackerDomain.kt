@@ -236,8 +236,11 @@ data class EtaPill(val key: String, val args: List<Pair<String, Any>> = emptyLis
  * Before dispatch: "Kitchen prepping" / "Awaiting rider" (no rider on the map). Out for delivery:
  * "Arriving in X mins · Y.Z km", then "Arriving soon" under 300 m, then "Rider at your door" under 60 m.
  */
-fun etaPill(phase: RiderMapPhase, remainingMetres: Double?, serverEtaMins: Int?): EtaPill = when (phase) {
-    RiderMapPhase.KITCHEN_PREPPING, RiderMapPhase.AWAITING_RIDER, RiderMapPhase.DELIVERED -> EtaPill(phase.labelKey, live = false)
+fun etaPill(phase: RiderMapPhase, remainingMetres: Double?, serverEtaMins: Int?, upcomingSlot: String? = null): EtaPill = when (phase) {
+    // v4.6.1: an order the kitchen holds for a later slot is "Scheduled · 12:30 PM", never "Kitchen prepping".
+    RiderMapPhase.KITCHEN_PREPPING -> if (upcomingSlot != null) EtaPill("map.scheduled", listOf("time" to upcomingSlot), live = false)
+        else EtaPill(phase.labelKey, live = false)
+    RiderMapPhase.AWAITING_RIDER, RiderMapPhase.DELIVERED -> EtaPill(phase.labelKey, live = false)
     RiderMapPhase.ROUTE_ACTIVE, RiderMapPhase.LIVE_GPS -> {
         val left = remainingMetres
         when {

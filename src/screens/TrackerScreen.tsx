@@ -7,6 +7,8 @@ import type { CustomerOrder } from '@/api/types';
 import { ApiError } from '@/api/client';
 import { canRate, canSelfCancel, statusHeadline, trackerSteps, currentStepIndex } from '@/domain/tracker';
 import { formatIstStamp } from '@/domain/time';
+import { isPreorderToken, isUpcoming, orderTypeBadgeKey, prepStartLabel, scheduledSlotLabel } from '@/domain/scheduling';
+import { useT } from '@/i18n';
 import { showDeliveryHandoff } from '@/domain/handoff';
 import { delayApologyFor, showArrivalSignal, showDoorstepPhoto, showSealBadge, supportOpen } from '@/domain/orderExtras';
 import { useNow } from '@/hooks/useNow';
@@ -58,8 +60,13 @@ export function TrackerView({
   onReorder: () => void;
 }) {
   const c = useColors();
+  const t = useT();
   const cancelled = order.status === 'CANCELLED';
   const pickup = order.fulfillmentType === 'SELF_PICKUP';
+  const upcoming = isUpcoming(order);
+  const typeKey = orderTypeBadgeKey(order);
+  const slot = scheduledSlotLabel(order);
+  const prepAt = prepStartLabel(order);
   const steps = trackerSteps(order.fulfillmentType);
   const idx = currentStepIndex(order);
   const done = order.status === 'COMPLETED';
@@ -96,8 +103,8 @@ export function TrackerView({
               <Txt variant="title" testID="tracker-headline">
                 {statusHeadline(order)}
               </Txt>
-              <Txt variant="caption" tone="muted">
-                {steps[idx]?.hint}
+              <Txt variant="caption" tone="muted" testID={upcoming ? 'tracker-upcoming' : undefined}>
+                {upcoming ? (prepAt ? t('tracker.upcomingHint', { time: prepAt }) : t('tracker.upcomingNoTime')) : steps[idx]?.hint}
               </Txt>
             </View>
             <View style={[styles.live, { backgroundColor: live ? c.vegTint : c.cardSunken }]} testID="live-indicator">
@@ -107,10 +114,21 @@ export function TrackerView({
               </Txt>
             </View>
           </View>
-          {order.scheduledFor ? (
-            <Txt variant="caption" tone="accent">
-              Scheduled for {formatIstStamp(order.scheduledFor)}
-            </Txt>
+          {slot || typeKey ? (
+            <View style={styles.schedRow}>
+              {typeKey ? (
+                <View testID="tracker-order-type" style={[styles.typeBadge, { backgroundColor: c.accentTint }]}>
+                  <Txt variant="micro" tone="accent" numberOfLines={1}>
+                    {t(typeKey)}
+                  </Txt>
+                </View>
+              ) : null}
+              {slot ? (
+                <Txt variant="caption" tone="accent" testID="tracker-slot" style={{ flexShrink: 1 }}>
+                  {t('tracker.scheduled', { time: slot })}
+                </Txt>
+              ) : null}
+            </View>
           ) : null}
           {order.fulfillmentType === 'DINE_IN' && order.tableNumber ? (
             <Txt variant="caption" tone="accent" testID="tracker-table">
@@ -127,11 +145,25 @@ export function TrackerView({
           <Txt variant="micro" color={c.onAccent} style={{ opacity: 0.85 }}>
             SHOW AT COUNTER
           </Txt>
-          <Txt variant="display" color={c.onAccent} tabular style={{ fontSize: 44, lineHeight: 52 }}>
+          {/* "#P-0001" pre-order tokens: one line, shrunk to fit a 320 pt screen instead of wrapping. */}
+          <Txt
+            variant="display"
+            color={c.onAccent}
+            tabular
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+            testID="pickup-token-text"
+            style={{ fontSize: isPreorderToken(order.tokenNumber) ? 38 : 44, lineHeight: 52 }}
+          >
             {formatToken(order.tokenNumber)}
           </Txt>
           <Txt variant="caption" color={c.onAccent} style={{ opacity: 0.9 }}>
-            {order.status === 'READY' ? 'Your order is ready — collect it now' : 'We’ll buzz you the moment it’s ready'}
+            {order.status === 'READY'
+              ? 'Your order is ready — collect it now'
+              : upcoming && slot
+                ? t('tracker.scheduled', { time: slot })
+                : 'We’ll buzz you the moment it’s ready'}
           </Txt>
         </View>
       ) : (
@@ -140,7 +172,7 @@ export function TrackerView({
             <Txt variant="caption" tone="muted">
               Token
             </Txt>
-            <Txt variant="heading" tabular testID="tracker-token">
+            <Txt variant="heading" tabular testID="tracker-token" numberOfLines={1}>
               {formatToken(order.tokenNumber)}
             </Txt>
           </View>
@@ -339,6 +371,8 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', gap: space.sm, alignItems: 'center', padding: space.md, borderRadius: radius.lg, borderWidth: 1 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   heroIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  schedRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs },
+  typeBadge: { paddingHorizontal: space.xs, paddingVertical: 2, borderRadius: radius.sm },
   live: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.xs, paddingVertical: 4, borderRadius: radius.pill },
   token: { borderRadius: radius.xl, padding: space.lg, alignItems: 'center', gap: 2 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },

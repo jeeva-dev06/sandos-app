@@ -130,6 +130,9 @@ fun LatLng.toMapPoint() = MapPoint(latitude, longitude)
 
 fun GeoBounds.toLatLngBounds() = LatLngBounds(LatLng(south, west), LatLng(north, east))
 
+/** The Maps key the tracker uses; tests provide "" to always render the OpenStreetMap card. */
+val LocalMapsApiKey = androidx.compose.runtime.staticCompositionLocalOf { BuildConfig.GOOGLE_MAPS_API_KEY }
+
 /**
  * The tracker's map: the native Google map when this build has a Maps key, otherwise the policy-compliant
  * OpenStreetMap preview. Both show the same pre-dispatch states and draw the rider only once it is out.
@@ -143,7 +146,7 @@ fun TrackerMapCard(
     lowBandwidth: Boolean = false,
     simulateRider: Boolean = false,
 ) {
-    if (mapsEngineFor(BuildConfig.GOOGLE_MAPS_API_KEY, lowBandwidth || LocalBasementLite.current) == MapsEngine.GOOGLE) {
+    if (mapsEngineFor(LocalMapsApiKey.current, lowBandwidth || LocalBasementLite.current) == MapsEngine.GOOGLE) {
         GoogleLiveMapCard(api, order, store, addresses, simulateRider)
     } else {
         LiveRiderMiniMapCard(order, store, addresses, lowBandwidth)
@@ -252,7 +255,8 @@ fun GoogleLiveMapCard(api: SandosApi, order: Order, store: Store?, addresses: Li
 
     val riderNow = if (phase.showRider) shown ?: riderTarget else null
     val split = remember(line, riderNow) { riderNow?.let { splitRoute(line, it) } }
-    val pill = etaPill(phase, split?.remainingMetres, order.etaMins)
+    val upcomingSlot = if (com.sandos.app.domain.features.isUpcoming(order)) com.sandos.app.domain.features.scheduledSlotLabel(order) else null
+    val pill = etaPill(phase, split?.remainingMetres, order.etaMins, upcomingSlot)
 
     // Camera: follow the ride until the customer moves the map; Recenter hands it back.
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(branch.toLatLng(), 13f) }

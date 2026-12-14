@@ -1,5 +1,7 @@
 package com.sandos.app.ui.screens
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import com.sandos.app.ui.components.DelayApologyBanner
 import com.sandos.app.ui.components.SplitBillButton
 import android.content.Context
@@ -68,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -139,7 +142,7 @@ import java.io.File
 
 private fun itemSummary(order: Order) = order.items.joinToString { "${it.quantity} × ${it.name}" }
 
-private fun tokenOf(token: String) = "#" + token.removePrefix("#")
+private fun tokenOf(token: String) = com.sandos.app.domain.features.displayToken(token)
 
 @Composable
 private fun statusTint(status: String) = when (status) {
@@ -190,12 +193,21 @@ fun OrdersScreen(app: AppModel) {
                         IconBadge(statusIcon(order.status), tint = tint, background = tint.copy(alpha = 0.12f))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(tokenOf(order.tokenNumber), style = numeric(15, FontWeight.ExtraBold))
-                            Text(dateTimeLabel(order.createdAtIst), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // "#P-0001" pre-order tokens stay on one line: the badge gives way first.
+                                Text(tokenOf(order.tokenNumber), style = numeric(15, FontWeight.ExtraBold), maxLines = 1, softWrap = false,
+                                    modifier = Modifier.testTag("order-token-${order.id}"))
+                                com.sandos.app.domain.features.orderTypeBadgeKey(order)?.let { key ->
+                                    Box(Modifier.weight(1f, fill = false)) {
+                                        MicroBadge(t(key), c.accent, c.accentTint, modifier = Modifier.testTag("order-type-${order.id}"))
+                                    }
+                                }
+                            }
+                            Text(dateTimeLabel(order.createdAtIst), style = MaterialTheme.typography.bodySmall, color = c.inkMuted, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(rupees(order.grandTotal), style = numeric(15, FontWeight.ExtraBold))
-                            MicroBadge(t("tracker.status.${order.status}"), tint, tint.copy(alpha = 0.12f))
+                            Text(rupees(order.grandTotal), style = numeric(15, FontWeight.ExtraBold), maxLines = 1, softWrap = false)
+                            MicroBadge(t(com.sandos.app.domain.features.statusKey(order)), tint, tint.copy(alpha = 0.12f))
                         }
                     }
                     Text(itemSummary(order), style = MaterialTheme.typography.bodySmall, color = c.inkMuted, maxLines = 2)
@@ -366,7 +378,11 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tokenOf(order.tokenNumber), style = numeric(14, FontWeight.ExtraBold), color = c.inkMuted, modifier = Modifier.weight(1f))
+                Text(tokenOf(order.tokenNumber), style = numeric(14, FontWeight.ExtraBold), color = c.inkMuted, maxLines = 1, softWrap = false,
+                    modifier = Modifier.weight(1f).testTag("tracker-token"))
+                com.sandos.app.domain.features.orderTypeBadgeKey(order)?.let { key ->
+                    MicroBadge(t(key), c.accent, c.accentTint, modifier = Modifier.padding(end = 6.dp).testTag("tracker-order-type"))
+                }
                 Row(
                     Modifier.clip(PillShape).background(c.card).padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -377,20 +393,28 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(t("tracker.status.${order.status}"), style = MaterialTheme.typography.displaySmall, color = tint)
+                    Text(t(com.sandos.app.domain.features.statusKey(order)), style = MaterialTheme.typography.displaySmall, color = tint,
+                        modifier = Modifier.testTag("tracker-status"))
                     order.stageLabel?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted) }
                 }
                 IconBadge(statusIcon(order.status), tint = tint, background = c.card, size = 56.dp, iconSize = 30.dp)
             }
-            if (active) {
+            val upcoming = com.sandos.app.domain.features.isUpcoming(order)
+            if (active && !upcoming) {
                 order.etaMins?.let { Text(t("tracker.eta", "n" to it), style = numeric(18, FontWeight.Bold), color = c.ink) }
                 LiveProgress(order.progressPercent)
             }
-            parseTime(order.scheduledFor)?.let {
+            com.sandos.app.domain.features.scheduledSlotLabel(order)?.let { slot ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.Schedule, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(16.dp))
-                    Text(t("tracker.scheduled", "time" to clockLabel(it)), style = MaterialTheme.typography.labelMedium, color = c.inkMuted)
+                    Text(t("tracker.scheduled", "time" to slot), style = MaterialTheme.typography.labelMedium, color = c.inkMuted,
+                        modifier = Modifier.testTag("tracker-slot"))
                 }
+            }
+            if (upcoming) {
+                val prep = com.sandos.app.domain.features.prepStartLabel(order)
+                Text(if (prep != null) t("tracker.upcomingHint", "time" to prep) else t("tracker.upcomingNoTime"),
+                    style = MaterialTheme.typography.bodySmall, color = c.inkMuted, modifier = Modifier.testTag("tracker-upcoming"))
             }
         }
 
@@ -587,7 +611,24 @@ fun TrackerScreen(app: AppModel, orderId: Int) {
                     ) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = if (enabled) c.onAccent else c.inkMuted, modifier = Modifier.size(20.dp)) }
                 }
             }
-            if (order.status == "NEW") SecondaryButton(t("tracker.cancel"), { app.orders.cancel(order.id) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Cancel)
+            if (order.status == "NEW") {
+                var confirmCancel by remember(order.id) { mutableStateOf(false) }
+                SecondaryButton(t("tracker.cancel"), { confirmCancel = true }, Modifier.fillMaxWidth().testTag("tracker-cancel"), icon = Icons.Rounded.Cancel)
+                if (confirmCancel) {
+                    AlertDialog(
+                        onDismissRequest = { confirmCancel = false },
+                        icon = { Icon(Icons.Rounded.Cancel, contentDescription = null, tint = c.nonVeg) },
+                        title = { Text(t("tracker.cancelConfirmTitle")) },
+                        text = { Text(t("tracker.cancelConfirmBody"), style = MaterialTheme.typography.bodyMedium) },
+                        confirmButton = {
+                            TextButton(onClick = { confirmCancel = false; app.orders.cancel(order.id) }, Modifier.testTag("tracker-cancel-confirm")) {
+                                Text(t("tracker.cancel"), color = c.nonVeg, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text(t("tracker.cancelKeep")) } },
+                    )
+                }
+            }
         }
 
         if (order.status == "COMPLETED") {

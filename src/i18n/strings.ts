@@ -5,10 +5,12 @@
  */
 import { en33, ta33 } from './stringsV33';
 import { en34, ta34 } from './stringsV34';
+import { en35, ta35 } from './stringsV35';
 
 export const en = {
   ...en33,
   ...en34,
+  ...en35,
   // Navigation
   'nav.home': 'Home',
   'nav.orders': 'Orders',
@@ -172,6 +174,7 @@ export type StringKey = keyof typeof en;
 export const ta: Partial<Record<StringKey, string>> = {
   ...ta33,
   ...ta34,
+  ...ta35,
   'nav.home': 'முகப்பு',
   'nav.orders': 'ஆர்டர்கள்',
   'nav.favorites': 'பிடித்தவை',

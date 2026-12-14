@@ -44,8 +44,12 @@ export const isActiveOrder = (order: Pick<CustomerOrder, 'status'>): boolean =>
 export const canRate = (order: Pick<CustomerOrder, 'status' | 'hasReview'>): boolean =>
   order.status === 'COMPLETED' && !order.hasReview;
 
-export function statusHeadline(order: Pick<CustomerOrder, 'status' | 'fulfillmentType'>): string {
+export function statusHeadline(
+  order: Pick<CustomerOrder, 'status' | 'fulfillmentType'> & Partial<Pick<CustomerOrder, 'kitchenQueue'>>,
+): string {
   if (order.status === 'CANCELLED') return 'Order cancelled';
+  // v4.6.1: a scheduled / bulk order the kitchen holds for later is "Scheduled", never "Placed" → "Preparing" early.
+  if (order.status === 'NEW' && String(order.kitchenQueue ?? '').toUpperCase() === 'UPCOMING') return 'Scheduled';
   const idx = currentStepIndex(order);
   const step = trackerSteps(order.fulfillmentType)[idx];
   return step ? step.label : 'Placed';

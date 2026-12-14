@@ -62,6 +62,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -143,6 +149,44 @@ fun SandosCard(
     }
 }
 
+/**
+ * Text that never silently cuts a label short: it first falls back through shorter [candidates], then steps
+ * its font down to [minScale], then (when [maxLines] allows) wraps onto another line at full size and shrinks
+ * again. Only when all of that fails does it ellipsize. Used for buttons, tabs and one-line status text that
+ * must survive Tamil labels and a 1.3x system font on a 360dp phone.
+ */
+@Composable
+fun FitText(
+    candidates: List<String>,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    minScale: Float = 0.8f,
+    maxLines: Int = 1,
+    textAlign: TextAlign? = null,
+) {
+    var index by remember(candidates) { mutableIntStateOf(0) }
+    var scale by remember(candidates) { mutableFloatStateOf(1f) }
+    var lines by remember(candidates) { mutableIntStateOf(1) }
+    val sized = if (style.fontSize.isSpecified) style.copy(fontSize = style.fontSize * scale) else style
+    Text(
+        candidates[index.coerceIn(0, candidates.lastIndex)], modifier,
+        color = color, style = sized, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
+        onTextLayout = { r ->
+            val cut = r.hasVisualOverflow || (0 until r.lineCount).any { r.isLineEllipsized(it) }
+            if (cut) when {
+                index < candidates.lastIndex -> index++
+                scale > minScale + 0.001f -> scale = (scale - 0.05f).coerceAtLeast(minScale)
+                lines < maxLines -> { lines++; scale = 1f }
+            }
+        },
+    )
+}
+
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, minScale: Float = 0.8f, maxLines: Int = 1, textAlign: TextAlign? = null) =
+    FitText(listOf(text), style, color, modifier, minScale, maxLines, textAlign)
+
 /** The ember call to action. A gradient fill, a tabular label, an optional icon. */
 @Composable
 fun PrimaryButton(
@@ -170,7 +214,7 @@ fun PrimaryButton(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val tint = if (enabled) c.onAccent else c.inkMuted
             if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(text, MaterialTheme.typography.labelLarge.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize), tint, maxLines = 2, textAlign = TextAlign.Center)
         }
     }
 }
@@ -199,7 +243,7 @@ fun SecondaryButton(
         ) {
             val tint = if (enabled) c.ink else c.inkMuted.copy(alpha = 0.6f)
             if (icon != null) Icon(icon, contentDescription = null, tint = if (enabled) c.accent else tint, modifier = Modifier.size(18.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(text, MaterialTheme.typography.labelLarge, tint, maxLines = 2, textAlign = TextAlign.Center)
         }
     }
 }
@@ -268,6 +312,8 @@ fun Segmented(
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     BoxWithConstraints(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(12.dp)).background(c.cardSunken).padding(3.dp)) {
         val segment = maxWidth / options.size
+        // Icons give way before labels do: on a 360dp phone three segments cannot carry both.
+        val roomForIcons = segment >= 116.dp
         val x by animateDpAsState(segment * index, spring(dampingRatio = 0.8f, stiffness = 500f), label = "segment")
         Box(
             Modifier.offset(x = x).width(segment).fillMaxHeight()
@@ -284,11 +330,11 @@ fun Segmented(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    icons?.getOrNull(i)?.let {
+                    icons?.getOrNull(i)?.takeIf { roomForIcons }?.let {
                         Icon(it, contentDescription = null, tint = if (on) c.accent else c.inkMuted, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold), color = tint, maxLines = 1)
+                    FitText(label, MaterialTheme.typography.labelLarge.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold), tint, minScale = 0.62f, modifier = Modifier.padding(horizontal = 2.dp))
                 }
             }
         }
@@ -308,20 +354,22 @@ fun VegMark(isVeg: Boolean, size: Dp = 14.dp) {
 
 /** Small rounded pill: "★ Bestseller", "Spicy", "Required". */
 @Composable
-fun MicroBadge(text: String, tint: Color, background: Color, icon: ImageVector? = null) {
+fun MicroBadge(text: String, tint: Color, background: Color, icon: ImageVector? = null, modifier: Modifier = Modifier) {
     Row(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(background).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier.clip(RoundedCornerShape(6.dp)).background(background).padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
-        Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun Stepper(quantity: Int, onChange: (Int) -> Unit, canAdd: Boolean = true, compact: Boolean = false, filled: Boolean = false) {
     val c = colors
+    val less = t("a11y.decrease")
+    val more = t("a11y.increase")
     val haptic = LocalHapticFeedback.current
     val box = if (compact) 32.dp else 40.dp
     val tint = if (filled) c.onAccent else c.accent
@@ -332,13 +380,13 @@ fun Stepper(quantity: Int, onChange: (Int) -> Unit, canAdd: Boolean = true, comp
     ) {
         Box(
             Modifier.size(box).clickable(role = Role.Button) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(-1) }
-                .semantics { contentDescription = "Decrease" },
+                .semantics { contentDescription = less },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Remove, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
         Text("$quantity", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = tint, modifier = Modifier.width(if (compact) 20.dp else 24.dp), textAlign = TextAlign.Center)
         Box(
             Modifier.size(box).clickable(enabled = canAdd, role = Role.Button) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(1) }
-                .semantics { contentDescription = "Increase" },
+                .semantics { contentDescription = more },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Add, contentDescription = null, tint = if (canAdd) tint else tint.copy(alpha = 0.4f), modifier = Modifier.size(18.dp)) }
     }

@@ -79,6 +79,18 @@ fun scheduledFor(schedule: Schedule, now: Instant): String? = when (schedule) {
     is Schedule.At -> toIstIso(schedule.time)
 }
 
+/** The backend takes a pre-order only for a future time within the next 7 days (else a 422). */
+const val MAX_SCHEDULE_DAYS = 7L
+
+/**
+ * False when a picked slot can no longer be sent: it has passed while checkout sat open, or lies past the
+ * backend's 7-day window. ASAP and "in N minutes" are always fine (they are measured from the tap).
+ */
+fun scheduleInWindow(schedule: Schedule, now: Instant): Boolean = when (schedule) {
+    is Schedule.At -> schedule.time.isAfter(now) && !schedule.time.isAfter(now.plusSeconds(MAX_SCHEDULE_DAYS * 86_400))
+    else -> true
+}
+
 /** A paused kitchen only accepts orders scheduled for after it resumes. */
 fun scheduleAllowed(schedule: Schedule, snooze: Snooze?, now: Instant): Boolean = when {
     snooze == null -> true

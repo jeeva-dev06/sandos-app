@@ -269,7 +269,14 @@ export interface EtaPill {
  * Before dispatch: "Kitchen prepping" / "Awaiting rider" (no rider on the map). Out for delivery:
  * "Arriving in X mins · Y.Z km", then "Arriving soon" under 300 m, then "Rider at your door" under 60 m.
  */
-export function etaPill(phase: RiderMapPhase, remainingMetres: number | null, serverEtaMins?: number | null): EtaPill {
+export function etaPill(
+  phase: RiderMapPhase,
+  remainingMetres: number | null,
+  serverEtaMins?: number | null,
+  upcomingSlot?: string | null,
+): EtaPill {
+  // v4.6.1: an order the kitchen holds for a later slot is "Scheduled · 12:30 PM", never "Kitchen prepping".
+  if (phase === 'KITCHEN_PREPPING' && upcomingSlot) return { key: 'map.scheduled', vars: { time: upcomingSlot }, live: false };
   if (phase === 'KITCHEN_PREPPING' || phase === 'AWAITING_RIDER' || phase === 'DELIVERED') {
     return { key: PHASE_LABEL_KEY[phase], live: false };
   }

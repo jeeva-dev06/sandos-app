@@ -1,5 +1,6 @@
 package com.sandos.app.ui.screens
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -520,7 +521,7 @@ fun CheckoutScreen(app: AppModel) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (on) c.accentTint else c.cardSunken.copy(alpha = 0.5f))
-                        .clickable(enabled = usable && !cart.placing, role = Role.RadioButton) { app.cart.setOptions { it.copy(payment = m) } }
+                        .selectable(selected = on, enabled = usable && !cart.placing, role = Role.RadioButton) { app.cart.setOptions { it.copy(payment = m) } }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

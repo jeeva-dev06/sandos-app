@@ -1,5 +1,7 @@
 package com.sandos.app.ui.screens
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.selectable
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -260,7 +262,8 @@ fun LanguagePill(app: AppModel) {
             Box(
                 Modifier.fillMaxHeight().widthIn(min = 34.dp).then(if (on) Modifier.softShadow(1.dp, PillShape) else Modifier)
                     .clip(PillShape).background(bg)
-                    .clickable { app.prefs.update { it.copy(language = code) } }
+                    .selectable(selected = on, role = Role.Tab) { app.prefs.update { it.copy(language = code) } }
+                    .testTag("language-$code")
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1293,6 +1296,8 @@ private fun FavouriteButton(favorite: Boolean, modifier: Modifier, onClick: () -
 /** "+ ADD" pill (ember outline, high contrast) that morphs into a filled ember "− 1 +" stepper once in the cart. */
 @Composable
 private fun AddButton(count: Int, available: Boolean, canAdd: Boolean, label: String, onAdd: () -> Unit, onRemove: () -> Unit) {
+    val less = t("a11y.decrease")
+    val more = t("a11y.increase")
     val c = colors
     val shape = PillShape
     val addA11y = t("dish.addA11y", "name" to label)
@@ -1326,7 +1331,7 @@ private fun AddButton(count: Int, available: Boolean, canAdd: Boolean, label: St
                     .clip(shape).background(Brush.horizontalGradient(listOf(c.accent, c.accentDeep))),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onRemove).semantics { contentDescription = "Decrease" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onRemove).semantics { contentDescription = less }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Remove, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(18.dp))
                 }
                 AnimatedContent(
@@ -1338,7 +1343,7 @@ private fun AddButton(count: Int, available: Boolean, canAdd: Boolean, label: St
                     label = "count",
                 ) { n -> Text("$n", style = numeric(15, FontWeight.ExtraBold), color = c.onAccent) }
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clickable(enabled = canAdd, role = Role.Button, onClick = onAdd).semantics { contentDescription = "Increase" },
+                    Modifier.weight(1f).fillMaxHeight().clickable(enabled = canAdd, role = Role.Button, onClick = onAdd).semantics { contentDescription = more },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = if (canAdd) c.onAccent else c.onAccent.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))

@@ -1,5 +1,6 @@
 package com.sandos.app.ui.features
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -61,15 +62,24 @@ fun RazorpayCheckoutPreload(cart: CartViewModel) {
     }
 }
 
+/**
+ * How the Razorpay sheet is opened: the real SDK in the app; journey tests provide a stand-in that records the
+ * attempt, then feed the gateway's result back exactly as `MainActivity` does.
+ */
+val LocalRazorpayOpener = staticCompositionLocalOf<(android.app.Activity, com.sandos.app.data.features.RazorpayOrder, com.sandos.app.data.Order) -> Boolean> {
+    RazorpayLauncher::open
+}
+
 /** Opens the Razorpay sheet exactly once for each attempt the cart asks for. */
 @Composable
 fun RazorpayGatewayEffect(cart: CartViewModel, step: PayStep) {
     val context = LocalContext.current
+    val open = LocalRazorpayOpener.current
     val waiting = step as? PayStep.AwaitingGateway
     LaunchedEffect(waiting?.rzp?.razorpayOrderId, waiting?.opened) {
         if (waiting == null || waiting.opened) return@LaunchedEffect
         val activity = context.findActivity()
-        if (activity != null && RazorpayLauncher.open(activity, waiting.rzp, waiting.order)) {
+        if (activity != null && open(activity, waiting.rzp, waiting.order)) {
             cart.gatewayOpened()
         } else {
             cart.onGatewayResult(GatewayResult.Failed(-1, null))

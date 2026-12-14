@@ -611,6 +611,9 @@ export interface DeliveryAddressSnapshot {
   lng?: number | null;
 }
 
+export type OrderType = 'STANDARD' | 'SCHEDULED' | 'BULK';
+export type KitchenQueue = 'UPCOMING' | 'ACTIVE';
+
 export interface CustomerOrder {
   id: number;
   clientOrderId: string | null;
@@ -635,6 +638,12 @@ export interface CustomerOrder {
   deliveryAddress?: DeliveryAddressSnapshot | null;
   deliveryInstructions?: string | null;
   scheduledFor?: string | null;
+  /** v4.6.1: STANDARD (cooked now), SCHEDULED (a booked slot) or BULK (a confirmed catering order). */
+  orderType?: OrderType;
+  /** v4.6.1: UPCOMING while the kitchen holds the order for later, then ACTIVE. */
+  kitchenQueue?: KitchenQueue | null;
+  /** v4.6.1: when the kitchen starts a SCHEDULED / BULK order (ISO with offset); null when cooked now. */
+  prepStartAt?: string | null;
   hasReview: boolean;
   createdAtIst: string;
   updatedAtIst: string;

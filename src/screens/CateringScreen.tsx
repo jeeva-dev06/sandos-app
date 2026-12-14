@@ -32,6 +32,23 @@ export function cateringDateIn(days: number, now: Date = new Date()): string {
 
 export const isCateringDate = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
+/** sandos-backend CateringRequestIn: the event date runs from tomorrow up to 90 days ahead (IST); else a 422. */
+export function cateringDateOk(v: string, now: Date = new Date()): boolean {
+  return isCateringDate(v) && v >= cateringDateIn(1, now) && v <= cateringDateIn(90, now);
+}
+
+/** Up to 20 dishes per request (CateringQuoteIn.items max_length). */
+export const CATERING_MAX_DISHES = 20;
+
+/** The first thing wrong with a catering request, as a string key, or null when it can be sent. */
+export function cateringProblem(people: number, dishCount: number): 'catering.minHeadcount' | 'catering.maxHeadcount' | 'catering.pickDish' | 'catering.maxDishes' | null {
+  if (!Number.isInteger(people) || people < CATERING_MIN_HEADCOUNT) return 'catering.minHeadcount';
+  if (people > CATERING_MAX_HEADCOUNT) return 'catering.maxHeadcount';
+  if (dishCount === 0) return 'catering.pickDish';
+  if (dishCount > CATERING_MAX_DISHES) return 'catering.maxDishes';
+  return null;
+}
+
 /** Bulk catering for 10+ people: live quote (10% off 10–24, 15% from 25, GST invoice), then a request. */
 export function CateringScreen() {
   const c = useColors();
@@ -57,12 +74,9 @@ export function CateringScreen() {
   const lines = Object.entries(qty)
     .filter(([, n]) => n > 0)
     .map(([id, n]) => ({ menu_item_id: Number(id), quantity: n }));
-  const problem =
-    !Number.isInteger(people) || people < CATERING_MIN_HEADCOUNT || people > CATERING_MAX_HEADCOUNT
-      ? t('catering.minHeadcount')
-      : lines.length === 0
-        ? t('catering.pickDish')
-        : null;
+  const problemKey = cateringProblem(people, lines.length);
+  const problem = problemKey ? t(problemKey) : null;
+  const dateOk = cateringDateOk(date);
   const storeCode = menu.store?.code ?? '';
 
   const getQuote = useMutation({
@@ -168,6 +182,11 @@ export function CateringScreen() {
           ) : null}
 
           <TextField testID="catering-date" label={t('catering.eventDate')} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+          {!dateOk ? (
+            <Txt variant="caption" tone="amber" testID="catering-date-problem">
+              {t('catering.dateRange')}
+            </Txt>
+          ) : null}
           <View style={styles.chips}>
             {CATERING_SLOTS.map((s) => (
               <Chip key={s} testID={`catering-slot-${s}`} label={t(`catering.slot.${s}`)} selected={slot === s} onPress={() => setSlot(s)} />
@@ -179,7 +198,7 @@ export function CateringScreen() {
           <Button
             testID="catering-submit"
             label={t('catering.submit')}
-            disabled={!!problem || !isCateringDate(date)}
+            disabled={!!problem || !dateOk}
             loading={submit.isPending}
             onPress={() => submit.mutate()}
           />

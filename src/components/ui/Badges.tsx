@@ -55,17 +55,19 @@ export function Tag({
   label,
   tone = 'accent',
   solid,
+  testID,
 }: {
   label: string;
   tone?: 'accent' | 'amber' | 'veg' | 'danger' | 'muted';
   solid?: boolean;
+  testID?: string;
 }) {
   const c = useColors();
   const fg = { accent: c.accent, amber: c.amber, veg: c.veg, danger: c.danger, muted: c.inkMuted }[tone];
   const bg = { accent: c.accentTint, amber: c.amberTint, veg: c.vegTint, danger: c.dangerTint, muted: c.cardSunken }[tone];
   return (
-    <View style={[styles.tag, { backgroundColor: solid ? fg : bg }]}>
-      <Txt variant="micro" color={solid ? c.onAccent : fg}>
+    <View testID={testID} style={[styles.tag, { backgroundColor: solid ? fg : bg }]}>
+      <Txt variant="micro" color={solid ? c.onAccent : fg} numberOfLines={1}>
         {label}
       </Txt>
     </View>
