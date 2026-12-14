@@ -107,7 +107,7 @@ describe('v2.1 Compliance & Feature Upgrades', () => {
       const slabs = [
         { sacCode: '996331', gstRatePercent: 0, taxableAmount: 50, cgst: 0, sgst: 0 },
       ];
-      expect(slabs[0].cgst + slabs[0].sgst).toBe(0);
+      expect(slabs[0]!.cgst + slabs[0]!.sgst).toBe(0);
     });
   });
 
@@ -134,9 +134,9 @@ describe('v2.1 Compliance & Feature Upgrades', () => {
         { code: 'B3', name: 'Velachery', distanceKm: 0.8 },
       ];
       const sorted = [...branches].sort((a, b) => a.distanceKm - b.distanceKm);
-      expect(sorted[0].code).toBe('B3');
-      expect(sorted[1].code).toBe('B2');
-      expect(sorted[2].code).toBe('B1');
+      expect(sorted[0]?.code).toBe('B3');
+      expect(sorted[1]?.code).toBe('B2');
+      expect(sorted[2]?.code).toBe('B1');
     });
 
     it('21. detects if a closer serviceable branch exists', () => {

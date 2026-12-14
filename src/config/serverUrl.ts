@@ -9,7 +9,7 @@ import { StorageKeys } from '@/lib/storageKeys';
 export const DEV_DEFAULT_SERVER_URL = 'http://192.168.1.6:8000';
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { productionApiUrl?: string };
-export const PROD_DEFAULT_SERVER_URL = extra.productionApiUrl ?? 'https://api.sandos.app';
+export const PROD_DEFAULT_SERVER_URL = extra.productionApiUrl ?? 'https://sandos-backend.onrender.com';
 
 export const DEFAULT_SERVER_URL = __DEV__ ? DEV_DEFAULT_SERVER_URL : PROD_DEFAULT_SERVER_URL;
 
