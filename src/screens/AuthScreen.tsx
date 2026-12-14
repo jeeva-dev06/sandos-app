@@ -18,6 +18,7 @@ export const RESEND_SECONDS = 30;
 
 const REASON_COPY: Record<string, string> = {
   checkout: 'Sign in to place your order — your cart is saved.',
+  upi: 'Sign in with OTP to pay via UPI — your cart is saved and payment continues right after.',
   favorites: 'Sign in to save dishes you love.',
   orders: 'Sign in to track your orders live.',
   profile: 'Sign in to earn Sandos Rewards on every order.',

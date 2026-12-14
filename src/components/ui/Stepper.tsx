@@ -50,7 +50,7 @@ export function Stepper({
           ]}
         >
           <Txt variant="label" color={disabled ? c.inkSubtle : c.accent} style={{ letterSpacing: 0.8 }}>
-            {disabled ? disabledLabel : 'ADD'}
+            {disabled ? disabledLabel : '+ ADD'}
           </Txt>
         </Tap>
         {hint && !disabled ? (

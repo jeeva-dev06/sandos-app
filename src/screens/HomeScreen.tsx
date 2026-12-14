@@ -12,10 +12,22 @@ import {
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Bike, ChevronDown, CloudOff, Gift, Layers, Search, Store, Users, UtensilsCrossed, Zap } from 'lucide-react-native';
+import { Bike, ChevronDown, CloudOff, Gift, Layers, Mic, Search, SlidersHorizontal, Store, Users, UtensilsCrossed, X, Zap } from 'lucide-react-native';
 import { DIETARY_TAGS, type DietaryTag, type FulfillmentType, type Offer, type SavedCreation } from '@/api/types';
 import { availabilityOf, isOrderable } from '@/domain/availability';
-import { FILTERS, matchesFilters, type FilterKey } from '@/domain/filters';
+import {
+  RAIL_CHIPS,
+  VIBES,
+  activeCount,
+  dedupeUsual,
+  deferUsualFromLead,
+  matchesHomeFilters,
+  usualDishIds,
+  vibeCounts,
+  type RailChip,
+  type Vibe,
+} from '@/domain/homeFilters';
+import { HappyHourPill } from '@/components/home/HappyHourPill';
 import { formatHour, isWithinHours } from '@/domain/time';
 import { kitchenState, resolveDaypart, shortcutCategoryId } from '@/domain/daypart';
 import { resolveCreation } from '@/domain/creations';
@@ -53,7 +65,7 @@ import { SecretMenuStrip } from '@/components/home/SecretMenuStrip';
 import { TableSheet } from '@/components/dinein/TableSheet';
 import { KitchenPulsePill } from '@/components/kitchen/KitchenPulsePill';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
-import { Chip, EmptyState, HomeSkeleton, Segmented, Tap, Txt } from '@/components/ui';
+import { Chip, EmptyState, HomeSkeleton, Segmented, Sheet, Tap, Txt } from '@/components/ui';
 
 export function HomeScreen() {
   const c = useColors();
@@ -79,7 +91,10 @@ export function HomeScreen() {
   const { add, addMany } = useCartActions();
   const h = useMenuHandlers();
 
-  const [filters, setFilters] = useState<Set<FilterKey>>(new Set());
+  const [chips, setChips] = useState<RailChip[]>([]);
+  const [vibe, setVibe] = useState<Vibe | null>(null);
+  const [vibesOpen, setVibesOpen] = useState(false);
+  const homeFilters = useMemo(() => ({ query: '', categoryId: null, chips, vibe }), [chips, vibe]);
   const [diet, setDiet] = useState<Set<DietaryTag>>(() => new Set(passportTags));
   const [tableOpen, setTableOpen] = useState(false);
   // Diet chips are seeded from the passport whenever it changes (editable in Profile).
@@ -100,16 +115,26 @@ export function HomeScreen() {
   const activeDiet = useMemo(() => (showDiet ? [...diet] : []), [showDiet, diet]);
   // Secret-menu dishes live in their own strip, never in the open sections.
   const secretItems = useMemo(() => menu.items.filter(isSecretDish), [menu.items]);
+  const usualIds = useMemo(() => usualDishIds(orders.data?.yourUsual, menu.items), [orders.data?.yourUsual, menu.items]);
   const visibleSections = useMemo(
     () =>
       menu.sections
         .map((s) => ({
           ...s,
-          items: s.items.filter((i) => !isSecretDish(i) && matchesFilters(i, filters) && matchesDietFilters(i, activeDiet)),
+          items: s.items.filter(
+            (i) => !isSecretDish(i) && matchesHomeFilters(i, s.category.name, homeFilters) && matchesDietFilters(i, activeDiet),
+          ),
         }))
-        .filter((s) => s.items.length > 0),
-    [menu.sections, filters, activeDiet],
+        .filter((s) => s.items.length > 0)
+        // The first shelf under "Your Usual" never opens with the usual's own dishes.
+        .map((s, idx) => (idx === 0 ? { ...s, items: deferUsualFromLead(s.items, usualIds) } : s)),
+    [menu.sections, homeFilters, activeDiet, usualIds],
   );
+  const vibeTally = useMemo(
+    () => vibeCounts(menu.items.filter((i) => !isSecretDish(i)), menu.categories, homeFilters),
+    [menu.items, menu.categories, homeFilters],
+  );
+  const railActive = activeCount(homeFilters);
 
   const liveStore = useActiveStore();
   const store = liveStore ?? menu.store;
@@ -148,17 +173,11 @@ export function HomeScreen() {
     opacity: interpolate(scrollY.value, [headerH.value - 10, headerH.value + 10], [0, 1], Extrapolation.CLAMP),
   }));
 
-  const toggleFilter = (key: FilterKey | 'combos') => {
-    if (key === 'combos') {
-      setComboOpen(true);
-      return;
-    }
-    setFilters((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggleChip = (key: RailChip) => setChips((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  const clearRail = () => {
+    haptics.select();
+    setChips([]);
+    setVibe(null);
   };
 
   const scrollToCategory = (id: number) => {
@@ -272,8 +291,8 @@ export function HomeScreen() {
                 {store && pulse ? (
                   <View style={styles.pulseRow}>
                     <KitchenPulsePill store={store} fulfillment={fulfillment} compact />
-                    <Txt variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }}>
-                      {storeFacts(store, fulfillment, { withEta: false })}
+                    <Txt variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }} testID="home-status-line">
+                      {storeFacts(store, fulfillment, { withEta: false })} · {t('status.fee')}
                     </Txt>
                   </View>
                 ) : store ? (
@@ -356,41 +375,19 @@ export function HomeScreen() {
             style={[styles.search, { backgroundColor: c.card, borderColor: c.hairline }]}
           >
             <Search size={18} color={c.inkMuted} />
-            <Txt variant="body" tone="subtle">
+            <Txt variant="body" tone="subtle" style={{ flex: 1 }}>
               {t('home.searchPlaceholder')}
             </Txt>
+            <Tap
+              testID="voice-search"
+              accessibilityLabel="Voice search"
+              onPress={() => router.push({ pathname: '/search', params: { voice: '1' } })}
+              hitSlop={8}
+              style={[styles.mic, { backgroundColor: c.accentTint }]}
+            >
+              <Mic size={16} color={c.accent} />
+            </Tap>
           </Tap>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {shortcutId !== null ? (
-              <Chip
-                testID="daypart-shortcut"
-                label={daypartLabel}
-                icon={<Zap size={14} color={c.accent} />}
-                onPress={() => scrollToCategory(shortcutId)}
-              />
-            ) : null}
-            {showDiet
-              ? DIETARY_TAGS.map((tag) => (
-                  <Chip key={tag} testID={`diet-${tag}`} label={t(`diet.${tag}`)} selected={diet.has(tag)} onPress={() => toggleDiet(tag)} />
-                ))
-              : null}
-            {FILTERS.map((f) => (
-              <Chip
-                key={f.key}
-                testID={`filter-${f.key}`}
-                label={f.label}
-                selected={f.key !== 'combos' && filters.has(f.key)}
-                onPress={() => toggleFilter(f.key)}
-                icon={f.key === 'combos' ? <Layers size={14} color={c.accent} /> : undefined}
-              />
-            ))}
-            <Chip
-              testID="group-order-chip"
-              label={t('home.groupOrder')}
-              icon={<Users size={14} color={c.accent} />}
-              onPress={() => router.push('/group/new')}
-            />
-          </ScrollView>
           {visibleSections.length > 1 ? (
             <ScrollView ref={catStripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
               {visibleSections.map((s) => {
@@ -412,6 +409,46 @@ export function HomeScreen() {
               })}
             </ScrollView>
           ) : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} testID="filter-rail">
+            {shortcutId !== null ? (
+              <Chip
+                testID="daypart-shortcut"
+                label={daypartLabel}
+                icon={<Zap size={14} color={c.accent} />}
+                onPress={() => scrollToCategory(shortcutId)}
+              />
+            ) : null}
+            {RAIL_CHIPS.map((f) => (
+              <Chip
+                key={f.key}
+                testID={`filter-${f.key}`}
+                label={f.labelKey ? t(f.labelKey) : f.label}
+                selected={chips.includes(f.key)}
+                onPress={() => toggleChip(f.key)}
+              />
+            ))}
+            <Chip
+              testID="filter-vibes"
+              label={`${vibe ? t(VIBES.find((v) => v.key === vibe)!.labelKey) : t('filters.vibes')} ▾`}
+              selected={vibe !== null}
+              icon={<SlidersHorizontal size={14} color={vibe ? c.onAccent : c.accent} />}
+              onPress={() => setVibesOpen(true)}
+            />
+            {railActive > 0 ? (
+              <Chip testID="filter-clear" label={t('filters.clear', { n: railActive })} icon={<X size={14} color={c.accent} />} onPress={clearRail} />
+            ) : null}
+            {showDiet
+              ? DIETARY_TAGS.map((tag) => (
+                  <Chip key={tag} testID={`diet-${tag}`} label={t(`diet.${tag}`)} selected={diet.has(tag)} onPress={() => toggleDiet(tag)} />
+                ))
+              : null}
+            <Chip
+              testID="group-order-chip"
+              label={t('home.groupOrder')}
+              icon={<Users size={14} color={c.accent} />}
+              onPress={() => router.push('/group/new')}
+            />
+          </ScrollView>
           <Animated.View style={[styles.stickyEdge, { backgroundColor: c.hairline }, elevation(c, 1), stickyShadow]} />
         </View>
 
@@ -426,7 +463,7 @@ export function HomeScreen() {
           <View style={styles.block}>
             <MyUsualStrip
               creations={creations.data?.creations ?? []}
-              usual={orders.data?.yourUsual ?? []}
+              usual={dedupeUsual(orders.data?.yourUsual)}
               itemsById={menu.itemsById}
               onAddCreation={onAddCreation}
               onReorder={(item) => {
@@ -453,6 +490,10 @@ export function HomeScreen() {
             />
           </View>
         ) : null}
+
+        <View style={styles.block}>
+          <HappyHourPill storeCode={store?.code} />
+        </View>
 
         {menu.data ? (
           <View style={styles.block}>
@@ -499,7 +540,8 @@ export function HomeScreen() {
             body="Try removing a filter to see more of the menu."
             actionLabel="Clear filters"
             onAction={() => {
-              setFilters(new Set());
+              setChips([]);
+              setVibe(null);
               setDiet(new Set());
             }}
           />
@@ -555,6 +597,38 @@ export function HomeScreen() {
           </View>
         ) : null}
       </ScrollView>
+
+      <Sheet visible={vibesOpen} onClose={() => setVibesOpen(false)} title={t('filters.vibesTitle')} subtitle={t('filters.vibesSub')} testID="vibes-sheet">
+        <View style={{ gap: space.xs }}>
+          <Chip
+            testID="vibe-any"
+            label={t('filters.vibeOff')}
+            selected={vibe === null}
+            onPress={() => {
+              setVibe(null);
+              setVibesOpen(false);
+            }}
+          />
+          {VIBES.map((v) => (
+            <Chip
+              key={v.key}
+              testID={`vibe-${v.key}`}
+              label={`${t(v.labelKey)} · ${vibeTally[v.key] === 1 ? t('filters.showingOne') : t('filters.showing', { n: vibeTally[v.key] })}`}
+              selected={vibe === v.key}
+              onPress={() => {
+                setVibe(vibe === v.key ? null : v.key);
+                setVibesOpen(false);
+              }}
+            />
+          ))}
+          {railActive > 0 ? (
+            <Chip testID="vibes-clear" label={t('filters.clear', { n: railActive })} icon={<X size={14} color={c.accent} />} onPress={() => {
+              clearRail();
+              setVibesOpen(false);
+            }} />
+          ) : null}
+        </View>
+      </Sheet>
 
       <CustomizeSheet item={h.customizing} onClose={() => h.setCustomizing(null)} onConfirm={h.onConfirmCustomize} />
       <ComboBuilderSheet
@@ -626,6 +700,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chips: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs },
+  mic: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   cats: { paddingHorizontal: space.md, gap: space.lg },
   cat: { minHeight: 40, justifyContent: 'center', borderBottomWidth: 2.5 },
   stickyEdge: { height: 1 },

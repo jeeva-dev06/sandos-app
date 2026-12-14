@@ -3,7 +3,10 @@
  * placeholders are filled by `t(key, vars)`. Tamil omissions fall back to
  * English at runtime, so a missing line never shows a raw key.
  */
+import { en33, ta33 } from './stringsV33';
+
 export const en = {
+  ...en33,
   // Navigation
   'nav.home': 'Home',
   'nav.orders': 'Orders',
@@ -165,6 +168,7 @@ export const en = {
 export type StringKey = keyof typeof en;
 
 export const ta: Partial<Record<StringKey, string>> = {
+  ...ta33,
   'nav.home': 'முகப்பு',
   'nav.orders': 'ஆர்டர்கள்',
   'nav.favorites': 'பிடித்தவை',

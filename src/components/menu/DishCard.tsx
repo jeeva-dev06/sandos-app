@@ -56,8 +56,25 @@ function DishCardBase({
   const price = effectivePrice(item);
 
   return (
-    <View testID={`dish-${item.id}`} style={[styles.row, { borderBottomColor: c.hairline }]}>
-      <View style={styles.info}>
+    <View testID={`dish-${item.id}`} style={[styles.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
+      <View style={styles.media}>
+        <DishImage uri={item.imageUrl} size={116} aspect={16 / 10} dimmed={!orderable} />
+        {onToggleFavorite ? (
+          <Tap
+            testID={`fav-${item.id}`}
+            accessibilityLabel={isFavorite ? `Remove ${item.name} from favourites` : `Save ${item.name} to favourites`}
+            accessibilityState={{ selected: !!isFavorite }}
+            onPress={() => onToggleFavorite(item)}
+            hitSlop={10}
+            style={[styles.heart, { backgroundColor: c.card }]}
+            haptic="select"
+          >
+            <Heart size={16} color={isFavorite ? c.accent : c.inkMuted} fill={isFavorite ? c.accent : 'transparent'} />
+          </Tap>
+        ) : null}
+      </View>
+      <View style={styles.body}>
+        <View style={styles.info}>
         <View style={styles.badges}>
           <VegMark isVeg={item.isVeg} />
           {item.isBestseller ? <Tag label={t('menu.bestseller').toUpperCase()} tone="accent" /> : null}
@@ -97,24 +114,8 @@ function DishCardBase({
             <Tag label={label.toUpperCase()} tone={avail.kind === 'low' ? 'amber' : 'muted'} />
           </View>
         ) : null}
-      </View>
-
-      <View style={styles.media}>
-        <DishImage uri={item.imageUrl} size={116} dimmed={!orderable} />
-        {onToggleFavorite ? (
-          <Tap
-            testID={`fav-${item.id}`}
-            accessibilityLabel={isFavorite ? `Remove ${item.name} from favourites` : `Save ${item.name} to favourites`}
-            accessibilityState={{ selected: !!isFavorite }}
-            onPress={() => onToggleFavorite(item)}
-            hitSlop={10}
-            style={[styles.heart, { backgroundColor: c.card }]}
-            haptic="select"
-          >
-            <Heart size={16} color={isFavorite ? c.accent : c.inkMuted} fill={isFavorite ? c.accent : 'transparent'} />
-          </Tap>
-        ) : null}
-        <View style={styles.stepper}>
+        </View>
+        <View style={styles.stepperSlot}>
           <Stepper
             name={item.name}
             quantity={qty}
@@ -140,26 +141,22 @@ function DishCardBase({
 export const DishCard = memo(DishCardBase);
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: space.md,
-    paddingVertical: space.lg,
-    borderBottomWidth: 1,
-  },
+  card: { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden', marginTop: space.md },
+  body: { flexDirection: 'row', gap: space.sm, padding: space.md, alignItems: 'flex-end' },
   info: { flex: 1, gap: 6 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' },
   spice: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  media: { width: 116, alignItems: 'center', paddingBottom: 22 },
+  media: { width: '100%' },
   heart: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: space.xs,
+    right: space.xs,
     width: 32,
     height: 32,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepper: { position: 'absolute', bottom: 0 },
+  stepperSlot: { alignItems: 'center' },
 });

@@ -134,3 +134,31 @@ jest.mock('expo-router', () => {
     Link: ({ children }) => children,
   };
 });
+
+// v3.3.1 maps, WebView checkout and Razorpay: render as plain views so screens mount in tests.
+jest.mock('react-native-maps', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const MapView = React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({ animateToRegion: jest.fn(), fitToCoordinates: jest.fn() }));
+    return React.createElement(View, { testID: props.testID ?? 'map-view', accessibilityLabel: `provider:${props.provider ?? 'default'}` }, props.children);
+  });
+  const leaf = (name) => (props) => React.createElement(View, { testID: props.testID ?? name }, props.children);
+  return {
+    __esModule: true,
+    default: MapView,
+    Marker: leaf('map-marker'),
+    Polyline: leaf('map-polyline'),
+    PROVIDER_GOOGLE: 'google',
+    PROVIDER_DEFAULT: undefined,
+  };
+});
+
+jest.mock('react-native-webview', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const WebView = (props) => React.createElement(View, { testID: props.testID ?? 'webview' });
+  return { __esModule: true, default: WebView, WebView };
+});
+
+jest.mock('react-native-razorpay', () => ({ __esModule: true, default: { open: jest.fn() } }), { virtual: false });

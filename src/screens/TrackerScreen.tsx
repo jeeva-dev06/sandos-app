@@ -25,6 +25,8 @@ import { MerchantReplyCard } from '@/components/tracker/MerchantReplyCard';
 import { RatingSheet } from '@/components/tracker/RatingSheet';
 import { paymentLabel, ReceiptSheet } from '@/components/tracker/ReceiptSheet';
 import { Timeline } from '@/components/tracker/Timeline';
+import { TrackerMap } from '@/components/maps/TrackerMap';
+import { RiderTipCard } from '@/components/tracker/RiderTipCard';
 import {
   ArrivalButtons,
   DelayApology,
@@ -155,6 +157,7 @@ export function TrackerView({
 
       {showArrivalSignal(order) ? <ArrivalButtons order={order} /> : null}
       {showSealBadge(order) ? <SealBadge /> : null}
+      {!cancelled && !done ? <TrackerMap order={order} /> : null}
       {order.status === 'OUT_FOR_DELIVERY' ? <RiderTelemetry order={order} /> : null}
       {showDeliveryHandoff(order) ? <DeliveryHandoffCard order={order} /> : null}
 
@@ -170,6 +173,8 @@ export function TrackerView({
           <ShareTracking order={order} />
         </View>
       ) : null}
+
+      <RiderTipCard order={order} />
 
       {showDoorstepPhoto(order) && order.doorstepPhotoUrl ? <DoorstepPhoto url={order.doorstepPhotoUrl} /> : null}
 

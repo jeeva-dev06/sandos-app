@@ -6,9 +6,11 @@ import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function SavingsCard({ quote }: { quote: QuoteResponse }) {
   const c = useColors();
+  const t = useT();
   const msg = directSavingsMessage(quote);
   const discounts = totalSavings(quote);
   if (!msg && discounts <= 0) return null;
@@ -28,6 +30,9 @@ export function SavingsCard({ quote }: { quote: QuoteResponse }) {
             Plus {formatINR(discounts)} in combo, promo & rewards savings on this order
           </Txt>
         ) : null}
+        <Txt variant="caption" color={c.veg} testID="direct-savings-note">
+          {t('direct.savingsNote')}
+        </Txt>
       </View>
     </View>
   );

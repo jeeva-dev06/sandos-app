@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -46,7 +46,10 @@ import { useT } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
 import { formatIstTime, parseIst } from '@/domain/time';
-import { startOnlinePayment } from '@/lib/payments';
+import { usePayment } from '@/store/payment';
+import { cashMethodFor, isOnlineMethod, onlinePaymentAvailable } from '@/domain/payment';
+import { PaymentInterruptedSheet, PaymentProgressLine, RazorpayGatewayHost, TestModeBadge } from '@/components/payment/PaymentUI';
+import type { CustomerOrder } from '@/api/types';
 import { activeFlashDropId, useCart } from '@/store/cart';
 import { extrasSnapshot, useCheckoutExtras } from '@/store/checkoutExtras';
 import { useGroupSeat } from '@/store/group';
@@ -86,8 +89,7 @@ import {
 const PAYMENTS: { method: PaymentMethod; label: string; hint: string; icon: typeof Banknote }[] = [
   { method: 'COD', label: 'Cash on Delivery', hint: 'Pay the rider in cash or UPI', icon: Banknote },
   { method: 'PAY_AT_PICKUP', label: 'Pay at Pickup', hint: 'Pay at the counter when you collect', icon: Store },
-  { method: 'ONLINE_UPI', label: 'UPI', hint: 'GPay, PhonePe, Paytm & more', icon: Smartphone },
-  { method: 'ONLINE_CARD', label: 'Credit / Debit Card', hint: 'Visa, Mastercard, RuPay', icon: CreditCard },
+  { method: 'ONLINE_UPI', label: 'UPI', hint: 'GPay, PhonePe, Paytm & more · cards too', icon: Smartphone },
 ];
 
 function CartLineRow({
@@ -182,9 +184,19 @@ export function CheckoutScreen() {
   const switchToPickup = useSwitchToPickup();
 
   // Dine-in pays like pickup (counter or table), never cash-on-delivery.
+  const payConfig = usePayment((s) => s.config);
+  const payStep = usePayment((s) => s.step);
+  const resumeUpi = usePayment((s) => s.resumeAfterSignIn);
+  const payBusy = payStep.kind === 'placing' || payStep.kind === 'creating' || payStep.kind === 'awaiting' || payStep.kind === 'verifying';
+  useEffect(() => {
+    void usePayment.getState().loadConfig();
+  }, []);
+
   const paymentOptions = PAYMENTS.filter((p) =>
     fulfillment === 'DELIVERY' ? p.method !== 'PAY_AT_PICKUP' : p.method !== 'COD',
-  ).map((p) =>
+  )
+    .filter((p) => !isOnlineMethod(p.method) || onlinePaymentAvailable(payConfig))
+    .map((p) =>
     fulfillment === 'DINE_IN' && p.method === 'PAY_AT_PICKUP'
       ? { ...p, label: 'Pay at Table', hint: 'Pay by cash or UPI when you’re done' }
       : p,
@@ -192,9 +204,9 @@ export function CheckoutScreen() {
   const paymentMethod: PaymentMethod =
     payment && paymentOptions.some((p) => p.method === payment) ? payment : fulfillment === 'DELIVERY' ? 'COD' : 'PAY_AT_PICKUP';
 
-  const order = useMutation({
-    mutationFn: (body: PlaceOrderBody) => placeOrder(body),
-    onSuccess: async ({ order: placed }) => {
+  /** The order is confirmed (cash placed, or online verified by the server): only now is the cart cleared. */
+  const afterPlaced = useCallback(
+    (placed: CustomerOrder) => {
       haptics.success();
       upsertOrderCache(qc, placed);
       void qc.invalidateQueries({ queryKey: ['orders'] });
@@ -202,12 +214,22 @@ export function CheckoutScreen() {
       cart.clear();
       useCheckoutExtras.getState().reset();
       setPreorderAt(null);
-      if (placed.paymentMethod === 'ONLINE_UPI' || placed.paymentMethod === 'ONLINE_CARD') {
-        await startOnlinePayment(placed);
-      }
+      usePayment.getState().reset();
       toast(`Order ${formatToken(placed.tokenNumber)} sent to the kitchen`, 'success');
       router.replace({ pathname: '/tracker/[id]', params: { id: String(placed.id) } });
     },
+    [qc, cart, setPreorderAt],
+  );
+
+  /** Set each render once checkout can resume UPI; the effect below fires it after the sign-in. */
+  const resumeRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (resumeUpi && authed) resumeRef.current?.();
+  });
+
+  const order = useMutation({
+    mutationFn: (body: PlaceOrderBody) => placeOrder(body),
+    onSuccess: ({ order: placed }) => afterPlaced(placed),
     onError: (e, body) => {
       haptics.error();
       if (body.fulfillmentType === 'DINE_IN' && e instanceof ApiError && e.status === 422) {
@@ -224,6 +246,7 @@ export function CheckoutScreen() {
   });
 
   if (cart.lines.length === 0) {
+    resumeRef.current = null;
     return (
       <View style={{ flex: 1, backgroundColor: c.canvas }}>
         <ScreenHeader title="Your cart" />
@@ -259,12 +282,20 @@ export function CheckoutScreen() {
   else if (problems[0]) blocker = problems[0].message;
   else if (!q) blocker = quote.isError ? 'Could not price your cart' : 'Calculating…';
 
-  const submit = async () => {
+  const payingOnline = isOnlineMethod(paymentMethod);
+
+  /** Guests who chose UPI sign in with OTP and come straight back here; the cart is untouched. */
+  const goSignIn = () => {
+    if (payingOnline) usePayment.getState().requestSignIn();
+    router.push({ pathname: '/auth', params: { reason: payingOnline ? 'upi' : 'checkout' } });
+  };
+
+  const submit = async (method: PaymentMethod = paymentMethod) => {
     if (!authed) {
-      router.push({ pathname: '/auth', params: { reason: 'checkout' } });
+      goSignIn();
       return;
     }
-    if (submitting.current || order.isPending || blocker || !store) return;
+    if (submitting.current || order.isPending || payBusy || blocker || !store) return;
     submitting.current = true;
     if (fulfillment === 'DELIVERY' && selectedAddress) {
       // Re-validate the delivery zone right before the order leaves the phone.
@@ -276,13 +307,31 @@ export function CheckoutScreen() {
         return;
       }
     }
+    const body = buildBody(method);
+    if (!body) {
+      submitting.current = false;
+      return;
+    }
+    if (isOnlineMethod(method)) {
+      try {
+        await usePayment.getState().start(body, authed, afterPlaced);
+      } finally {
+        submitting.current = false;
+      }
+      return;
+    }
+    order.mutate(body);
+  };
+
+  const buildBody = (method: PaymentMethod): PlaceOrderBody | null => {
+    if (!store) return null;
     // Same id is reused on retries until the cart changes => idempotent placement.
     const clientOrderId = cart.ensureClientOrderId();
-    order.mutate({
+    return {
       clientOrderId,
       storeCode: store.code,
       fulfillmentType: fulfillment,
-      paymentMethod,
+      paymentMethod: method,
       items: toOrderLines(cart.lines),
       offerCode: q?.appliedOfferCode ?? cart.offerCode,
       redeemPoints: cart.redeemPoints ? points : 0,
@@ -296,8 +345,30 @@ export function CheckoutScreen() {
         signedIn: true,
       }),
       ...buildOrderExtras(extrasSnapshot(extras)),
-    });
+    };
   };
+
+  /** "Pay by cash instead": the unpaid online order is cancelled first, then a fresh cash order is placed. */
+  const switchToCash = async () => {
+    const released = await usePayment.getState().abandonPending();
+    if (!released) {
+      toast(t('razorpay.unverified'), 'error');
+      return;
+    }
+    const cash = cashMethodFor(fulfillment);
+    cart.resetClientOrderId();
+    setPayment(cash);
+    await submit(cash);
+  };
+
+  // Back from the OTP sign-in with UPI still chosen: carry on where it stopped, cart intact.
+  resumeRef.current =
+    authed && !blocker && !!store && !!q
+      ? () => {
+          const body = buildBody('ONLINE_UPI');
+          if (body) void usePayment.getState().resume(body, true, afterPlaced);
+        }
+      : null;
 
   const appliedEligibility = q?.offerEligibility.find((e) => e.code.toUpperCase() === (q.appliedOfferCode ?? '').toUpperCase());
   const requestedButRejected =
@@ -568,7 +639,10 @@ export function CheckoutScreen() {
               >
                 <Icon size={20} color={on ? c.accent : c.inkMuted} />
                 <View style={{ flex: 1 }}>
-                  <Txt variant="bodyStrong">{p.label}</Txt>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    <Txt variant="bodyStrong">{p.label}</Txt>
+                    {isOnlineMethod(p.method) ? <TestModeBadge /> : null}
+                  </View>
                   <Txt variant="caption" tone="muted">
                     {p.hint}
                   </Txt>
@@ -598,17 +672,28 @@ export function CheckoutScreen() {
           testID="place-order"
           label={
             !authed
-              ? `Sign in to place order${q ? ` · ${formatINR(q.grandTotal)}` : ''}`
+              ? payingOnline
+                ? t('razorpay.signInToPay')
+                : `Sign in to place order${q ? ` · ${formatINR(q.grandTotal)}` : ''}`
               : q
                 ? `Place Order · ${formatINR(payable)}`
                 : 'Calculating…'
           }
-          loading={order.isPending}
-          loadingLabel="Sending to kitchen…"
+          loading={order.isPending || payBusy}
+          loadingLabel={payBusy ? t('razorpay.opening') : 'Sending to kitchen…'}
           disabled={authed && !!blocker}
           onPress={() => void submit()}
         />
+        <PaymentProgressLine />
       </View>
+
+      <PaymentInterruptedSheet
+        onRetry={() => void usePayment.getState().retry()}
+        onSwitchCash={() => void switchToCash()}
+        onSignIn={goSignIn}
+        cashAtCounter={fulfillment !== 'DELIVERY'}
+      />
+      <RazorpayGatewayHost />
 
       <TableSheet
         visible={tableOpen}

@@ -43,6 +43,8 @@ interface CartState {
   bindStore: (storeCode: string) => void;
   clear: () => void;
   ensureClientOrderId: () => string;
+  /** A fresh idempotency key, after the online order it guarded was cancelled. */
+  resetClientOrderId: () => void;
 }
 
 export interface CartFlashDrop {
@@ -148,6 +150,8 @@ export const useCart = create<CartState>()(
       },
 
       clear: () => set({ lines: [], offerCode: null, redeemPoints: false, clientOrderId: null, flashDrop: null }),
+
+      resetClientOrderId: () => set({ clientOrderId: null }),
 
       ensureClientOrderId: () => {
         const existing = get().clientOrderId;

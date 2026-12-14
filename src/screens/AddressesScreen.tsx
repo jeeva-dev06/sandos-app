@@ -18,6 +18,11 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { addressIcon } from '@/components/menu/LocationSheet';
 import { GatePhoto, GpsButton, PinCard } from '@/components/address/AddressTools';
+import { AddressPicker } from '@/components/maps/AddressPicker';
+import { storeAnchorPoint } from '@/domain/maps';
+import { useMenu } from '@/hooks/useCatalog';
+import { useT } from '@/i18n';
+import { Map as MapIcon } from 'lucide-react-native';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Segmented, Sheet, Tag, Tap, TextField, Txt } from '@/components/ui';
 
@@ -60,6 +65,9 @@ export function AddressesScreen() {
   const switchToPickup = useSwitchToPickup();
   const [zoneIssue, setZoneIssue] = useState<{ addressId: number; result: ServiceabilityResult } | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const menu = useMenu();
+  const t = useT();
 
   const open = (a?: Address) => {
     setErrors({});
@@ -234,6 +242,43 @@ export function AddressesScreen() {
                           addressLine1: e.form.addressLine1.trim() ? e.form.addressLine1 : fix.line1,
                           city: fix.city || e.form.city,
                           pincode: fix.pincode || e.form.pincode,
+                        },
+                      }
+                    : e,
+                );
+              }}
+            />
+            <Button
+              testID="pick-on-map"
+              label={t('picker.open')}
+              variant="secondary"
+              size="md"
+              icon={<MapIcon size={16} color={c.accent} />}
+              onPress={() => setPickerOpen(true)}
+            />
+            <AddressPicker
+              visible={pickerOpen}
+              start={
+                editing.form.lat != null && editing.form.lng != null
+                  ? { lat: editing.form.lat, lng: editing.form.lng }
+                  : storeAnchorPoint(menu.store)
+              }
+              onClose={() => setPickerOpen(false)}
+              onPick={(p) => {
+                setPickerOpen(false);
+                setAccuracy(null);
+                setEditing((e) =>
+                  e
+                    ? {
+                        ...e,
+                        form: {
+                          ...e.form,
+                          lat: p.lat,
+                          lng: p.lng,
+                          addressLine1: p.line1 || e.form.addressLine1,
+                          addressLine2: p.line2 ?? e.form.addressLine2,
+                          city: p.city || e.form.city,
+                          pincode: p.pincode || e.form.pincode,
                         },
                       }
                     : e,

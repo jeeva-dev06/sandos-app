@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Mic, MicOff, Search, SearchX, X } from 'lucide-react-native';
@@ -60,6 +61,16 @@ export function SearchScreen() {
       },
     });
   };
+
+  // Opened from the Home mic: start listening straight away (once).
+  const { voice } = useLocalSearchParams<{ voice?: string }>();
+  const autoVoice = useRef(voice === '1');
+  useEffect(() => {
+    if (!autoVoice.current) return;
+    autoVoice.current = false;
+    void onMic();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const results = useMemo(() => searchItems(menu.items, query), [menu.items, query]);
   const suggestions = menu.items.filter((i) => i.isBestseller).slice(0, 6);
 

@@ -16,6 +16,7 @@ import {
   ReceiptText,
   Scale,
   Server,
+  PartyPopper,
   ShieldCheck,
   Ticket,
   UserRound,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { DEFAULT_SERVER_URL, useServerConfig, validateServerUrl } from '@/config/serverUrl';
+import { currentMapsLabel } from '@/config/mapsEngine';
 import { useIsAuthed, useUpdateMe } from '@/hooks/useAccount';
 import { useTabScreenBottomPadding } from '@/hooks/useBottomInset';
 import { haptics } from '@/lib/haptics';
@@ -127,6 +129,9 @@ export function ServerUrlPanel() {
         <Button label="Reset" variant="ghost" size="md" style={{ flex: 1 }} onPress={() => void resetToDefault().then(() => qc.clear())} />
         <Button testID="server-url-save" label="Save" size="md" style={{ flex: 1 }} onPress={() => void save()} />
       </View>
+      <Txt variant="caption" tone="muted" numberOfLines={1} testID="maps-engine-line">
+        {currentMapsLabel()}
+      </Txt>
     </Card>
   );
 }
@@ -264,6 +269,8 @@ export function ProfileScreen() {
               <Row icon={<MapPin size={18} color={c.ink} />} label="Saved addresses" value="Home, Work & more" onPress={() => router.push('/addresses')} testID="row-addresses" />
               <Divider style={{ marginLeft: 64 }} />
               <Row icon={<Gift size={18} color={c.ink} />} label="Rewards & referrals" value="Tier, streak & points · refer friends for 50 pts" onPress={() => router.push('/rewards')} testID="row-rewards" />
+              <Divider style={{ marginLeft: 64 }} />
+              <Row icon={<PartyPopper size={18} color={c.ink} />} label="Bulk catering (10+ people)" value="10% off 10–24 · 15% from 25 · GST invoice" onPress={() => router.push('/catering')} testID="row-catering" />
               <Divider style={{ marginLeft: 64 }} />
               <Row
                 icon={<Wallet size={18} color={c.ink} />}

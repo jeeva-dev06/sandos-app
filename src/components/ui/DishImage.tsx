@@ -19,9 +19,12 @@ export function DishImage({
   dimmed,
   style,
   testID,
+  aspect,
 }: {
   uri?: string | null;
   size: number;
+  /** Full-width card media at this width/height ratio (16/10 on v3.2 dish cards) instead of a square. */
+  aspect?: number;
   radius?: number;
   dimmed?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -36,7 +39,9 @@ export function DishImage({
     <View
       testID={testID}
       style={[
-        { width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: c.accentTint },
+        aspect
+          ? { width: '100%', aspectRatio: aspect, borderRadius: radius, overflow: 'hidden', backgroundColor: c.accentTint }
+          : { width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: c.accentTint },
         { alignItems: 'center', justifyContent: 'center', opacity: dimmed ? 0.45 : 1 },
         { borderWidth: show ? 0 : 1, borderColor: c.hairline },
         style,
@@ -46,7 +51,7 @@ export function DishImage({
         <Image
           testID={testID ? `${testID}-img` : undefined}
           source={{ uri: resolved }}
-          style={{ width: size, height: size }}
+          style={aspect ? { width: '100%', height: '100%' } : { width: size, height: size }}
           contentFit="cover"
           transition={180}
           cachePolicy="memory-disk"
