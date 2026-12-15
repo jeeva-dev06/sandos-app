@@ -68,7 +68,7 @@ object BackendPayloads {
             "deliveryAddress" to buildJsonObject {
                 put("id", 3); put("label", "HOME"); put("recipientName", "Jeeva"); put("recipientPhone", "9000000001")
                 put("addressLine1", "12, OMR Service Road"); put("city", "Chennai"); put("pincode", "600097")
-                put("lat", 12.9405); put("lng", 80.2370)
+                put("lat", 12.9700); put("lng", 80.2480)
             },
         ),
     )
@@ -121,7 +121,7 @@ object BackendPayloads {
     fun razorpayPaid(orderId: Int): String =
         """{"order_id":$orderId,"payment_status":"PAID","is_paid":true,"payment_method":"ONLINE_UPI","amount_due_paise":0,"cod_amount_due":0,"razorpay_payment_id":"pay_Xyz","refund_due":false}"""
 
-    const val SAVED_ADDRESS = """{"addresses":[{"id":3,"label":"HOME","recipientName":"Jeeva","recipientPhone":"9000000001","addressLine1":"12, OMR Service Road","city":"Chennai","pincode":"600097","lat":12.9405,"lng":80.2370,"isDefault":true}]}"""
+    const val SAVED_ADDRESS = """{"addresses":[{"id":3,"label":"HOME","recipientName":"Jeeva","recipientPhone":"9000000001","addressLine1":"12, OMR Service Road","city":"Chennai","pincode":"600097","lat":12.9700,"lng":80.2480,"isDefault":true}]}"""
 
     /** POST /bulk-catering 201 body (CateringRequestOut, snake_case). */
     fun cateringCreated(id: Int = 31, headcount: Int = 25): String = """

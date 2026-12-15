@@ -1,15 +1,36 @@
-import { ReactNode } from 'react';
-import { View, Text, Linking } from 'react-native';
+import { ReactNode, useState } from 'react';
+import { View, Linking, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Button, Txt } from './ui';
-import { CloudOff, Download, Wrench } from 'lucide-react-native';
+import { Download, Wrench } from 'lucide-react-native';
+import { useT } from '@/i18n';
+
+export type StoreOpenResult = 'opened' | 'missing' | 'failed';
+
+/**
+ * Opens the store page for a forced update. Never fails silently: a missing link or a device that cannot open
+ * it comes back as 'missing' / 'failed', so the gate can tell the customer how to update by hand.
+ */
+export async function openStoreLink(link: string | null | undefined): Promise<StoreOpenResult> {
+  const url = link?.trim();
+  if (!url) return 'missing';
+  try {
+    await Linking.openURL(url);
+    return 'opened';
+  } catch {
+    return 'failed';
+  }
+}
 
 export function AppGate({ children }: { children: ReactNode }) {
   const { data, refetch, isError } = useAppConfig();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const t = useT();
+  const [updateProblem, setUpdateProblem] = useState(false);
+  const store = t(Platform.OS === 'android' ? 'gate.store.android' : 'gate.store.ios');
 
   if (!data) {
     // If it's still fetching or failed, we let the app boot.
@@ -34,12 +55,12 @@ export function AppGate({ children }: { children: ReactNode }) {
           <Wrench size={40} color={colors.ink} />
         </View>
         <Txt variant="heading" color={colors.ink} style={{ marginBottom: 12, textAlign: 'center' }}>
-          We'll be back shortly
+          {t('gate.maintenanceTitle')}
         </Txt>
         <Txt variant="body" tone="muted" style={{ marginBottom: 32, textAlign: 'center' }}>
-          {data.maintenanceMessage || 'Sandos is temporarily offline for planned maintenance. Hang tight, we are working fast!'}
+          {data.maintenanceMessage || t('gate.maintenanceBody')}
         </Txt>
-        <Button label="Check Again" onPress={() => refetch()} style={{ width: '100%' }} size="lg" />
+        <Button testID="gate-check-again" label={t('gate.checkAgain')} onPress={() => void refetch()} style={{ width: '100%' }} size="lg" />
       </View>
     );
   }
@@ -61,21 +82,34 @@ export function AppGate({ children }: { children: ReactNode }) {
           <Download size={40} color={colors.ink} />
         </View>
         <Txt variant="heading" color={colors.ink} style={{ marginBottom: 12, textAlign: 'center' }}>
-          Update Required
+          {t('gate.updateTitle')}
         </Txt>
         <Txt variant="body" tone="muted" style={{ marginBottom: 32, textAlign: 'center' }}>
-          To keep your ordering experience crisp and reliable, please update Sandos to the latest version.
+          {t('gate.updateBody')}
         </Txt>
         <Button
-          label="Update App"
-          onPress={() => {
-            if (data.storeLink) {
-              Linking.openURL(data.storeLink).catch(() => {});
-            }
+          testID="gate-update"
+          label={t('gate.updateCta')}
+          onPress={async () => {
+            setUpdateProblem(false);
+            const result = await openStoreLink(data.storeLink);
+            setUpdateProblem(result !== 'opened');
           }}
           style={{ width: '100%' }}
           size="lg"
         />
+        {updateProblem ? (
+          <Txt
+            testID="gate-update-failed"
+            variant="body"
+            color={colors.nonVeg}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={{ marginTop: 16, textAlign: 'center' }}
+          >
+            {t('gate.updateFailed', { store })}
+          </Txt>
+        ) : null}
       </View>
     );
   }

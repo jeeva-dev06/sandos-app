@@ -36,6 +36,7 @@ import {
   togglePreset,
 } from '@/domain/checkoutExtras';
 import { buildBillRows, freeDeliveryProgress } from '@/domain/quote';
+import { slotInWindow } from '@/domain/scheduling';
 import { SCHEDULE_CHOICES, scheduleLabel, scheduledForValue, type ScheduleChoice } from '@/domain/schedule';
 import { upsertOrderCache, useAddresses, useIsAuthed, useSaveAddress } from '@/hooks/useAccount';
 import { useMenu } from '@/hooks/useCatalog';
@@ -275,12 +276,13 @@ export function CheckoutScreen() {
   const closed = !!store && !store.isAcceptingOnlineOrders;
 
   let blocker: string | null = null;
-  if (closed) blocker = 'Kitchen is not accepting online orders';
-  else if (belowMin && store) blocker = `Minimum ${formatINR(store.minDeliveryOrder)} for delivery`;
-  else if (needsAddress) blocker = 'Add a delivery address';
-  else if (unserviceable) blocker = 'This address is outside the delivery zone';
+  if (closed) blocker = t('checkout.blocked.closed');
+  else if (belowMin && store) blocker = t('checkout.blocked.minimum', { amount: formatINR(store.minDeliveryOrder) });
+  else if (needsAddress) blocker = t('checkout.blocked.address');
+  else if (unserviceable) blocker = t('checkout.blocked.zone');
+  else if (fulfillment !== 'DINE_IN' && !slotInWindow(preorderAt)) blocker = t('checkout.slotPassed');
   else if (problems[0]) blocker = problems[0].message;
-  else if (!q) blocker = quote.isError ? 'Could not price your cart' : 'Calculating…';
+  else if (!q) blocker = quote.isError ? t('checkout.blocked.price') : t('checkout.calculating');
 
   const payingOnline = isOnlineMethod(paymentMethod);
 
@@ -599,7 +601,7 @@ export function CheckoutScreen() {
             <Txt variant="subheading">{fulfillment === 'DELIVERY' ? 'Deliver' : 'Ready'} by</Txt>
             <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
               {preorderLabel ? (
-                <Chip testID="schedule-preorder" label={`Pre-order · ${preorderLabel}`} selected onPress={() => setPreorderAt(null)} />
+                <Chip testID="schedule-preorder" label={t('preorder.chip', { time: preorderLabel })} selected onPress={() => setPreorderAt(null)} />
               ) : null}
               {SCHEDULE_CHOICES.map((s) => (
                 <Chip
@@ -674,13 +676,13 @@ export function CheckoutScreen() {
             !authed
               ? payingOnline
                 ? t('razorpay.signInToPay')
-                : `Sign in to place order${q ? ` · ${formatINR(q.grandTotal)}` : ''}`
+                : `${t('checkout.signInToPlace')}${q ? ` · ${formatINR(q.grandTotal)}` : ''}`
               : q
-                ? `Place Order · ${formatINR(payable)}`
-                : 'Calculating…'
+                ? t('checkout.placeCta', { total: formatINR(payable) })
+                : t('checkout.calculating')
           }
           loading={order.isPending || payBusy}
-          loadingLabel={payBusy ? t('razorpay.opening') : 'Sending to kitchen…'}
+          loadingLabel={payBusy ? t('razorpay.opening') : t('checkout.sending')}
           disabled={authed && !!blocker}
           onPress={() => void submit()}
         />

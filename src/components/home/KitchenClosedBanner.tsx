@@ -38,7 +38,7 @@ export function KitchenClosedBanner({ state, hasCart }: { state: KitchenState; h
     setPreorderAt(slot);
     haptics.success();
     const at = parseIst(slot);
-    toast(at ? `Pre-order set for ${formatIstTime(at)}` : 'Pre-order slot set', 'success');
+    toast(at ? t('preorder.setFor', { time: formatIstTime(at) }) : t('home.closed.cta'), 'success');
     if (hasCart) router.push('/checkout');
   };
 
@@ -62,7 +62,7 @@ export function KitchenClosedBanner({ state, hasCart }: { state: KitchenState; h
           testID="preorder-cta"
           size="sm"
           variant={picked ? 'secondary' : 'primary'}
-          label={picked ? `Pre-order · ${formatIstTime(picked)}` : t('home.closed.cta')}
+          label={picked ? t('preorder.chip', { time: formatIstTime(picked) }) : t('home.closed.cta')}
           onPress={onPreorder}
         />
       ) : null}

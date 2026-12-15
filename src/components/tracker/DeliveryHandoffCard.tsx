@@ -3,6 +3,8 @@ import { Bike, Phone, ShieldCheck } from 'lucide-react-native';
 import type { CustomerOrder } from '@/api/types';
 import { pinDigits, riderName, riderTelUrl } from '@/domain/handoff';
 import { toast } from '@/store/toast';
+import { usePrefs } from '@/store/prefs';
+import { translate } from '@/i18n';
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, radius, space } from '@/theme/tokens';
 import { Tap, Txt } from '@/components/ui';
@@ -17,7 +19,7 @@ export async function callRider(phone: string | null | undefined): Promise<boole
     await Linking.openURL(url);
     return true;
   } catch {
-    toast('Couldn’t start the call on this device', 'error');
+    toast(translate(usePrefs.getState().locale, 'tracker.callFailed'), 'error');
     return false;
   }
 }

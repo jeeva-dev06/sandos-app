@@ -7,7 +7,8 @@ import type { CustomerOrder } from '@/api/types';
 import { ApiError } from '@/api/client';
 import { canRate, canSelfCancel, statusHeadline, trackerSteps, currentStepIndex } from '@/domain/tracker';
 import { formatIstStamp } from '@/domain/time';
-import { isPreorderToken, isUpcoming, orderTypeBadgeKey, prepStartLabel, scheduledSlotLabel } from '@/domain/scheduling';
+import { isPreorderToken, isUpcoming, orderTypeBadgeKey, prepStartLabel, scheduledSlotLabel, statusKey } from '@/domain/scheduling';
+import { usePrefs } from '@/store/prefs';
 import { useT } from '@/i18n';
 import { showDeliveryHandoff } from '@/domain/handoff';
 import { delayApologyFor, showArrivalSignal, showDoorstepPhoto, showSealBadge, supportOpen } from '@/domain/orderExtras';
@@ -61,6 +62,7 @@ export function TrackerView({
 }) {
   const c = useColors();
   const t = useT();
+  const english = usePrefs((s) => s.locale) === 'en';
   const cancelled = order.status === 'CANCELLED';
   const pickup = order.fulfillmentType === 'SELF_PICKUP';
   const upcoming = isUpcoming(order);
@@ -101,7 +103,7 @@ export function TrackerView({
             </View>
             <View style={{ flex: 1 }}>
               <Txt variant="title" testID="tracker-headline">
-                {statusHeadline(order)}
+                {english ? statusHeadline(order) : t(statusKey(order))}
               </Txt>
               <Txt variant="caption" tone="muted" testID={upcoming ? 'tracker-upcoming' : undefined}>
                 {upcoming ? (prepAt ? t('tracker.upcomingHint', { time: prepAt }) : t('tracker.upcomingNoTime')) : steps[idx]?.hint}

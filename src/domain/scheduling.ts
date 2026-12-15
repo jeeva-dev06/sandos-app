@@ -70,3 +70,17 @@ export function prepStartLabel(order: Scheduled, now: Date = new Date()): string
 
 /** ETA and live progress are for orders the kitchen is cooking: never for one it holds for later. */
 export const showsLiveEta = (order: Scheduled): boolean => !isUpcoming(order);
+
+/** The backend takes a pre-order only for a future time within the next 7 days (else a 422). */
+export const MAX_SCHEDULE_DAYS = 7;
+
+/**
+ * False when a picked pre-order slot can no longer be sent: it passed while the cart sat open, or it lies past
+ * the backend's 7-day window. No slot (ASAP / "in N minutes") is always fine.
+ */
+export function slotInWindow(at: string | null | undefined, now: Date = new Date()): boolean {
+  if (!at) return true;
+  const when = parseIst(at);
+  if (!when) return false;
+  return when.getTime() > now.getTime() && when.getTime() <= now.getTime() + MAX_SCHEDULE_DAYS * 86_400_000;
+}

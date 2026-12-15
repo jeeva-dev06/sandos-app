@@ -192,9 +192,9 @@ export function CateringScreen() {
               <Chip key={s} testID={`catering-slot-${s}`} label={t(`catering.slot.${s}`)} selected={slot === s} onPress={() => setSlot(s)} />
             ))}
           </View>
-          <TextField label={t('catering.company')} value={company} onChangeText={(v) => setCompany(v.slice(0, 160))} />
-          <TextField label={t('catering.gstin')} value={gstin} onChangeText={(v) => setGstin(v.toUpperCase().slice(0, 15))} autoCapitalize="characters" />
-          <TextField label={t('catering.note')} value={note} onChangeText={(v) => setNote(v.slice(0, 300))} multiline />
+          <TextField testID="catering-company" label={t('catering.company')} value={company} onChangeText={(v) => setCompany(v.slice(0, 160))} />
+          <TextField testID="catering-gstin" label={t('catering.gstin')} value={gstin} onChangeText={(v) => setGstin(v.toUpperCase().slice(0, 15))} autoCapitalize="characters" />
+          <TextField testID="catering-note" label={t('catering.note')} value={note} onChangeText={(v) => setNote(v.slice(0, 300))} multiline />
           <Button
             testID="catering-submit"
             label={t('catering.submit')}
