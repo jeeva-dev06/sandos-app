@@ -20,6 +20,8 @@ class Deps(
     /** Saved-menu cache with ETag revalidation; null in tests and wherever caching is not wanted. */
     val catalogSync: com.sandos.app.data.CatalogSyncManager? = null,
     val featurePrefs: FeaturePrefs = MemoryFeaturePrefs(),
+    /** How long the menu waits for a sleeping server to wake before showing the error. */
+    val wakePolicy: com.sandos.app.data.WakePolicy = com.sandos.app.data.WakePolicy(),
 ) {
     /** One-line notices shown as a snackbar. */
     val notice = MutableStateFlow<String?>(null)

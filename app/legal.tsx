@@ -9,6 +9,7 @@ import { useT } from '@/i18n';
 import { usePrefs } from '@/store/prefs';
 import { useStores } from '@/hooks/useCatalog';
 import { useAppConfig } from '@/hooks/useAppConfig';
+import { BrandConfig, supportContact } from '@/config/brand';
 
 function ExternalLinkRow({ label, url }: { label: string; url?: string }) {
   const { colors } = useTheme();
@@ -44,6 +45,7 @@ export default function LegalScreen() {
   const storeCode = usePrefs((s) => s.storeCode);
   const { data: stores } = useStores();
   const store = stores?.find(s => s.code === storeCode);
+  const support = supportContact(store);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -82,7 +84,7 @@ export default function LegalScreen() {
         <View style={{ marginBottom: 32 }}>
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => Linking.openURL('tel:18001234567').catch(() => {})}
+            onPress={() => Linking.openURL(`tel:${support.phone}`).catch(() => {})}
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -101,7 +103,7 @@ export default function LegalScreen() {
 
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => Linking.openURL('mailto:support@sandos.com').catch(() => {})}
+            onPress={() => Linking.openURL(`mailto:${support.email}`).catch(() => {})}
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -124,9 +126,9 @@ export default function LegalScreen() {
         </Txt>
 
         <View style={{ marginBottom: 32 }}>
-          <ExternalLinkRow label={t('legal.tos')} url={config?.termsUrl || 'https://sandos.com/terms'} />
-          <ExternalLinkRow label={t('legal.privacy')} url={config?.privacyUrl || 'https://sandos.com/privacy'} />
-          <ExternalLinkRow label={t('legal.refund')} url={config?.cancellationPolicyUrl || 'https://sandos.com/refund'} />
+          <ExternalLinkRow label={t('legal.tos')} url={config?.termsUrl || BrandConfig.legalUrls.terms} />
+          <ExternalLinkRow label={t('legal.privacy')} url={config?.privacyUrl || BrandConfig.legalUrls.privacy} />
+          <ExternalLinkRow label={t('legal.refund')} url={config?.cancellationPolicyUrl || BrandConfig.legalUrls.refund} />
         </View>
       </ScrollView>
     </View>

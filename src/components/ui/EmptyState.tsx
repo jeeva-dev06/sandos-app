@@ -11,16 +11,18 @@ export function EmptyState({
   body,
   actionLabel,
   onAction,
+  testID,
 }: {
   icon: ReactNode;
   title: string;
   body?: string;
   actionLabel?: string;
   onAction?: () => void;
+  testID?: string;
 }) {
   const c = useColors();
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} testID={testID}>
       <View style={[styles.icon, { backgroundColor: c.accentTint }]}>{icon}</View>
       <Txt variant="heading" center>
         {title}

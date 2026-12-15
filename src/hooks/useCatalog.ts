@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchCatalog, fetchStores } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryClient';
 import type { CatalogResponse, Category, MenuItem, StoreBranch } from '@/api/types';
 import { usePrefs } from '@/store/prefs';
+import { isServerWaking, useServerWake } from '@/lib/coldStart';
 import { getCachedCatalog, saveCatalog } from './catalogCache';
 
 /** ETag-aware fetch: a 304 serves the cached copy without re-downloading. */
@@ -99,8 +100,41 @@ export function indexCatalog(data: CatalogResponse | undefined): MenuIndex {
   return { store: data?.store ?? null, categories, items, itemsById, categoriesById, sections };
 }
 
-export function useMenu(): MenuIndex & { isLoading: boolean; isError: boolean; refetch: () => void; data?: CatalogResponse } {
+export function useMenu(): MenuIndex & { isLoading: boolean; isError: boolean; waking: boolean; refetch: () => void; data?: CatalogResponse } {
   const q = useCatalog();
+  const stores = useStores();
+  const queryClient = useQueryClient();
   const index = useMemo(() => indexCatalog(q.data), [q.data]);
-  return { ...index, data: q.data, isLoading: q.isLoading || (!q.data && q.isFetching), isError: q.isError && !q.data, refetch: () => void q.refetch() };
+  const waking = useServerWake((s) => s.waking);
+  const startWake = useServerWake((s) => s.start);
+  const resetWake = useServerWake((s) => s.reset);
+  // A sleeping free-tier server (timeout, 502/503/504) on the first load: wait for /health/ready, then reload.
+  const asleep =
+    !q.data && ((q.isError && isServerWaking(q.error)) || (stores.isError && !stores.data && isServerWaking(stores.error)));
+  const hasData = !!q.data;
+  useEffect(() => {
+    if (hasData && useServerWake.getState().attempted) resetWake();
+  }, [hasData, resetWake]);
+  useEffect(() => {
+    if (!asleep) return;
+    startWake(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stores });
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+      void queryClient.invalidateQueries({ queryKey: ['app-config'] });
+    });
+  }, [asleep, startWake, queryClient]);
+  const showWaking = waking && !q.data;
+  return {
+    ...index,
+    data: q.data,
+    isLoading: !showWaking && (q.isLoading || (!q.data && q.isFetching)),
+    isError: !showWaking && q.isError && !q.data,
+    waking: showWaking,
+    // Manual retry loads at once, cutting any wake-up wait short.
+    refetch: () => {
+      resetWake();
+      if (stores.isError) void stores.refetch();
+      void q.refetch();
+    },
+  };
 }

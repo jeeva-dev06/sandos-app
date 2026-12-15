@@ -1,5 +1,6 @@
 package com.sandos.app.domain.features
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.MenuItem
 import com.sandos.app.data.Offer
 import com.sandos.app.data.Order
@@ -248,14 +249,14 @@ fun buildKitchenHygieneProof(
 ): KitchenHygieneProof {
     val fssai = store?.fssaiLicense?.takeIf { it.isNotBlank() }
         ?: fssaiFallback?.takeIf { it.isNotBlank() }
-        ?: "12423008001942"
+        ?: BrandConfig.FALLBACK_FSSAI_LICENSE
     val sanitizedTime = nowIst.withMinute((nowIst.minute / 30) * 30).withSecond(0)
     val oilTime = nowIst.withHour(maxOf(8, nowIst.hour - (nowIst.hour % 4))).withMinute(0).withSecond(0)
     val fmt = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
     val chefIndex = ((store?.id ?: 0) + (nowIst.hour / 8)) % CHENNAI_SHIFT_CHEFS.size
     return KitchenHygieneProof(
         fssai = fssai,
-        branchName = store?.name?.ifBlank { "Sandos Chennai Kitchen" } ?: "Sandos Chennai Kitchen",
+        branchName = store?.name?.ifBlank { BrandConfig.FALLBACK_KITCHEN_NAME } ?: BrandConfig.FALLBACK_KITCHEN_NAME,
         sanitizedLabel = fmt.format(sanitizedTime) + " IST",
         oilFreshLabel = fmt.format(oilTime) + " IST",
         shiftChef = CHENNAI_SHIFT_CHEFS[chefIndex],

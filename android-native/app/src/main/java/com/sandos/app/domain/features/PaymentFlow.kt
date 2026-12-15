@@ -1,5 +1,6 @@
 package com.sandos.app.domain.features
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.Order
 import com.sandos.app.data.features.PaymentStatus
 import com.sandos.app.data.features.PaymentsConfig
@@ -54,7 +55,7 @@ fun razorpayCheckoutOptions(
     rzp: RazorpayOrder,
     order: Order,
     description: String,
-    merchantName: String = "Sandos",
+    merchantName: String = BrandConfig.BRAND_NAME,
 ): JsonObject = buildJsonObject {
     put("key", rzp.keyId)
     put("amount", rzp.amountPaise)

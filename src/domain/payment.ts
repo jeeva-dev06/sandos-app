@@ -5,6 +5,7 @@
 import type { CustomerOrder, PaymentMethod } from '@/api/types';
 import type { PaymentStatusReply, PaymentsConfig, RazorpayOrder } from '@/api/v33';
 import type { StringKey } from '@/i18n';
+import { BrandConfig } from '@/config/brand';
 
 export const ONLINE_METHODS = new Set(['ONLINE_UPI', 'ONLINE_CARD']);
 export const isOnlineMethod = (m: string | null | undefined): boolean => ONLINE_METHODS.has((m ?? '').toUpperCase());
@@ -35,7 +36,7 @@ export const razorpayDescription = (order: Pick<CustomerOrder, 'id' | 'tokenNumb
  * The options handed to Razorpay Checkout: amount, currency and key come from the server's create-order reply
  * (never the app's own sums), UPI is listed first and the sheet uses Ember.
  */
-export function razorpayCheckoutOptions(rzp: RazorpayOrder, order: Pick<CustomerOrder, 'id' | 'tokenNumber'>, merchantName = 'Sandos') {
+export function razorpayCheckoutOptions(rzp: RazorpayOrder, order: Pick<CustomerOrder, 'id' | 'tokenNumber'>, merchantName: string = BrandConfig.brandName) {
   const prefill: Record<string, string> = { method: 'upi' };
   if (rzp.prefill?.name?.trim()) prefill.name = rzp.prefill.name;
   if (rzp.prefill?.contact?.trim()) prefill.contact = rzp.prefill.contact;

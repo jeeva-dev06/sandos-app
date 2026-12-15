@@ -1,5 +1,6 @@
 package com.sandos.app.domain
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.GroupCart
 import com.sandos.app.data.GroupSplit
 import com.sandos.app.data.SplitLine
@@ -33,8 +34,8 @@ fun payLinkFor(share: SplitPart, split: GroupSplit): String? {
     if (share.isHost) return null
     share.upiDeepLink?.trim()?.takeIf { it.startsWith(UPI_PREFIX) }?.let { return it }
     val vpa = split.payeeVpa ?: return null
-    val ref = split.tokenNumber?.let { "Sandos #$it" } ?: "Sandos bill"
-    return upiUri(vpa, split.payeeName.ifBlank { "Sandos" }, share.total, ref)
+    val ref = split.tokenNumber?.let { "${BrandConfig.BRAND_NAME} #$it" } ?: "${BrandConfig.BRAND_NAME} bill"
+    return upiUri(vpa, split.payeeName.ifBlank { BrandConfig.BRAND_NAME }, share.total, ref)
 }
 
 /** Whether the shares add up to the grand total to the paisa. */

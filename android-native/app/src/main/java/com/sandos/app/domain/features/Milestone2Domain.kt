@@ -1,5 +1,6 @@
 package com.sandos.app.domain.features
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.MenuItem
 import com.sandos.app.data.Order
 import com.sandos.app.data.OrderItem
@@ -28,7 +29,7 @@ fun shortCriticalChipText(order: Order, language: String): String {
         "PREPARING" -> tr(language, "live.chip.prep")
         "READY" -> tr(language, "live.chip.ready")
         "OUT_FOR_DELIVERY" -> tr(language, "live.chip.out")
-        else -> "Sandos"
+        else -> BrandConfig.BRAND_NAME
     }
 }
 

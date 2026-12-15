@@ -1,8 +1,9 @@
 package com.sandos.app.ui
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.MenuItem
 
-private val BRAND_PREFIX = Regex("^sandos\\b[\\s\\-–—·:|,]*", RegexOption.IGNORE_CASE)
+private val BRAND_PREFIX = Regex("^${Regex.escape(BrandConfig.BRAND_NAME)}\\b[\\s\\-–—·:|,]*", RegexOption.IGNORE_CASE)
 
 /**
  * "SANDOS Thoraipakkam, Chennai" → "Thoraipakkam": drops the brand prefix and the trailing city,

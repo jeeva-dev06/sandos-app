@@ -1,5 +1,6 @@
 package com.sandos.app.domain.features
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.MenuItem
 import com.sandos.app.data.Order
 import com.sandos.app.data.features.ScratchPerkRecord
@@ -15,7 +16,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 // ---------------------------------------------------------------- #29 Instant UPI Intent Checkout
-const val DEFAULT_SANDOS_VPA = "sandos@okicici"
+const val DEFAULT_SANDOS_VPA = BrandConfig.DEFAULT_UPI_VPA
 
 fun buildUpiIntentUri(
     payeeVpa: String?,
@@ -24,7 +25,7 @@ fun buildUpiIntentUri(
     tokenNumber: String,
 ): String {
     val vpa = payeeVpa?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_SANDOS_VPA
-    val pn = payeeName?.trim()?.takeIf { it.isNotEmpty() } ?: "Sandos"
+    val pn = payeeName?.trim()?.takeIf { it.isNotEmpty() } ?: BrandConfig.BRAND_NAME
     val cleanToken = tokenNumber.removePrefix("#").ifBlank { "Order" }
     val am = String.format(Locale.US, "%.2f", amount.coerceAtLeast(1.0))
     fun enc(v: String) = URLEncoder.encode(v, StandardCharsets.UTF_8.name()).replace("+", "%20")

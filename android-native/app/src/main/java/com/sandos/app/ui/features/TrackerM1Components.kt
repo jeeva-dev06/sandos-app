@@ -1,5 +1,6 @@
 package com.sandos.app.ui.features
 
+import com.sandos.app.BrandConfig
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -421,7 +422,7 @@ fun WhatsAppLiveTrackCard(app: AppModel, order: Order) {
 }
 
 fun shareToWhatsAppOrChooser(context: Context, message: String) {
-    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(message)}"))
+    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("${BrandConfig.WHATSAPP_SHARE_BASE}?text=${Uri.encode(message)}"))
     try {
         context.startActivity(wa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {

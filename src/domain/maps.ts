@@ -4,6 +4,7 @@
  */
 import type { CustomerOrder, StoreBranch } from '@/api/types';
 import type { MapsPlace, MapsRoute, RouteBody } from '@/api/v33';
+import { BrandConfig } from '@/config/brand';
 
 export interface MapPoint {
   lat: number;
@@ -184,17 +185,9 @@ export function metresBetween(a: MapPoint, b: MapPoint): number {
 /* ── Kitchen pin ──────────────────────────────────────────────────────────── */
 
 /** The server's own fallback branch point (`BRANCH_FALLBACK_LAT/LNG`): the Thoraipakkam kitchen. */
-export const BACKEND_BRANCH_FALLBACK: MapPoint = { lat: 12.9416, lng: 80.2362 };
+export const BACKEND_BRANCH_FALLBACK: MapPoint = BrandConfig.fallbackBranch.point;
 
-const CHENNAI_BRANCH_ANCHORS: [string, MapPoint][] = [
-  ['THORAIPAKKAM', BACKEND_BRANCH_FALLBACK],
-  ['ANNA', { lat: 13.085, lng: 80.2101 }],
-  ['ADYAR', { lat: 13.0012, lng: 80.2565 }],
-  ['VELACHERY', { lat: 12.9792, lng: 80.2206 }],
-  ['TNAGAR', { lat: 13.0418, lng: 80.2341 }],
-  ['OMR', { lat: 12.9165, lng: 80.2275 }],
-  ['NUNGAM', { lat: 13.0569, lng: 80.2425 }],
-];
+const CHENNAI_BRANCH_ANCHORS = BrandConfig.branchAnchors;
 
 type StoreWithCoords = Pick<StoreBranch, 'code' | 'name'> & {
   storeLat?: number | null;

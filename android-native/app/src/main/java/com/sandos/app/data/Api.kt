@@ -20,6 +20,10 @@ private const val PAYMENTS = "api/v1/payments"
 
 /** Every customer-facing endpoint of the ordering backend. */
 interface SandosApi {
+    /** Readiness probe at the server root: 200 once the database is up, 503 while the server wakes. */
+    @GET("health/ready")
+    suspend fun healthReady(): retrofit2.Response<okhttp3.ResponseBody>
+
     @GET("$APP/config")
     suspend fun config(@Query("platform") platform: String, @Query("version") version: String, @Query("store_code") storeCode: String? = null): AppConfig
 

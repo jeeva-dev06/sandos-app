@@ -1,5 +1,6 @@
 package com.sandos.app.ui.features
 
+import com.sandos.app.BrandConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,7 +79,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /** Where the picker opens without a saved pin: central Chennai, as the server biases its search. */
-val PICKER_DEFAULT_CENTER = MapPoint(12.9416, 80.2362)
+val PICKER_DEFAULT_CENTER = MapPoint(BrandConfig.FALLBACK_BRANCH_LAT, BrandConfig.FALLBACK_BRANCH_LNG)
 
 /**
  * Full-screen delivery-location picker. With a Maps key it is a pin-drop map: the pin stays in the middle,

@@ -1,5 +1,6 @@
 package com.sandos.app.ui.features
 
+import com.sandos.app.BrandConfig
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -136,7 +137,7 @@ fun UpiIntentPayCard(app: AppModel, order: Order) {
             text = t("upi.payNow", "amount" to rupees(amount)),
             icon = Icons.Rounded.Payments,
             onClick = {
-                val uri = buildUpiIntentUri(DEFAULT_SANDOS_VPA, "Sandos", amount, order.tokenNumber)
+                val uri = buildUpiIntentUri(DEFAULT_SANDOS_VPA, BrandConfig.BRAND_NAME, amount, order.tokenNumber)
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
                 val chooser = Intent.createChooser(intent, tr(language, "upi.chooserTitle"))
                 try {

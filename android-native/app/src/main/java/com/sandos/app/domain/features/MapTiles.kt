@@ -1,5 +1,6 @@
 package com.sandos.app.domain.features
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.BuildConfig
 import com.sandos.app.data.Order
 import kotlin.math.PI
@@ -25,7 +26,7 @@ const val MAP_ATTRIBUTION_URL = "https://www.openstreetmap.org/copyright"
  * Sent on every tile request and redirect, replacing OkHttp's default `okhttp/x.y`.
  */
 val MAP_TILE_USER_AGENT: String =
-    "SandosCustomer/${BuildConfig.VERSION_NAME} (+https://sandos-backend.onrender.com; contact: support@sandos.in)"
+    "${BrandConfig.TILE_USER_AGENT_NAME}/${BuildConfig.VERSION_NAME} (+${BrandConfig.PUBLIC_BACKEND_URL}; contact: ${BrandConfig.SUPPORT_EMAIL})"
 
 /**
  * Bumped whenever the tile source or headers change. v3.2.1 drops anything cached by v3.1.0/v3.2.0,

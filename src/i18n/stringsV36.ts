@@ -790,6 +790,8 @@ export const en36 = {
   'usual.yourWay': 'your way',
   'usual.pickOptions': 'pick options',
   'usual.ordered': 'ordered {n}×',
+  /* ── Server cold start ── */
+  'coldstart.waking': 'Waking up kitchen server, retrying…',
 } as const;
 
 export const ta36: Record<keyof typeof en36, string> = {
@@ -1580,4 +1582,6 @@ export const ta36: Record<keyof typeof en36, string> = {
   'usual.yourWay': 'உங்கள் விருப்பப்படி',
   'usual.pickOptions': 'தேர்வுகளைத் தேர்ந்தெடுங்கள்',
   'usual.ordered': '{n}× ஆர்டர் செய்தீர்கள்',
+  /* ── Server cold start ── */
+  'coldstart.waking': 'சமையலறை சர்வர் விழித்துக்கொண்டிருக்கிறது, மீண்டும் முயல்கிறோம்…',
 };

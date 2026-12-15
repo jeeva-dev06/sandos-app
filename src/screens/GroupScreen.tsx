@@ -40,6 +40,7 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Chip, Divider, EmptyState, ScreenHeader, Sheet, Shimmer, Tap, TextField, Txt } from '@/components/ui';
 import { useT } from '@/i18n';
+import { BrandConfig } from '@/config/brand';
 
 const BUDGETS = [null, 150, 250, 400] as const;
 
@@ -536,7 +537,7 @@ export function GroupScreen() {
               testID="split-whatsapp"
               label={t('grp.shareWa')}
               onPress={() =>
-                void Linking.openURL(`whatsapp://send?text=${encodeURIComponent(splitShareMessage(split.token, split.shares))}`).catch(() =>
+                void Linking.openURL(`${BrandConfig.support.whatsappShareBase}?text=${encodeURIComponent(splitShareMessage(split.token, split.shares))}`).catch(() =>
                   Share.share({ message: splitShareMessage(split.token, split.shares) }),
                 )
               }

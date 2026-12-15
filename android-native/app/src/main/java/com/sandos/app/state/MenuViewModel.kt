@@ -7,7 +7,9 @@ import com.sandos.app.data.Catalog
 import com.sandos.app.data.CatalogSyncManager
 import com.sandos.app.data.MenuSnapshot
 import com.sandos.app.data.SyncResult
+import com.sandos.app.data.awaitServerReady
 import com.sandos.app.data.isOfflineFallback
+import com.sandos.app.data.isServerWaking
 import com.sandos.app.data.Store
 import com.sandos.app.data.userMessage
 import com.sandos.app.domain.MenuFilter
@@ -20,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class MenuState(
     val config: AppConfig? = null,
@@ -35,6 +38,11 @@ data class MenuState(
     val dietaryPassportOnly: Boolean = false,
     /** True while the saved menu is shown because the server could not be reached. */
     val offline: Boolean = false,
+    /**
+     * True while the free-tier server is waking from sleep: the menu polls its readiness check and loads
+     * again on its own, showing "Waking up kitchen server, retrying…" instead of an error meanwhile.
+     */
+    val waking: Boolean = false,
 ) {
     val blocked: Boolean get() = config?.maintenanceMode == true || config?.forceUpdate == true
 
@@ -54,26 +62,35 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
     private val mutable = MutableStateFlow(MenuState())
     val state: StateFlow<MenuState> = mutable
     private var loading: Job? = null
+    private var wakeWatch: Job? = null
 
     /** The boot gate never blocks browsing: an unreachable server simply leaves [MenuState.config] empty. */
     fun checkConfig() {
-        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage(deps.prefs.value.language) }) {
+        viewModelScope.safely(deps, onError = { e ->
+            // A sleeping server is reported once, by the menu's wake-up notice, which re-checks the config.
+            if (!e.quietOnLoad() && !e.isServerWaking()) deps.notice.value = e.userMessage(deps.prefs.value.language)
+        }) {
             val config = deps.api.config("android", appVersion, deps.prefs.value.storeCode)
             mutable.update { it.copy(config = config) }
         }
     }
 
+    /** Loads the menu now (the Retry button, branch switches, live updates): any wake-up wait is cut short. */
     fun refresh() {
+        wakeWatch?.cancel()
+        wakeWatch = null
+        load(mayWait = true)
+    }
+
+    private fun load(mayWait: Boolean) {
         loading?.cancel()
         val sync = deps.catalogSync
         if (sync != null) {
-            refreshCached(sync)
+            refreshCached(sync, mayWait)
             return
         }
         mutable.update { it.copy(loading = true, error = null) }
-        loading = viewModelScope.safely(deps, onError = { e ->
-            mutable.update { it.copy(loading = false, error = e.userMessage(deps.prefs.value.language)) }
-        }) {
+        loading = viewModelScope.safely(deps, onError = { e -> failed(e, mayWait) }) {
             val stores = deps.api.stores().stores
             val saved = deps.prefs.value.storeCode
             val code = stores.firstOrNull { it.code == saved }?.code ?: stores.firstOrNull()?.code
@@ -86,18 +103,45 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
                     stores = stores.map { s -> s.copy(distanceKm = s.distanceKm ?: distances[s.code]?.distanceKm) },
                     catalog = catalog,
                     loading = false,
+                    waking = false,
                 )
             }
         }
     }
 
+    /**
+     * A failed load. A sleeping server (timeout, 502/503/504) gets one patient wait: the wake-up notice shows
+     * while `/health/ready` is polled with backoff (about 45 s), then the menu loads again. A phone without
+     * internet, or any other failure, is reported at once.
+     */
+    private fun failed(e: Throwable, mayWait: Boolean) {
+        if (mayWait && e.isServerWaking() && mutable.value.catalog == null) {
+            mutable.update { it.copy(loading = false, waking = true, error = null) }
+            watchWakeUp(onTimeout = { mutable.update { it.copy(waking = false, error = e.userMessage(deps.prefs.value.language)) } })
+        } else {
+            mutable.update { it.copy(loading = false, waking = false, error = e.userMessage(deps.prefs.value.language)) }
+        }
+    }
+
+    private fun watchWakeUp(onTimeout: () -> Unit) {
+        wakeWatch?.cancel()
+        wakeWatch = viewModelScope.launch {
+            val ready = awaitServerReady(deps.api, deps.wakePolicy)
+            wakeWatch = null
+            if (!ready) {
+                onTimeout()
+                return@launch
+            }
+            if (mutable.value.config == null) checkConfig()
+            load(mayWait = false)
+        }
+    }
+
     /** Stale-while-revalidate: show the saved menu at once, then check the server with If-None-Match. */
-    private fun refreshCached(sync: CatalogSyncManager) {
+    private fun refreshCached(sync: CatalogSyncManager, mayWait: Boolean) {
         val preferred = deps.prefs.value.storeCode
         mutable.update { it.copy(loading = it.catalog == null, error = null) }
-        loading = viewModelScope.safely(deps, onError = { e ->
-            mutable.update { it.copy(loading = false, error = e.userMessage(deps.prefs.value.language)) }
-        }) {
+        loading = viewModelScope.safely(deps, onError = { e -> failed(e, mayWait) }) {
             var shown: MenuSnapshot? = null
             if (mutable.value.catalog == null) {
                 shown = sync.hydrate(preferred)
@@ -114,6 +158,10 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
             val code = snapshot.storeCode
             if (code != null && code != deps.prefs.value.storeCode) deps.prefs.update { it.copy(storeCode = code) }
             show(catalog, snapshot.stores, offline = isOfflineFallback(result))
+            // The saved menu is on screen because the server is asleep: wait for it quietly, then refresh.
+            if (mayWait && result is SyncResult.Offline && isOfflineFallback(result) && result.error.isServerWaking()) {
+                watchWakeUp(onTimeout = {})
+            }
         }
     }
 
@@ -126,6 +174,7 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
                 catalog = catalog,
                 loading = false,
                 offline = offline,
+                waking = false,
             )
         }
     }

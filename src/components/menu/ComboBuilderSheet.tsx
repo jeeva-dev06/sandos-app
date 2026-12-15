@@ -12,13 +12,14 @@ import { useColors } from '@/theme/ThemeProvider';
 import { motion, radius, space } from '@/theme/tokens';
 import { Button, DishImage, Sheet, Tap, Txt, VegMark } from '@/components/ui';
 import { useT } from '@/i18n';
+import { BrandConfig } from '@/config/brand';
 
 export function buildComboDraft(slots: ComboSlot[], selection: ComboSelection): CartLineDraft | null {
   const progress = comboProgress(slots, selection);
   if (!progress.complete) return null;
   const picked = slots.map((s) => selection[s.key] as MenuItem);
   return {
-    name: 'Sandos Combo',
+    name: BrandConfig.comboName,
     isVeg: picked.every((i) => i.isVeg),
     imageUrl: picked[0]?.imageUrl,
     unitPrice: progress.itemsTotal - progress.discount,

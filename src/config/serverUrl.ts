@@ -4,12 +4,13 @@ import { create } from 'zustand';
 import { clearTokens } from '@/auth/tokenStorage';
 import { sessionEnded } from '@/auth/events';
 import { StorageKeys } from '@/lib/storageKeys';
+import { BrandConfig } from '@/config/brand';
 
 /** Development default — the LAN address of the local sandos-backend. */
 export const DEV_DEFAULT_SERVER_URL = 'http://192.168.1.6:8000';
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { productionApiUrl?: string };
-export const PROD_DEFAULT_SERVER_URL = extra.productionApiUrl ?? 'https://sandos-backend.onrender.com';
+export const PROD_DEFAULT_SERVER_URL = extra.productionApiUrl ?? BrandConfig.productionApiUrl;
 
 export const DEFAULT_SERVER_URL = __DEV__ ? DEV_DEFAULT_SERVER_URL : PROD_DEFAULT_SERVER_URL;
 

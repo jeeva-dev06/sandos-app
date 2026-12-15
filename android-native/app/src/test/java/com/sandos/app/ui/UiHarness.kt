@@ -64,12 +64,16 @@ class FakeBackend {
     val served = CopyOnWriteArrayList<String>()
     private val replies = ConcurrentHashMap<String, MutableList<MockResponse>>()
 
+    /** Runs on the server thread for each request (before its reply is picked): lets a test change replies on cue. */
+    @Volatile var onRequest: ((String) -> Unit)? = null
+
     init {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.requestUrl!!.encodedPath.removePrefix("/api/v1/app").removePrefix("/api/v1")
                 val key = request.method + " " + path
                 requests += key to request.body.readUtf8()
+                onRequest?.invoke(key)
                 val queue = replies[key] ?: return MockResponse().setResponseCode(404).setBody("""{"detail":"Not found"}""")
                 synchronized(queue) {
                     return (if (queue.size > 1) queue.removeAt(0) else queue[0]).clone()

@@ -1,6 +1,7 @@
 import type { CustomerOrder } from '@/api/types';
+import { BrandConfig } from '@/config/brand';
 
-export const DEFAULT_RIDER_NAME = 'Sandos Delivery Partner';
+export const DEFAULT_RIDER_NAME = BrandConfig.riderName;
 
 /** The rider card + handoff PIN exist only while a DELIVERY order is on its way. */
 export function showDeliveryHandoff(order: Pick<CustomerOrder, 'status' | 'fulfillmentType'>): boolean {

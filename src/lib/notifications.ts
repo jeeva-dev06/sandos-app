@@ -21,6 +21,7 @@ import { PUSH_PAYLOAD_VERSION, type PushData, type UpdateMeBody } from '@/api/ty
 import { originOf } from '@/config/serverUrl';
 import { log } from './log';
 import { StorageKeys } from './storageKeys';
+import { BrandConfig } from '@/config/brand';
 
 type NotificationsModule = typeof NotificationsNS;
 
@@ -193,7 +194,7 @@ function toIncoming(n: NotificationsNS.Notification): IncomingNotification {
   const content = n.request.content;
   return {
     id: n.request.identifier,
-    title: content.title ?? 'Sandos',
+    title: content.title ?? BrandConfig.brandName,
     body: content.body ?? '',
     data: (content.data ?? {}) as PushData,
   };

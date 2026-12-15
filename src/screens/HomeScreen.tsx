@@ -12,7 +12,7 @@ import {
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Bike, ChevronDown, CloudOff, Gift, Layers, Mic, Search, SlidersHorizontal, Store, Users, UtensilsCrossed, X, Zap } from 'lucide-react-native';
+import { Bike, ChevronDown, CloudOff, Gift, Hourglass, Layers, Mic, Search, SlidersHorizontal, Store, Users, UtensilsCrossed, X, Zap } from 'lucide-react-native';
 import { DIETARY_TAGS, type DietaryTag, type FulfillmentType, type Offer, type SavedCreation } from '@/api/types';
 import { availabilityOf, isOrderable } from '@/domain/availability';
 import {
@@ -523,7 +523,16 @@ export function HomeScreen() {
           </Tap>
         ) : null}
 
-        {menu.isLoading && !menu.data ? (
+        {menu.waking ? (
+          // Free-tier server cold start: calm notice, automatic retry, and Try again still loads at once.
+          <EmptyState
+            testID="menu-waking"
+            icon={<Hourglass size={28} color={c.accent} />}
+            title={t('coldstart.waking')}
+            actionLabel={t('common.tryAgain')}
+            onAction={menu.refetch}
+          />
+        ) : menu.isLoading && !menu.data ? (
           <HomeSkeleton />
         ) : menu.isError ? (
           <EmptyState

@@ -40,8 +40,29 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Optional: a debug APK with live Google Maps. The key goes straight from the secret into the gitignored
+      # local.properties and is never printed; without the secret the app falls back to the keyless map.
+      - name: Google Maps key from secret (optional)
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          if [ -n "$GOOGLE_MAPS_API_KEY" ]; then
+            printf 'GOOGLE_MAPS_API_KEY=%s\n' "$GOOGLE_MAPS_API_KEY" >> local.properties
+            echo "Maps key written to local.properties"
+          else
+            echo "No GOOGLE_MAPS_API_KEY secret; building with the keyless map"
+          fi
+
       - name: Unit tests, lint and debug APK
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandos-customer-debug-apk
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload reports
         if: always()

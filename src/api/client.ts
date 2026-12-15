@@ -14,12 +14,15 @@ export type AuthMode = 'none' | 'optional' | 'required';
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
+  /** True when the request was cut off by the app's own timeout (a sleeping server), not refused outright. */
+  readonly timedOut: boolean;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, timedOut = false) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
+    this.timedOut = timedOut;
   }
 
   get isUnauthorized(): boolean {
@@ -105,7 +108,8 @@ async function send(
       signal: controller.signal,
     });
   } catch {
-    throw new ApiError(0, errorDetail(null, 0));
+    const timedOut = controller.signal.aborted && !opts.signal?.aborted;
+    throw new ApiError(0, errorDetail(null, 0), timedOut);
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', onAbort);

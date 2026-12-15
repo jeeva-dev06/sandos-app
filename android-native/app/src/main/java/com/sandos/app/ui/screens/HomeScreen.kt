@@ -97,6 +97,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -559,6 +560,10 @@ fun HomeScreen(app: AppModel) {
                 }
                 when {
                     catalog == null && menu.loading -> items(4, key = { "skeleton-$it" }) { DishSkeleton() }
+                    catalog == null && menu.waking -> item(key = "waking") {
+                        // Free-tier server cold start: calm notice, automatic retry, and Retry still loads at once.
+                        EmptyState(t("coldstart.waking"), t("common.retry"), Icons.Rounded.HourglassTop) { app.menu.refresh() }
+                    }
                     catalog == null -> item(key = "offline") {
                         EmptyState(menu.error ?: t("home.offline"), t("common.retry"), Icons.Rounded.CloudOff) { app.menu.refresh() }
                     }

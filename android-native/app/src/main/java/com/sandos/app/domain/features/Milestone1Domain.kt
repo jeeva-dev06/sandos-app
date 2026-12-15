@@ -1,5 +1,6 @@
 package com.sandos.app.domain.features
 
+import com.sandos.app.BrandConfig
 import com.sandos.app.data.Address
 import com.sandos.app.data.Catalog
 import com.sandos.app.data.MenuItem
@@ -56,17 +57,10 @@ data class MapPoint(val lat: Double, val lng: Double)
  * backend's config): the Thoraipakkam kitchen. Riders, ETAs and the route proxy all start from this point, so
  * the customer's kitchen pin must too.
  */
-val BACKEND_BRANCH_FALLBACK = MapPoint(12.9416, 80.2362)
+val BACKEND_BRANCH_FALLBACK = MapPoint(BrandConfig.FALLBACK_BRANCH_LAT, BrandConfig.FALLBACK_BRANCH_LNG)
 
-private val CHENNAI_BRANCH_ANCHORS = linkedMapOf(
-    "THORAIPAKKAM" to BACKEND_BRANCH_FALLBACK,
-    "ANNA" to MapPoint(13.0850, 80.2101),
-    "ADYAR" to MapPoint(13.0012, 80.2565),
-    "VELACHERY" to MapPoint(12.9792, 80.2206),
-    "TNAGAR" to MapPoint(13.0418, 80.2341),
-    "OMR" to MapPoint(12.9165, 80.2275),
-    "NUNGAM" to MapPoint(13.0569, 80.2425),
-)
+private val CHENNAI_BRANCH_ANCHORS: Map<String, MapPoint> =
+    BrandConfig.BRANCH_ANCHORS.mapValues { (_, p) -> MapPoint(p.first, p.second) }
 
 /**
  * The kitchen pin for the active branch: its own coordinates whenever the server sends them, otherwise a

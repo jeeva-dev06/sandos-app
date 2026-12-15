@@ -367,11 +367,10 @@ class CustomerJourneyTest {
     @Test fun refusedCancelReloadsTheOrderAndDropsTheButton() {
         start()
         val detail = "This order can no longer be cancelled: the kitchen has already started it"
-        h.backend.reply(
-            "GET /orders/5",
-            BackendPayloads.wrap(BackendPayloads.order(id = 5)),
-            BackendPayloads.wrap(BackendPayloads.order(id = 5, status = "PREPARING")),
-        )
+        // The order stays NEW (however often the tracker polls it) until the refused cancel, then reads PREPARING.
+        h.backend.reply("GET /orders/5", BackendPayloads.wrap(BackendPayloads.order(id = 5)))
+        val preparing = BackendPayloads.wrap(BackendPayloads.order(id = 5, status = "PREPARING"))
+        h.backend.onRequest = { key -> if (key == "POST /orders/5/cancel") h.backend.reply("GET /orders/5", preparing) }
         h.backend.replyError("POST /orders/5/cancel", 409, detail)
         show("tracker/5")
         rule.awaitState(what = { "order 5" }) { h.orders.state.value.current?.id == 5 }

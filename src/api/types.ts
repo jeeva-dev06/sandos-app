@@ -228,6 +228,9 @@ export interface StoreBranch {
   liveDeliveryEtaMins?: number | null;
   /* v4.1 geo and snooze fields */
   fssaiLicense?: string | null;
+  /** Branch support contact sent on store payloads; the app falls back to BrandConfig.support. */
+  supportPhone?: string | null;
+  supportEmail?: string | null;
   onlineOrdersPausedUntil?: string | null;
   onlinePauseReason?: string | null;
   distanceKm?: number | null;

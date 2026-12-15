@@ -1,5 +1,6 @@
 package com.sandos.app.ui.features
 
+import com.sandos.app.BrandConfig
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -96,7 +97,7 @@ fun PipTrackerOverlay(order: Order?, onExpand: () -> Unit) {
     ) {
         if (order == null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("SANDOS", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                Text(BrandConfig.BRAND_NAME.uppercase(), style = MaterialTheme.typography.labelLarge, color = c.accent)
                 Text(t("pip.noOrder"), style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
             }
         } else {

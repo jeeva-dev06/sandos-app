@@ -1,5 +1,6 @@
 package com.sandos.app.widget
 
+import com.sandos.app.BrandConfig
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -121,7 +122,7 @@ private fun SandosWidgetContent(context: Context, snap: SandosWidgetSnapshot) {
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
             Text(
-                "SANDOS",
+                BrandConfig.BRAND_NAME.uppercase(),
                 style = TextStyle(color = ember, fontWeight = FontWeight.Bold, fontSize = 12.sp),
             )
             Spacer(GlanceModifier.defaultWeight())
