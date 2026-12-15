@@ -1,4 +1,5 @@
 import { GSTIN_REGEX, type DietaryTag, type MenuItem } from '@/api/types';
+import { tEn, type Tr } from '@/i18n/translate';
 
 /**
  * What a passport preference rules out, matched against the merchant's
@@ -55,10 +56,10 @@ export function normaliseGstin(v: string): string {
 export const isValidGstin = (v: string): boolean => GSTIN_REGEX.test(normaliseGstin(v));
 
 /** "380 kcal · 28g Protein" from `caloriesKcal` / `proteinG`; null without either. */
-export function macroLine(item: Pick<MenuItem, 'caloriesKcal' | 'proteinG'>): string | null {
+export function macroLine(item: Pick<MenuItem, 'caloriesKcal' | 'proteinG'>, tr: Tr = tEn): string | null {
   const parts: string[] = [];
-  if (typeof item.caloriesKcal === 'number' && item.caloriesKcal > 0) parts.push(`${Math.round(item.caloriesKcal)} kcal`);
-  if (typeof item.proteinG === 'number' && item.proteinG > 0) parts.push(`${Math.round(item.proteinG)}g Protein`);
+  if (typeof item.caloriesKcal === 'number' && item.caloriesKcal > 0) parts.push(tr('macro.kcal', { n: Math.round(item.caloriesKcal) }));
+  if (typeof item.proteinG === 'number' && item.proteinG > 0) parts.push(tr('macro.protein', { n: Math.round(item.proteinG) }));
   return parts.length ? parts.join(' · ') : null;
 }
 

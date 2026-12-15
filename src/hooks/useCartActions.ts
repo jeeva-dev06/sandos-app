@@ -6,6 +6,8 @@ import { haptics } from '@/lib/haptics';
 import { useCart, type AddResult } from '@/store/cart';
 import { toast } from '@/store/toast';
 import { useMenu } from './useCatalog';
+import { tEn, type Tr } from '@/i18n/translate';
+import { tNow } from '@/i18n';
 
 export function draftFor(item: MenuItem, modifiers: SelectedModifier[] = [], itemTag: string | null = null, quantity = 1): CartLineDraft {
   return {
@@ -22,12 +24,14 @@ export function draftFor(item: MenuItem, modifiers: SelectedModifier[] = [], ite
   };
 }
 
-export function limitMessage(r: Extract<AddResult, { ok: false }>, name?: string): string {
+export function limitMessage(r: Extract<AddResult, { ok: false }>, name?: string, tr: Tr = tEn): string {
   return r.reason === 'MAX_QTY'
-    ? `Max ${r.cap} per order${name ? ` for ${name}` : ''}`
+    ? name
+      ? tr('cart.maxFor', { n: r.cap, name })
+      : tr('cart.max', { n: r.cap })
     : r.cap === 0
-      ? `${name ?? 'This item'} just sold out`
-      : `Only ${r.cap} left in the kitchen`;
+      ? tr('cart.soldOutName', { name: name ?? tr('cart.thisItem') })
+      : tr('cart.onlyKitchen', { n: r.cap });
 }
 
 /** Cart mutations bound to the live catalog's stock caps, with haptic + toast feedback. */
@@ -44,11 +48,11 @@ export function useCartActions() {
     if (r.ok) {
       if (r.clamped) {
         haptics.warn();
-        toast(`Added ${r.added} — that's all the kitchen has`);
+        toast(tNow('cart.clamped', { n: r.added }));
       }
     } else {
       haptics.warn();
-      toast(limitMessage(r, name), 'error');
+      toast(limitMessage(r, name, tNow), 'error');
     }
     return r;
   }, []);

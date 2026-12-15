@@ -82,7 +82,7 @@ export function CateringScreen() {
   const getQuote = useMutation({
     mutationFn: () => quoteCatering({ store_code: storeCode, headcount: people, items: lines }),
     onSuccess: (q) => setQuote(q),
-    onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not price this request', 'error'),
+    onError: (e) => toast(e instanceof ApiError ? e.detail : t('cat.priceFailed'), 'error'),
   });
 
   const submit = useMutation({
@@ -106,7 +106,7 @@ export function CateringScreen() {
     },
     onError: (e) => {
       haptics.error();
-      toast(e instanceof ApiError ? e.detail : 'Could not send the request', 'error');
+      toast(e instanceof ApiError ? e.detail : t('cat.sendFailed'), 'error');
     },
   });
 

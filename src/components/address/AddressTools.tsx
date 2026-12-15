@@ -12,19 +12,22 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, DishImage, Shimmer, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
+import { tEn, type Tr } from '@/i18n/translate';
 
 /** "Use Current GPS Location" — fills the pin and, where the OS knows them, street / city / PIN. */
 export function GpsButton({ onFix }: { onFix: (fix: GpsFix) => void }) {
   const c = useColors();
   const [busy, setBusy] = useState(false);
+  const t = useT();
   return (
     <Button
       testID="use-gps"
-      label="Use Current GPS Location"
+      label={t('addr.gps')}
       variant="secondary"
       size="md"
       loading={busy}
-      loadingLabel="Finding you…"
+      loadingLabel={t('addr.finding')}
       icon={<LocateFixed size={16} color={c.accent} />}
       onPress={async () => {
         setBusy(true);
@@ -42,11 +45,11 @@ export function GpsButton({ onFix }: { onFix: (fix: GpsFix) => void }) {
   );
 }
 
-export function zoneLine(r: ServiceabilityResult): string {
-  if (!r.serviceable) return r.reason?.trim() || 'Outside the delivery zone — Self-Pickup is available';
-  const parts = [`Delivers in ~${r.liveDeliveryEtaMins} min`];
+export function zoneLine(r: ServiceabilityResult, tr: Tr = tEn): string {
+  if (!r.serviceable) return r.reason?.trim() || tr('addr.outside');
+  const parts = [tr('addr.deliversIn', { n: r.liveDeliveryEtaMins })];
   if (typeof r.distanceKm === 'number') parts.push(`${r.distanceKm.toFixed(1)} km`);
-  parts.push(r.deliveryFee > 0 ? `${formatINR(r.deliveryFee)} delivery` : 'Free delivery');
+  parts.push(r.deliveryFee > 0 ? tr('loc.deliveryFee', { amount: formatINR(r.deliveryFee) }) : tr('loc.freeDelivery'));
   return parts.join(' · ');
 }
 
@@ -65,6 +68,7 @@ export function PinCard({
   accuracy?: number | null;
 }) {
   const c = useColors();
+  const t = useT();
   const zone = useServiceability(storeCode, { lat, lng, pincode: pincode ?? null }, !!storeCode);
   const r = zone.data;
   return (
@@ -72,7 +76,7 @@ export function PinCard({
       <View style={styles.row}>
         <MapPinned size={18} color={c.accent} />
         <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">Pin dropped</Txt>
+          <Txt variant="bodyStrong">{t('addr.pinDropped')}</Txt>
           <Txt variant="caption" tone="muted" tabular testID="pin-coords">
             {formatCoords(lat, lng)}
             {typeof accuracy === 'number' ? ` · ±${Math.round(accuracy)} m` : ''}
@@ -85,12 +89,12 @@ export function PinCard({
         <View style={styles.row} testID="pin-zone">
           {r.serviceable ? <CheckCircle2 size={16} color={c.veg} /> : <XCircle size={16} color={c.amber} />}
           <Txt variant="caption" tone={r.serviceable ? 'veg' : 'amber'} tabular style={{ flex: 1 }}>
-            {zoneLine(r)}
+            {zoneLine(r, t)}
           </Txt>
         </View>
       ) : (
         <Txt variant="caption" tone="subtle">
-          The kitchen confirms the zone at checkout.
+          {t('addr.zoneAtCheckout')}
         </Txt>
       )}
     </View>
@@ -101,6 +105,7 @@ export function PinCard({
 export function GatePhoto({ url, onChange }: { url: string | null | undefined; onChange: (url: string | null) => void }) {
   const c = useColors();
   const [busy, setBusy] = useState<PhotoSource | null>(null);
+  const t = useT();
 
   const take = async (source: PhotoSource) => {
     setBusy(source);
@@ -112,14 +117,14 @@ export function GatePhoto({ url, onChange }: { url: string | null | undefined; o
       }
       const up = await uploadCustomerPhoto(picked.photo);
       if (!up) {
-        toast('Gate photos aren’t supported by this kitchen yet', 'error');
+        toast(t('addr.gateUnsupported'), 'error');
         return;
       }
       haptics.success();
       onChange(up.url);
     } catch {
       haptics.error();
-      toast('Could not upload the photo', 'error');
+      toast(t('common.photoFailed'), 'error');
     } finally {
       setBusy(null);
     }
@@ -128,18 +133,18 @@ export function GatePhoto({ url, onChange }: { url: string | null | undefined; o
   return (
     <View style={{ gap: space.xs }} testID="gate-photo">
       <Txt variant="label" tone="muted">
-        Gate / entrance photo (optional)
+        {t('addr.gatePhoto')}
       </Txt>
       {url ? (
         <View style={styles.row}>
           <DishImage uri={url} size={72} testID="gate-photo-preview" />
-          <Button testID="gate-photo-remove" label="Remove" variant="ghost" size="md" onPress={() => onChange(null)} />
+          <Button testID="gate-photo-remove" label={t('common.remove')} variant="ghost" size="md" onPress={() => onChange(null)} />
         </View>
       ) : (
         <View style={styles.row}>
           <Button
             testID="gate-photo-camera"
-            label="Take photo"
+            label={t('common.takePhoto')}
             variant="secondary"
             size="md"
             style={{ flex: 1 }}
@@ -149,7 +154,7 @@ export function GatePhoto({ url, onChange }: { url: string | null | undefined; o
           />
           <Button
             testID="gate-photo-library"
-            label="Gallery"
+            label={t('common.gallery')}
             variant="secondary"
             size="md"
             style={{ flex: 1 }}

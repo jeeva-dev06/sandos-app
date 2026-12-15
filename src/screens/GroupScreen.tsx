@@ -39,6 +39,7 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Chip, Divider, EmptyState, ScreenHeader, Sheet, Shimmer, Tap, TextField, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 const BUDGETS = [null, 150, 250, 400] as const;
 
@@ -47,6 +48,7 @@ const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.det
 /** Live budget bar for one member. */
 function BudgetBar({ budget, subtotal }: { budget: number | null; subtotal: number }) {
   const c = useColors();
+  const t = useT();
   if (!budget) return null;
   const check = checkBudget(budget, subtotal);
   const fill = budgetFraction(budget, subtotal);
@@ -56,7 +58,7 @@ function BudgetBar({ budget, subtotal }: { budget: number | null; subtotal: numb
         <View style={{ width: `${fill * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: check.ok ? c.accent : c.danger }} />
       </View>
       <Txt variant="caption" tone={check.ok ? 'muted' : 'amber'} tabular testID="budget-left">
-        {check.ok ? `${formatINR(check.left ?? 0)} left of ${formatINR(budget)}` : `${formatINR(check.over)} over the ${formatINR(budget)} budget`}
+        {check.ok ? t('grp.left', { left: formatINR(check.left ?? 0), budget: formatINR(budget) }) : t('grp.over', { over: formatINR(check.over), budget: formatINR(budget) })}
       </Txt>
     </View>
   );
@@ -64,6 +66,7 @@ function BudgetBar({ budget, subtotal }: { budget: number | null; subtotal: numb
 
 function StartGroup() {
   const c = useColors();
+  const t = useT();
   const authed = useIsAuthed();
   const customer = useSession((s) => s.customer);
   const store = useMenu().store;
@@ -88,7 +91,7 @@ function StartGroup() {
     },
     onError: (e) => {
       haptics.error();
-      toast(e instanceof ApiError && e.status === 404 ? 'Group orders aren’t available at this kitchen yet' : errText(e, 'Could not start the group'), 'error');
+      toast(e instanceof ApiError && e.status === 404 ? t('grp.unavailable') : errText(e, t('grp.startFailed')), 'error');
     },
   });
 
@@ -99,7 +102,7 @@ function StartGroup() {
     }
     if (name.trim().length < 2 || !store) {
       haptics.warn();
-      toast('Add your name so friends know whose group it is', 'error');
+      toast(t('grp.needName'), 'error');
       return;
     }
     create.mutate();
@@ -109,7 +112,7 @@ function StartGroup() {
     const ok = normaliseGroupCode(code);
     if (!ok) {
       haptics.warn();
-      toast('Group codes look like SND-7K2QXM', 'error');
+      toast(t('grp.codeFormat'), 'error');
       return;
     }
     router.replace({ pathname: '/group/[code]', params: { code: ok } });
@@ -120,38 +123,38 @@ function StartGroup() {
       <Card style={{ gap: space.sm }}>
         <View style={styles.row}>
           <Users size={20} color={c.accent} />
-          <Txt variant="subheading">Start a group order</Txt>
+          <Txt variant="subheading">{t('grp.start')}</Txt>
         </View>
         <Txt variant="caption" tone="muted">
-          Everyone picks on their own phone. You check out once — each plate gets a name tag on the kitchen ticket.
+          {t('grp.startBody')}
         </Txt>
-        <TextField testID="host-name" placeholder="Your name" value={name} onChangeText={(v) => setName(v.slice(0, 60))} />
+        <TextField testID="host-name" placeholder={t('grp.yourName')} value={name} onChangeText={(v) => setName(v.slice(0, 60))} />
         <Txt variant="label" tone="muted">
-          Budget per person (optional)
+          {t('grp.budget')}
         </Txt>
         <View style={styles.chips}>
           {BUDGETS.map((b) => (
             <Chip
               key={String(b)}
               testID={`budget-${b ?? 'none'}`}
-              label={b ? formatINR(b) : 'No limit'}
+              label={b ? formatINR(b) : t('grp.noLimit')}
               selected={budget === b}
               onPress={() => setBudget(b)}
             />
           ))}
         </View>
-        <Button testID="start-group" label="Create group & get code" loading={create.isPending} onPress={start} />
+        <Button testID="start-group" label={t('grp.create')} loading={create.isPending} onPress={start} />
       </Card>
       <Card style={{ gap: space.sm }}>
-        <Txt variant="subheading">Have a code?</Txt>
+        <Txt variant="subheading">{t('grp.haveCode')}</Txt>
         <TextField
           testID="join-code"
-          placeholder="e.g. SND-7K2QXM"
+          placeholder={t('grp.codeHint')}
           autoCapitalize="characters"
           value={code}
           onChangeText={(v) => setCode(v.toUpperCase().slice(0, 12))}
         />
-        <Button testID="go-join" label="Join group" variant="secondary" onPress={join} />
+        <Button testID="go-join" label={t('grp.join')} variant="secondary" onPress={join} />
       </Card>
     </ScrollView>
   );
@@ -159,28 +162,29 @@ function StartGroup() {
 
 /** Joining needs no server call: you just pick the name your dishes go under. */
 function JoinForm({ code, cart }: { code: string; cart: GroupCart }) {
+  const t = useT();
   const customer = useSession((s) => s.customer);
   const joinSeat = useGroupSeat((s) => s.join);
   const [name, setName] = useState(customer?.name ?? '');
-  const host = cart.participants[0]?.participantName ?? 'a friend';
+  const host = cart.participants[0]?.participantName ?? t('grp.aFriend');
   const taken = !!participantFor(cart, name) && name.trim().length > 0;
   return (
     <Card style={{ gap: space.sm }} testID="group-join">
-      <Txt variant="subheading">Join {host}’s group</Txt>
+      <Txt variant="subheading">{t('grp.joinHost', { host })}</Txt>
       {cart.perPersonBudgetCap ? (
         <Txt variant="caption" tone="muted" tabular>
-          Budget {formatINR(cart.perPersonBudgetCap)} per person
+          {t('grp.budgetEach', { amount: formatINR(cart.perPersonBudgetCap) })}
         </Txt>
       ) : null}
-      <TextField testID="member-name" placeholder="Your name" value={name} onChangeText={(v) => setName(v.slice(0, 60))} />
+      <TextField testID="member-name" placeholder={t('grp.yourName')} value={name} onChangeText={(v) => setName(v.slice(0, 60))} />
       {taken ? (
         <Txt variant="caption" tone="amber" testID="name-taken">
-          Someone already picks as “{name.trim()}” — your dishes would join theirs.
+          {t('grp.nameTaken', { name: name.trim() })}
         </Txt>
       ) : null}
       <Button
         testID="join-group"
-        label="Join group"
+        label={t('grp.join')}
         disabled={name.trim().length < 1}
         onPress={() => {
           haptics.success();
@@ -210,6 +214,7 @@ function useGroupLive(code: string | null, open: boolean) {
 
 export function GroupScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const params = useLocalSearchParams<{ code: string }>();
@@ -259,12 +264,12 @@ export function GroupScreen() {
     },
     onSuccess: ({ added, skipped }) => {
       haptics.success();
-      toast(skipped ? `${added} added — combos can’t go in a group order` : 'Your picks are in the group', skipped ? 'neutral' : 'success');
+      toast(skipped ? t('grp.combosSkipped', { n: added }) : t('grp.picksIn'), skipped ? 'neutral' : 'success');
     },
     onError: (e) => {
       haptics.error();
       void qc.invalidateQueries({ queryKey: queryKeys.groupCart(code ?? '') });
-      toast(errText(e, 'Could not add your picks'), 'error');
+      toast(errText(e, t('grp.addFailed')), 'error');
     },
   });
 
@@ -277,7 +282,7 @@ export function GroupScreen() {
     },
     onError: (e) => {
       haptics.error();
-      toast(errText(e, 'Could not remove that dish'), 'error');
+      toast(errText(e, t('grp.removeFailed')), 'error');
     },
   });
 
@@ -301,20 +306,20 @@ export function GroupScreen() {
     },
     onError: (e) => {
       haptics.error();
-      toast(errText(e, 'Could not place the group order'), 'error');
+      toast(errText(e, t('grp.placeFailed')), 'error');
     },
   });
 
   if (isNew) {
     return (
       <View style={{ flex: 1, backgroundColor: c.canvas }} testID="group-screen">
-        <ScreenHeader title="Group order" subtitle="One order, everyone’s picks" />
+        <ScreenHeader title={t('grp.title')} subtitle={t('grp.subtitle')} />
         <StartGroup />
       </View>
     );
   }
 
-  const header = <ScreenHeader title="Group order" subtitle={code ? `Code ${code}` : undefined} />;
+  const header = <ScreenHeader title={t('grp.title')} subtitle={code ? t('grp.codeSub', { code }) : undefined} />;
 
   if (!code || (group.isFetched && !cart)) {
     return (
@@ -322,9 +327,9 @@ export function GroupScreen() {
         {header}
         <EmptyState
           icon={<Users size={28} color={c.accent} />}
-          title={code ? 'Group not found' : 'That code doesn’t look right'}
-          body="Group codes look like SND-7K2QXM. This kitchen may not offer group orders yet."
-          actionLabel="Start a new group"
+          title={code ? t('grp.notFound') : t('grp.badCode')}
+          body={t('grp.notFoundBody')}
+          actionLabel={t('grp.startNew')}
           onAction={() => router.replace({ pathname: '/group/[code]', params: { code: 'new' } })}
         />
       </View>
@@ -361,11 +366,11 @@ export function GroupScreen() {
   const paymentMethods: { method: PaymentMethod; label: string }[] =
     cart.fulfillmentType === 'DELIVERY'
       ? [
-          { method: 'COD', label: 'Cash on Delivery' },
+          { method: 'COD', label: t('pm.COD') },
           { method: 'ONLINE_UPI', label: 'UPI' },
         ]
       : [
-          { method: 'PAY_AT_PICKUP', label: cart.fulfillmentType === 'DINE_IN' ? 'Pay at Table' : 'Pay at Pickup' },
+          { method: 'PAY_AT_PICKUP', label: cart.fulfillmentType === 'DINE_IN' ? t('co.pay.table') : t('pm.PAY_AT_PICKUP') },
           { method: 'ONLINE_UPI', label: 'UPI' },
         ];
 
@@ -375,37 +380,39 @@ export function GroupScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <Card style={{ gap: space.sm }} testID="group-code-card">
           <Txt variant="micro" tone="muted">
-            GROUP CODE
+            {t('grp.codeLabel')}
           </Txt>
           <View style={styles.row}>
             <Txt variant="display" tone="accent" tabular testID="group-code" style={{ flex: 1, letterSpacing: 2 }}>
               {cart.code}
             </Txt>
-            <Button testID="share-group" label="Share" size="md" variant="secondary" icon={<Share2 size={16} color={c.accent} />} onPress={share} />
+            <Button testID="share-group" label={t('rw.share')} size="md" variant="secondary" icon={<Share2 size={16} color={c.accent} />} onPress={share} />
           </View>
           <Txt variant="caption" tone="muted" tabular>
-            {cart.participants.length} {cart.participants.length === 1 ? 'person' : 'people'} · {formatINR(groupTotal)} so far
-            {cart.perPersonBudgetCap ? ` · ${formatINR(cart.perPersonBudgetCap)} each` : ''}
+            {cart.participants.length === 1
+              ? t('grp.peopleOne', { total: formatINR(groupTotal) })
+              : t('grp.people', { n: cart.participants.length, total: formatINR(groupTotal) })}
+            {cart.perPersonBudgetCap ? t('grp.each', { amount: formatINR(cart.perPersonBudgetCap) }) : ''}
           </Txt>
         </Card>
 
         {cart.status !== 'OPEN' ? (
           <Card testID="group-closed" style={{ gap: space.xs }}>
-            <Txt variant="subheading">{cart.status === 'EXPIRED' ? 'This group has expired' : 'This group has been ordered'}</Txt>
+            <Txt variant="subheading">{cart.status === 'EXPIRED' ? t('grp.expired') : t('grp.ordered')}</Txt>
             {cart.orderId && host ? (
-              <Button label="Track order" size="md" onPress={() => router.replace({ pathname: '/tracker/[id]', params: { id: String(cart.orderId) } })} />
+              <Button label={t('tracker.title')} size="md" onPress={() => router.replace({ pathname: '/tracker/[id]', params: { id: String(cart.orderId) } })} />
             ) : null}
           </Card>
         ) : !mine ? (
           <JoinForm code={cart.code} cart={cart} />
         ) : (
           <Card style={{ gap: space.sm }} testID="my-picks">
-            <Txt variant="subheading">Your picks · {mine.name}</Txt>
+            <Txt variant="subheading">{t('grp.yourPicks', { name: mine.name })}</Txt>
             <BudgetBar budget={cart.perPersonBudgetCap} subtotal={(me?.itemsTotal ?? 0) + pendingTotal} />
             {cartLines.length ? (
               <Button
                 testID="sync-picks"
-                label={`Add my ${cartLines.length} ${cartLines.length === 1 ? 'pick' : 'picks'} · ${formatINR(pendingTotal)}`}
+                label={cartLines.length === 1 ? t('grp.addMyOne', { amount: formatINR(pendingTotal) }) : t('grp.addMy', { n: cartLines.length, amount: formatINR(pendingTotal) })}
                 loading={sync.isPending}
                 disabled={!within}
                 onPress={() => sync.mutate()}
@@ -413,7 +420,7 @@ export function GroupScreen() {
             ) : (
               <Button
                 testID="browse-menu"
-                label="Pick from the menu"
+                label={t('grp.pickMenu')}
                 variant="secondary"
                 size="md"
                 icon={<ShoppingBag size={16} color={c.accent} />}
@@ -425,7 +432,7 @@ export function GroupScreen() {
 
         {hasPicks(cart) ? (
           <Card style={{ gap: space.sm }} testID="group-picks">
-            <Txt variant="subheading">Everyone’s picks</Txt>
+            <Txt variant="subheading">{t('grp.everyone')}</Txt>
             {cart.participants
               .filter((p) => p.items.length)
               .map((p, i) => (
@@ -451,7 +458,7 @@ export function GroupScreen() {
                           testID={`remove-line-${l.id}`}
                           hitSlop={10}
                           accessibilityRole="button"
-                          accessibilityLabel={`Remove ${l.name ?? 'dish'}`}
+                          accessibilityLabel={t('grp.removeDish', { name: l.name ?? t('grp.dish') })}
                           onPress={() => remove.mutate(l.id)}
                         >
                           <X size={16} color={c.inkMuted} />
@@ -474,14 +481,14 @@ export function GroupScreen() {
         <View style={[styles.footer, { backgroundColor: c.card, borderTopColor: c.hairline, paddingBottom: insets.bottom + space.sm }]}>
           <Button
             testID="group-checkout"
-            label={`Checkout Group Order · ${formatINR(groupTotal)}`}
+            label={t('grp.checkout', { amount: formatINR(groupTotal) })}
             disabled={!canCheckoutGroup(cart) || !!totalsError}
             onPress={() => setPayOpen(true)}
           />
         </View>
       ) : null}
 
-      <Sheet visible={payOpen} onClose={() => setPayOpen(false)} title="Pay for the group" subtitle="Each plate is tagged with its owner’s name on the KOT">
+      <Sheet visible={payOpen} onClose={() => setPayOpen(false)} title={t('grp.payTitle')} subtitle={t('grp.paySub')}>
         {paymentMethods.map((p) => (
           <Button
             key={p.method}
@@ -494,7 +501,7 @@ export function GroupScreen() {
         ))}
         {cart.fulfillmentType === 'DELIVERY' && fulfillment === 'DELIVERY' && !(addresses.data ?? []).length ? (
           <Txt variant="caption" tone="amber">
-            Add a delivery address first.
+            {t('grp.needAddress')}
           </Txt>
         ) : null}
       </Sheet>
@@ -506,8 +513,8 @@ export function GroupScreen() {
           setSplit(null);
           if (id) router.replace({ pathname: '/tracker/[id]', params: { id: String(id) } });
         }}
-        title="Split the bill"
-        subtitle={split ? `Order ${split.token} is with the kitchen` : undefined}
+        title={t('grp.split')}
+        subtitle={split ? t('grp.splitSub', { token: split.token }) : undefined}
         testID="split-sheet"
       >
         {split?.shares.map((s, i) => (
@@ -515,7 +522,7 @@ export function GroupScreen() {
             <View style={{ flex: 1 }}>
               <Txt variant="bodyStrong">{s.participantName}</Txt>
               <Txt variant="caption" tone="muted" tabular>
-                {formatINR(s.itemsTotal)} + {formatINR(s.shareOfFeesAndTax)} fees & tax
+                {t('grp.fees', { items: formatINR(s.itemsTotal), fees: formatINR(s.shareOfFeesAndTax) })}
               </Txt>
             </View>
             <Txt variant="bodyStrong" tabular>
@@ -527,7 +534,7 @@ export function GroupScreen() {
           <View style={{ gap: space.xs }}>
             <Button
               testID="split-whatsapp"
-              label="Share on WhatsApp"
+              label={t('grp.shareWa')}
               onPress={() =>
                 void Linking.openURL(`whatsapp://send?text=${encodeURIComponent(splitShareMessage(split.token, split.shares))}`).catch(() =>
                   Share.share({ message: splitShareMessage(split.token, split.shares) }),
@@ -536,7 +543,7 @@ export function GroupScreen() {
             />
             <Button
               testID="split-share"
-              label="Share via UPI / other apps"
+              label={t('grp.shareOther')}
               variant="secondary"
               onPress={() => void Share.share({ message: splitShareMessage(split.token, split.shares) }).catch(() => undefined)}
             />

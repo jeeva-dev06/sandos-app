@@ -6,10 +6,8 @@ import { router } from 'expo-router';
 import { Copy, Crown, Flame, Gift, History, Share2, Sparkles, Users } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { LOYALTY_TIERS, type LoyaltyTransaction, type RewardsSummary } from '@/api/types';
-import { TIER_LABEL, streakFromMe, streakView, tierAtLeast, tierFraction, tierProgressFromMe, type CravingStreak, type TierProgress } from '@/domain/tiers';
+import { streakFromMe, tierLabel, streakView, tierAtLeast, tierFraction, tierProgressFromMe, type CravingStreak, type TierProgress } from '@/domain/tiers';
 import {
-  KIND_LABEL,
-  POINT_VALUE_LINE,
   canApplyReferral,
   pointsTone,
   referralShareMessage,
@@ -27,14 +25,16 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { Button, Card, Divider, EmptyState, ListSkeleton, ScreenHeader, TextField, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
+import { tNow } from '@/i18n';
 
 export async function copyReferralCode(code: string): Promise<void> {
   try {
     await Clipboard.setStringAsync(code);
     haptics.success();
-    toast(`${code} copied`, 'success');
+    toast(tNow('rw.copied', { code }), 'success');
   } catch {
-    toast('Couldn’t copy on this device', 'error');
+    toast(tNow('rw.copyFailed'), 'error');
   }
 }
 
@@ -42,7 +42,7 @@ export async function shareReferralCode(code: string, bonus: number): Promise<vo
   try {
     await Share.share({ message: referralShareMessage(code, bonus) });
   } catch {
-    toast('Sharing isn’t available right now', 'error');
+    toast(tNow('rw.shareFailed'), 'error');
   }
 }
 
@@ -51,6 +51,7 @@ const TIER_COLOR = { BRONZE: '#B07A4A', SILVER: '#8E9AA6', GOLD: '#D4A017' } as 
 /** Bronze → Silver → Gold ladder with progress to the next tier (GET /me, server-computed). */
 function TierCard({ progress }: { progress: TierProgress }) {
   const c = useColors();
+  const t = useT();
   const tier = progress.current;
   const next = progress.next;
   const fill = tierFraction(progress);
@@ -59,17 +60,17 @@ function TierCard({ progress }: { progress: TierProgress }) {
       <View style={styles.inline}>
         <Crown size={18} color={TIER_COLOR[tier]} />
         <Txt variant="subheading" testID="tier-name">
-          {TIER_LABEL[tier]} member
+          {t('rw.member', { tier: tierLabel(tier, t) })}
         </Txt>
       </View>
       <View style={styles.ladder}>
-        {LOYALTY_TIERS.map((t) => {
-          const reached = tierAtLeast(tier, t);
+        {LOYALTY_TIERS.map((rung) => {
+          const reached = tierAtLeast(tier, rung);
           return (
-            <View key={t} style={styles.rung} testID={`tier-rung-${t}`}>
-              <View style={[styles.rungDot, { backgroundColor: reached ? TIER_COLOR[t] : c.cardSunken, borderColor: TIER_COLOR[t] }]} />
+            <View key={rung} style={styles.rung} testID={`tier-rung-${rung}`}>
+              <View style={[styles.rungDot, { backgroundColor: reached ? TIER_COLOR[rung] : c.cardSunken, borderColor: TIER_COLOR[rung] }]} />
               <Txt variant="caption" tone={reached ? 'ink' : 'subtle'}>
-                {TIER_LABEL[t]}
+                {tierLabel(rung, t)}
               </Txt>
             </View>
           );
@@ -81,12 +82,12 @@ function TierCard({ progress }: { progress: TierProgress }) {
             <View style={{ width: `${fill * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: TIER_COLOR[next] }} />
           </View>
           <Txt variant="caption" tone="muted" tabular testID="tier-next">
-            {progress.ordersToNext} more {progress.ordersToNext === 1 ? 'order' : 'orders'} to {TIER_LABEL[next]} — unlocks secret-menu dishes
+            {progress.ordersToNext === 1 ? t('rw.toNextOne', { tier: tierLabel(next, t) }) : t('rw.toNext', { n: progress.ordersToNext, tier: tierLabel(next, t) })}
           </Txt>
         </>
       ) : (
         <Txt variant="caption" tone="muted">
-          Top tier — every secret-menu dish is yours.
+          {t('rw.top')}
         </Txt>
       )}
     </Card>
@@ -96,26 +97,27 @@ function TierCard({ progress }: { progress: TierProgress }) {
 /** Craving Streak: N circles, filled per qualifying order in the window. */
 function StreakCard({ streak }: { streak: CravingStreak }) {
   const c = useColors();
-  const v = streakView(streak);
+  const t = useT();
+  const v = streakView(streak, t);
   if (!v) return null;
   return (
     <Card testID="streak-card" style={{ gap: space.sm }}>
       <View style={styles.inline}>
         <Flame size={18} color={c.accent} />
-        <Txt variant="subheading">Craving Streak</Txt>
+        <Txt variant="subheading">{t('rw.streak')}</Txt>
       </View>
       <View style={styles.inline}>
         {v.filled.map((on, i) => (
           <View
             key={i}
             testID={`streak-dot-${i}`}
-            accessibilityLabel={on ? 'Order counted' : 'Order to go'}
+            accessibilityLabel={on ? t('rw.counted') : t('rw.toGo')}
             style={[styles.streakDot, { backgroundColor: on ? c.accent : c.cardSunken, borderColor: c.accent }]}
           />
         ))}
       </View>
       <Txt variant="caption" tone={v.done ? 'veg' : 'muted'} tabular testID="streak-label">
-        {v.done ? `Streak complete — ${streak.bonusPoints} pts on the way` : v.label}
+        {v.done ? t('rw.streakDone', { n: streak.bonusPoints }) : v.label}
       </Txt>
     </Card>
   );
@@ -123,29 +125,30 @@ function StreakCard({ streak }: { streak: CravingStreak }) {
 
 function HeroCard({ points, referrals }: { points: number; referrals: number | null }) {
   const c = useColors();
+  const t = useT();
   return (
     <View testID="rewards-hero" style={[styles.hero, { backgroundColor: c.ink }]}>
       <View style={styles.inline}>
         <Gift size={18} color={c.amber} />
         <Txt variant="micro" color={c.amber}>
-          SANDOS REWARDS
+          {t('profile.rewardsCaps')}
         </Txt>
       </View>
       <Txt variant="display" color={c.inverseInk} tabular style={{ fontSize: 40, lineHeight: 46 }} testID="rewards-balance">
         {points}
         <Txt variant="body" color={c.inverseInk}>
-          {'  points'}
+          {t('profile.points')}
         </Txt>
       </Txt>
       <View style={[styles.inline, { justifyContent: 'space-between' }]}>
         <Txt variant="caption" color={c.inverseInk} style={{ opacity: 0.8 }} tabular>
-          {POINT_VALUE_LINE} · redeem at checkout
+          {t('rw.pointValue')}
         </Txt>
         {referrals !== null ? (
           <View style={styles.inline} testID="referral-count">
             <Users size={14} color={c.amber} />
             <Txt variant="caption" color={c.amber} tabular>
-              {referrals} referred
+              {t('rw.referred', { n: referrals })}
             </Txt>
           </View>
         ) : null}
@@ -156,14 +159,15 @@ function HeroCard({ points, referrals }: { points: number; referrals: number | n
 
 function ReferCard({ rewards }: { rewards: RewardsSummary }) {
   const c = useColors();
+  const t = useT();
   return (
     <Card style={{ gap: space.sm }} testID="refer-card">
       <View style={styles.inline}>
         <Sparkles size={18} color={c.accent} />
-        <Txt variant="subheading">Refer & Earn</Txt>
+        <Txt variant="subheading">{t('rw.referTitle')}</Txt>
       </View>
       <Txt variant="body" tone="muted">
-        Friends get {rewards.refereeBonusPoints} bonus points when their first order is completed — and you get {rewards.referralBonusPoints}.
+        {t('rw.referBody', { friend: rewards.refereeBonusPoints, you: rewards.referralBonusPoints })}
       </Txt>
       <View style={[styles.code, { borderColor: c.accent, backgroundColor: c.accentTint }]}>
         <Txt variant="heading" tone="accent" tabular testID="referral-code" style={{ letterSpacing: 1.5 }}>
@@ -173,7 +177,7 @@ function ReferCard({ rewards }: { rewards: RewardsSummary }) {
       <View style={{ flexDirection: 'row', gap: space.xs }}>
         <Button
           testID="copy-referral"
-          label="Copy"
+          label={t('rw.copy')}
           variant="secondary"
           size="md"
           style={{ flex: 1 }}
@@ -182,7 +186,7 @@ function ReferCard({ rewards }: { rewards: RewardsSummary }) {
         />
         <Button
           testID="share-referral"
-          label="Share"
+          label={t('rw.share')}
           size="md"
           style={{ flex: 1 }}
           icon={<Share2 size={16} color={c.onAccent} />}
@@ -194,12 +198,13 @@ function ReferCard({ rewards }: { rewards: RewardsSummary }) {
 }
 
 export function ApplyReferralBox({ ownCode }: { ownCode?: string | null }) {
+  const t = useT();
   const apply = useApplyReferral();
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
-    const check = validateReferralCode(input, ownCode);
+    const check = validateReferralCode(input, ownCode, t);
     if (!check.ok) {
       haptics.error();
       setError(check.error);
@@ -210,24 +215,24 @@ export function ApplyReferralBox({ ownCode }: { ownCode?: string | null }) {
       onSuccess: (res) => {
         haptics.success();
         setInput('');
-        toast(res.message || 'Referral applied — bonus lands after your first completed order', 'success');
+        toast(res.message || t('rw.applied'), 'success');
       },
       onError: (e) => {
         haptics.error();
-        setError(e instanceof ApiError ? e.detail : 'Couldn’t apply this code right now');
+        setError(e instanceof ApiError ? e.detail : t('rw.applyFailed'));
       },
     });
   };
 
   return (
     <Card style={{ gap: space.sm }} testID="apply-referral">
-      <Txt variant="subheading">Have a friend’s code?</Txt>
+      <Txt variant="subheading">{t('rw.haveCode')}</Txt>
       <TextField
         testID="referral-input"
         placeholder="SANDOS-AB12CD"
         value={input}
-        onChangeText={(t) => {
-          setInput(t.toUpperCase());
+        onChangeText={(v) => {
+          setInput(v.toUpperCase());
           if (error) setError(null);
         }}
         autoCapitalize="characters"
@@ -235,10 +240,10 @@ export function ApplyReferralBox({ ownCode }: { ownCode?: string | null }) {
         maxLength={14}
         error={error ?? undefined}
       />
-      <Button testID="apply-referral-submit" label="Apply code" variant="secondary" size="md" loading={apply.isPending} onPress={submit} />
+      <Button testID="apply-referral-submit" label={t('rw.applyCode')} variant="secondary" size="md" loading={apply.isPending} onPress={submit} />
       {error ? null : (
         <Txt variant="caption" tone="subtle">
-          New customers only · one code per account
+          {t('rw.newOnly')}
         </Txt>
       )}
     </Card>
@@ -246,15 +251,16 @@ export function ApplyReferralBox({ ownCode }: { ownCode?: string | null }) {
 }
 
 export function LedgerRow({ t }: { t: LoyaltyTransaction }) {
+  const tr = useT();
   return (
     <View style={styles.ledgerRow} testID={`txn-${t.id}`}>
       <View style={{ flex: 1, gap: 2 }}>
         <Txt variant="bodyStrong" numberOfLines={2}>
-          {t.note?.trim() || KIND_LABEL[t.type]}
+          {t.note?.trim() || tr(`kind.${t.type}`)}
         </Txt>
         <Txt variant="caption" tone="subtle" tabular>
           {formatIstStamp(t.createdAtIst)}
-          {t.note?.trim() ? ` · ${KIND_LABEL[t.type]}` : ''}
+          {t.note?.trim() ? ` · ${tr(`kind.${t.type}`)}` : ''}
         </Txt>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
@@ -262,7 +268,7 @@ export function LedgerRow({ t }: { t: LoyaltyTransaction }) {
           {signedPoints(t.pointsDelta)}
         </Txt>
         <Txt variant="caption" tone="subtle" tabular>
-          Bal {t.balanceAfter}
+          {tr('rw.bal', { n: t.balanceAfter })}
         </Txt>
       </View>
     </View>
@@ -271,6 +277,7 @@ export function LedgerRow({ t }: { t: LoyaltyTransaction }) {
 
 export function RewardsScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const authed = useIsAuthed();
   const customer = useSession((s) => s.customer);
@@ -283,12 +290,12 @@ export function RewardsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="rewards-screen">
-      <ScreenHeader title="Sandos Rewards" subtitle="Earn on every direct order" />
+      <ScreenHeader title={t('profile.rewards')} subtitle={t('rw.sub')} />
       {!authed ? (
         <SignInPrompt
           icon={<Gift size={28} color={c.accent} />}
-          title="Earn on every direct order"
-          body="Sign in to see your points, invite friends and track every reward."
+          title={t('rw.sub')}
+          body={t('rw.signInBody')}
           reason="rewards"
         />
       ) : q.isLoading ? (
@@ -304,29 +311,29 @@ export function RewardsScreen() {
             referrals={rewards ? rewards.totalReferrals : null}
           />
           {tierProgress ? <TierCard progress={tierProgress} /> : null}
-          {streak && streakView(streak) ? <StreakCard streak={streak} /> : null}
+          {streak && streakView(streak, t) ? <StreakCard streak={streak} /> : null}
           {rewards ? <ReferCard rewards={rewards} /> : null}
           {rewards && canApplyReferral(rewards) ? <ApplyReferralBox ownCode={rewards.referralCode} /> : null}
 
           <Card style={{ gap: space.xs }} testID="points-ledger">
             <View style={styles.inline}>
               <History size={18} color={c.ink} />
-              <Txt variant="subheading">Points activity</Txt>
+              <Txt variant="subheading">{t('rw.activity')}</Txt>
             </View>
             {q.isError && !q.data ? (
               <EmptyState
                 icon={<History size={28} color={c.accent} />}
-                title="Couldn’t load your activity"
-                body="Pull down to try again."
-                actionLabel="Retry"
+                title={t('rw.loadFailed')}
+                body={t('common.pullToRetry')}
+                actionLabel={t('common.retry')}
                 onAction={() => void q.refetch()}
               />
             ) : ledger.length === 0 ? (
               <EmptyState
                 icon={<Gift size={28} color={c.accent} />}
-                title="No points activity yet"
-                body="Every direct order earns points automatically."
-                actionLabel="Order now"
+                title={t('rw.empty')}
+                body={t('rw.emptyBody')}
+                actionLabel={t('rw.orderNow')}
                 onAction={() => router.navigate('/')}
               />
             ) : (

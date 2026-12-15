@@ -16,6 +16,7 @@ import { useColors } from '@/theme/ThemeProvider';
 import { motion, radius, space } from '@/theme/tokens';
 import { Tap } from './Tap';
 import { Txt } from './Txt';
+import { useT } from '@/i18n';
 
 export interface SheetProps {
   visible: boolean;
@@ -33,6 +34,7 @@ export interface SheetProps {
 /** Spring-animated bottom sheet with scrim, grab handle and safe-area footer. */
 export function Sheet({ visible, onClose, title, subtitle, children, footer, maxHeight = 0.88, testID, scroll = true }: SheetProps) {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const y = useSharedValue(height);
@@ -56,7 +58,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer, max
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrim]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close sheet" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common.closeSheet')} />
         </Animated.View>
         <Animated.View
           testID={testID}
@@ -79,7 +81,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer, max
               </View>
               <Tap
                 onPress={onClose}
-                accessibilityLabel="Close"
+                accessibilityLabel={t('common.close')}
                 style={[styles.close, { backgroundColor: c.card, borderColor: c.hairline }]}
               >
                 <X size={18} color={c.ink} />

@@ -4,17 +4,19 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } 
 import { router } from 'expo-router';
 import { ChevronRight, ShoppingBag } from 'lucide-react-native';
 import { cartCount, cartPreviewTotal } from '@/domain/cart';
-import { formatINR, pluralize } from '@/lib/format';
+import { formatINR } from '@/lib/format';
 import { useCart } from '@/store/cart';
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, motion, radius, space } from '@/theme/tokens';
 import { Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export const CART_PILL_HEIGHT = 60;
 
 /** Spring-animated "View Cart" bar docked above the tab bar. */
 export function CartPillBar() {
   const c = useColors();
+  const t = useT();
   const lines = useCart((s) => s.lines);
   const count = cartCount(lines);
   const total = cartPreviewTotal(lines);
@@ -33,7 +35,7 @@ export function CartPillBar() {
     <Animated.View style={[styles.wrap, style]} pointerEvents="box-none">
       <Tap
         testID="view-cart"
-        accessibilityLabel={`View cart, ${pluralize(count, 'item')}, ${formatINR(total)}`}
+        accessibilityLabel={t('a11y.viewCart', { items: count === 1 ? t('cart.itemsOne', { n: count }) : t('cart.itemsMany', { n: count }), total: formatINR(total) })}
         haptic="firm"
         scaleTo={0.98}
         onPress={() => router.push('/checkout')}
@@ -44,17 +46,17 @@ export function CartPillBar() {
         </View>
         <View style={{ flex: 1 }}>
           <Txt variant="caption" color={c.onAccent} tabular style={{ opacity: 0.9 }}>
-            {pluralize(count, 'item')} added
+            {t('cartbar.added', { items: t(count === 1 ? 'cart.itemsOne' : 'cart.itemsMany', { n: count }) })}
           </Txt>
           <Txt variant="heading" color={c.onAccent} tabular>
             {formatINR(total)}
             <Txt variant="caption" color={c.onAccent} style={{ opacity: 0.85 }}>
-              {'  plus taxes'}
+              {t('cartbar.taxes')}
             </Txt>
           </Txt>
         </View>
         <Txt variant="label" color={c.onAccent}>
-          View Cart
+          {t('cartbar.view')}
         </Txt>
         <ChevronRight size={18} color={c.onAccent} />
       </Tap>

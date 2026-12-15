@@ -13,6 +13,7 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { EmptyState, ListSkeleton, ScreenHeader, Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 function KindIcon({ kind, color }: { kind: CustomerNotification['type']; color: string }) {
   if (kind === 'ORDER_STATUS') return <ChefHat size={18} color={color} />;
@@ -61,6 +62,7 @@ export function NotificationRow({ n }: { n: CustomerNotification }) {
 
 export function NotificationsScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const authed = useIsAuthed();
   const q = useNotifications();
@@ -72,19 +74,19 @@ export function NotificationsScreen() {
   const markAll = () =>
     readAll.mutate(undefined, {
       onSuccess: () => haptics.success(),
-      onError: () => toast('Couldn’t update — check your connection', 'error'),
+      onError: () => toast(t('notif.updateFailed'), 'error'),
     });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="notifications-screen">
       <ScreenHeader
-        title="Notifications"
-        subtitle={unread > 0 ? `${unread} unread` : 'You’re all caught up'}
+        title={t('profile.notifications')}
+        subtitle={unread > 0 ? t('notif.unread', { n: unread }) : t('notif.caughtUp')}
         right={
           unread > 0 ? (
             <Tap testID="mark-all-read" onPress={markAll} disabled={readAll.isPending} style={styles.markAll} accessibilityRole="button">
               <Txt variant="label" tone="accent" style={{ fontSize: 13 }}>
-                Mark all read
+                {t('notif.markAll')}
               </Txt>
             </Tap>
           ) : null
@@ -93,8 +95,8 @@ export function NotificationsScreen() {
       {!authed ? (
         <SignInPrompt
           icon={<BellOff size={28} color={c.accent} />}
-          title="Order updates, in one place"
-          body="Sign in to see kitchen updates, offers and rewards."
+          title={t('notif.signInTitle')}
+          body={t('notif.signInBody')}
           reason="notifications"
         />
       ) : q.isLoading ? (
@@ -107,24 +109,24 @@ export function NotificationsScreen() {
           {q.isError && !q.data ? (
             <EmptyState
               icon={<BellOff size={28} color={c.accent} />}
-              title="Couldn’t load notifications"
-              body="Pull down to try again."
-              actionLabel="Retry"
+              title={t('notif.loadFailed')}
+              body={t('common.pullToRetry')}
+              actionLabel={t('common.retry')}
               onAction={() => void q.refetch()}
             />
           ) : groups.length === 0 ? (
             <EmptyState
               icon={<BellOff size={28} color={c.accent} />}
-              title="Nothing new yet"
-              body="Kitchen updates for your orders will show up here."
-              actionLabel="Browse the menu"
+              title={t('notif.empty')}
+              body={t('notif.emptyBody')}
+              actionLabel={t('orders.browse')}
               onAction={() => router.navigate('/')}
             />
           ) : (
             groups.map((g) => (
               <View key={g.title} style={{ gap: space.xs }} testID={`group-${g.title}`}>
                 <Txt variant="micro" tone={g.title === 'Today' ? 'accent' : 'muted'}>
-                  {g.title.toUpperCase()}
+                  {t(g.title === 'Today' ? 'notif.today' : 'notif.earlier').toUpperCase()}
                 </Txt>
                 {g.items.map((n) => (
                   <NotificationRow key={n.id} n={n} />

@@ -1,9 +1,13 @@
 import type { Category, MenuItem } from '@/api/types';
 import { formatINR } from '@/lib/format';
 import { effectivePrice } from './pricing';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export const COMBO_FLAT_CAP = 65;
 export const COMBO_PERCENT = 0.25;
+
+/** A slot name in the customer language (Main, Side, Beverage). */
+export const slotLabel = (s: Pick<ComboSlot, 'key'>, tr: Tr = tEn): string => tr(`combo.slot.${s.key}`);
 
 export interface ComboSlot {
   key: 'main' | 'side' | 'beverage';
@@ -57,7 +61,7 @@ export interface ComboProgress {
   message: string;
 }
 
-export function comboProgress(slots: ComboSlot[], selection: ComboSelection): ComboProgress {
+export function comboProgress(slots: ComboSlot[], selection: ComboSelection, tr: Tr = tEn): ComboProgress {
   const picked = slots.map((s) => selection[s.key]).filter((x): x is MenuItem => !!x);
   const itemsTotal = picked.reduce((n, i) => n + effectivePrice(i), 0);
   const missing = slots.filter((s) => !selection[s.key]);
@@ -65,11 +69,13 @@ export function comboProgress(slots: ComboSlot[], selection: ComboSelection): Co
   const discount = complete ? comboDiscountPreview(itemsTotal) : 0;
   let message: string;
   if (complete) {
-    message = `Combo unlocked · You save ${formatINR(discount)}`;
+    message = tr('combo.unlocked', { amount: formatINR(discount) });
   } else if (missing.length === 1) {
-    message = `Add 1 ${missing[0]?.label} to unlock ${formatINR(COMBO_FLAT_CAP)} off`;
+    message = tr('combo.addOne', { slot: missing[0] ? slotLabel(missing[0], tr) : '', amount: formatINR(COMBO_FLAT_CAP) });
   } else {
-    message = `Pick ${slots.map((s) => `1 ${s.label}`).join(', ').replace(/, ([^,]*)$/, ' & $1')} to unlock up to ${formatINR(COMBO_FLAT_CAP)} off`;
+    const parts = slots.map((s) => tr('combo.oneOf', { slot: slotLabel(s, tr) }));
+    const list = parts.length > 1 ? tr('combo.and', { a: parts.slice(0, -1).join(', '), b: parts[parts.length - 1]! }) : parts.join('');
+    message = tr('combo.pickAll', { list, amount: formatINR(COMBO_FLAT_CAP) });
   }
   return { filled: picked.length, total: slots.length, complete, itemsTotal, discount, message };
 }

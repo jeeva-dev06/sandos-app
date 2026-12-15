@@ -6,6 +6,7 @@ import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { DishImage, Tap, Txt, VegMark } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function YourUsualStrip({
   usual,
@@ -17,6 +18,7 @@ export function YourUsualStrip({
   onReorder: (item: MenuItem) => void;
 }) {
   const c = useColors();
+  const t = useT();
   const rows = usual
     .map((u) => ({ u, item: itemsById.get(u.menuItemId) }))
     .filter((r): r is { u: UsualItem; item: MenuItem } => !!r.item && r.item.isAvailable);
@@ -24,9 +26,9 @@ export function YourUsualStrip({
   return (
     <View style={{ gap: space.sm }} testID="your-usual">
       <View style={{ paddingHorizontal: space.md }}>
-        <Txt variant="heading">Your usual</Txt>
+        <Txt variant="heading">{t('usual.title')}</Txt>
         <Txt variant="caption" tone="muted">
-          One tap to have it again
+          {t('usual.sub')}
         </Txt>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.md, gap: space.sm }}>
@@ -34,7 +36,7 @@ export function YourUsualStrip({
           <Tap
             key={u.menuItemId}
             testID={`usual-${item.id}`}
-            accessibilityLabel={`Reorder ${item.name}`}
+            accessibilityLabel={t('usual.reorderA11y', { name: item.name })}
             onPress={() => onReorder(item)}
             haptic="firm"
             style={[styles.card, { backgroundColor: c.card, borderColor: c.hairline }]}

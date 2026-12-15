@@ -8,12 +8,14 @@ import { useBanner } from '@/store/banner';
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, motion, radius, space } from '@/theme/tokens';
 import { Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export const BANNER_MS = 4_500;
 
 /** Subtle top banner for pushes that arrive while the app is open. */
 export function InAppBanner() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const banner = useBanner((s) => s.current);
   const hide = useBanner((s) => s.hide);
@@ -56,7 +58,7 @@ export function InAppBanner() {
           </View>
           {banner.href ? <ChevronRight size={16} color={c.inkSubtle} /> : null}
         </Tap>
-        <Tap testID="in-app-banner-close" onPress={hide} haptic={false} style={styles.close} accessibilityLabel="Dismiss">
+        <Tap testID="in-app-banner-close" onPress={hide} haptic={false} style={styles.close} accessibilityLabel={t('common.dismiss')}>
           <X size={16} color={c.inkSubtle} />
         </Tap>
       </View>

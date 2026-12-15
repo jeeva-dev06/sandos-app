@@ -1,4 +1,5 @@
 import { REFERRAL_CODE_REGEX, type LoyaltyTransaction, type LoyaltyTxType } from '@/api/types';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export const KIND_LABEL: Record<LoyaltyTxType, string> = {
   EARN: 'Earned on order',
@@ -30,11 +31,11 @@ export function normaliseReferralCode(input: string): string {
 
 export type ReferralCheck = { ok: true; code: string } | { ok: false; error: string };
 
-export function validateReferralCode(input: string, ownCode?: string | null): ReferralCheck {
+export function validateReferralCode(input: string, ownCode?: string | null, tr: Tr = tEn): ReferralCheck {
   const code = normaliseReferralCode(input);
-  if (!code) return { ok: false, error: 'Enter a referral code' };
-  if (!REFERRAL_CODE_REGEX.test(code)) return { ok: false, error: 'Codes look like SANDOS-AB12CD' };
-  if (ownCode && code === ownCode.toUpperCase()) return { ok: false, error: 'That’s your own code — share it with a friend instead' };
+  if (!code) return { ok: false, error: tr('ref.enter') };
+  if (!REFERRAL_CODE_REGEX.test(code)) return { ok: false, error: tr('ref.format') };
+  if (ownCode && code === ownCode.toUpperCase()) return { ok: false, error: tr('ref.own') };
   return { ok: true, code };
 }
 

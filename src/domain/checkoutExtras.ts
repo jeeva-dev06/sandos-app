@@ -11,6 +11,7 @@ import {
   type QuoteResponse,
   type QuoteV4Extras,
 } from '@/api/types';
+import { tEn, type StringKey, type Tr } from '@/i18n/translate';
 import { normaliseGstin } from './passport';
 
 /** `dipSelections`: at most 5 names, each ≤ 40 chars (schemas/app.py). */
@@ -71,16 +72,16 @@ const tenDigits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
 export type ExtrasProblem = { field: 'recipient' | 'gst' | 'table'; message: string };
 
 /** Client checks before /orders (the server re-validates everything). */
-export function extrasProblems(x: ExtrasState, fulfillment: FulfillmentType, tableNumber: string | null): ExtrasProblem[] {
+export function extrasProblems(x: ExtrasState, fulfillment: FulfillmentType, tableNumber: string | null, tr: Tr = tEn): ExtrasProblem[] {
   const out: ExtrasProblem[] = [];
   if (x.forSomeoneElse && (x.recipientName.trim().length < 2 || !PHONE_REGEX.test(tenDigits(x.recipientPhone)))) {
-    out.push({ field: 'recipient', message: 'Add the recipient’s name and 10-digit mobile' });
+    out.push({ field: 'recipient', message: tr('extras.recipient') });
   }
   if (x.gstInvoice && (x.companyName.trim().length < 2 || !GSTIN_REGEX.test(normaliseGstin(x.gstin)))) {
-    out.push({ field: 'gst', message: 'Enter the company name and a valid 15-character GSTIN' });
+    out.push({ field: 'gst', message: tr('extras.gst') });
   }
   if (fulfillment === 'DINE_IN' && !TABLE_NUMBER_REGEX.test(tableNumber ?? '')) {
-    out.push({ field: 'table', message: 'Scan your table QR or enter the table number' });
+    out.push({ field: 'table', message: tr('extras.table') });
   }
   return out;
 }
@@ -146,9 +147,9 @@ export function amountPayable(q: Pick<QuoteResponse, 'grandTotal' | 'walletAmoun
 }
 
 /** Pass / pack benefit line for the bill, verified by the quote. */
-export function benefitLine(q: Pick<QuoteResponse, 'deliveryFeeWaivedByPass' | 'mealPackDiscount'>): string | null {
-  if ((q.mealPackDiscount ?? 0) > 0) return 'Meal pack credit applied';
-  if (q.deliveryFeeWaivedByPass) return 'Sandos Pass · Free delivery applied';
+export function benefitLine(q: Pick<QuoteResponse, 'deliveryFeeWaivedByPass' | 'mealPackDiscount'>, tr: Tr = tEn): string | null {
+  if ((q.mealPackDiscount ?? 0) > 0) return tr('extras.mealPackApplied');
+  if (q.deliveryFeeWaivedByPass) return tr('extras.passApplied');
   return null;
 }
 
@@ -163,6 +164,16 @@ export const PRESET_LABEL: Record<DeliveryPreset, string> = {
   CALL_ON_ARRIVAL: 'Call on Arrival',
   HAND_TO_ME: 'Hand it to Me',
   PET_AT_HOME: 'Pet at Home',
+};
+
+/** A rider preset's label in the active language (the code itself is what the server stores). */
+export const presetLabel = (p: DeliveryPreset, tr: Tr = tEn): string => tr(`preset.${p}` as StringKey);
+
+/** A dip's label in the active language; the English name is what /orders receives. */
+export const dipLabel = (name: string, tr: Tr = tEn): string => {
+  const key = `dip.${name}` as StringKey;
+  const out = tr(key);
+  return out === key ? name : out;
 };
 
 /** Toggles a preset code; keeps the server's order and its limit of MAX_DELIVERY_PRESETS. */

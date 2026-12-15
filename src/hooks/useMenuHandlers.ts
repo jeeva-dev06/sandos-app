@@ -6,6 +6,8 @@ import { toast } from '@/store/toast';
 import { useFavorites, useToggleFavorite } from './useAccount';
 import { draftFor, useCartActions } from './useCartActions';
 import { useRequireAuth } from './useRequireAuth';
+import { tNow } from '@/i18n';
+import { kotLabel } from '@/components/menu/CustomizeSheet';
 
 /** Shared wiring for every screen that renders DishCards. */
 export function useMenuHandlers() {
@@ -31,7 +33,7 @@ export function useMenuHandlers() {
       if (r.ok) {
         haptics.success();
         setCustomizing(null);
-        if (itemTag) toast(`Tagged “${itemTag}” for the kitchen`, 'success');
+        if (itemTag) toast(tNow('menu.taggedToast', { tag: kotLabel(itemTag, tNow) }), 'success');
       }
     },
     [add],
@@ -43,9 +45,9 @@ export function useMenuHandlers() {
         const on = !favIds.has(item.id);
         toggle.mutate(
           { menuItemId: item.id, on },
-          { onError: () => toast('Could not update favourites', 'error') },
+          { onError: () => toast(tNow('fav.failed'), 'error') },
         );
-        if (on) toast(`Saved ${item.name} to favourites`);
+        if (on) toast(tNow('fav.saved', { name: item.name }));
       }, 'favorites'),
     [requireAuth, favIds, toggle],
   );

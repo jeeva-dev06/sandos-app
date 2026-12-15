@@ -19,7 +19,7 @@ import {
 } from 'lucide-react-native';
 import { ApiError } from '@/api/client';
 import { postOrderAddon, sendArrivalSignal, uploadCustomerPhoto } from '@/api/endpoints';
-import { MESSAGE_MAX_LEN, type ArrivalSignal, type CustomerOrder, type SupportIssue } from '@/api/types';
+import { MESSAGE_MAX_LEN, WHOLE_ORDER, type ArrivalSignal, type CustomerOrder, type SupportIssue } from '@/api/types';
 import {
   CHAT_PRESETS,
   SUPPORT_ISSUES,
@@ -40,7 +40,7 @@ import { useMenu } from '@/hooks/useCatalog';
 import { ticketsForOrder, useMySupportTickets, useOpenTicket, useOrderMessages, useSendOrderMessage } from '@/hooks/useFlagship';
 import { useIstHour } from '@/hooks/useIstHour';
 import { useNow } from '@/hooks/useNow';
-import { useT } from '@/i18n';
+import { useT, type StringKey } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { formatINR } from '@/lib/format';
 import { shareInvoicePdf } from '@/lib/invoice';
@@ -51,8 +51,18 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Chip, DishImage, Sheet, Tap, TextField, Txt } from '@/components/ui';
+import { tEn, type Tr } from '@/i18n/translate';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.detail : fallback);
+
+/** Fallback chat presets and "Whole order" are shown translated; the English text is what the server receives. */
+const PRESET_KEYS: Record<string, StringKey> = {
+  'Please add extra napkins': 'chat.p.napkins',
+  'Running 5 minutes late': 'chat.p.late',
+  'Ring the bell, please': 'chat.p.bell',
+};
+const presetText = (p: string, tr: Tr): string => (PRESET_KEYS[p] ? tr(PRESET_KEYS[p]) : p);
+const targetText = (name: string, tr: Tr): string => (name === WHOLE_ORDER ? tr('support.wholeOrder') : name);
 
 /* ── #14 Grace add-on (first 180 s while NEW / PREPARING) ────────────────── */
 
@@ -79,11 +89,11 @@ export function GraceAddon({ order }: { order: CustomerOrder }) {
       upsertOrderCache(qc, res.order);
       setOpen(false);
       setPicks({});
-      toast(`Added ${formatINR(added)} to your order · ₹0 extra delivery`, 'success');
+      toast(t('grace.added', { amount: formatINR(added) }), 'success');
     },
     onError: (e) => {
       haptics.error();
-      toast(e instanceof ApiError && e.status === 404 ? 'Add-ons aren’t available at this kitchen yet' : errText(e, 'The kitchen has closed this order for add-ons'), 'error');
+      toast(e instanceof ApiError && e.status === 404 ? t('grace.unavailable') : errText(e, t('grace.closed')), 'error');
     },
   });
 
@@ -108,13 +118,13 @@ export function GraceAddon({ order }: { order: CustomerOrder }) {
       <Sheet
         visible={open}
         onClose={() => setOpen(false)}
-        title="Add to your order"
-        subtitle={`Same rider, ₹0 extra delivery · ${graceLabel(left)} left`}
+        title={t('grace.title')}
+        subtitle={t('grace.sub', { time: graceLabel(left) })}
         testID="addon-sheet"
         footer={
           <Button
             testID="addon-confirm"
-            label={lines.length ? `Add to order · ${formatINR(total)}` : 'Pick something to add'}
+            label={lines.length ? t('grace.addTotal', { amount: formatINR(total) }) : t('grace.pick')}
             disabled={!lines.length}
             loading={add.isPending}
             onPress={() => add.mutate()}
@@ -148,7 +158,7 @@ export function GraceAddon({ order }: { order: CustomerOrder }) {
               ) : null}
               <Tap
                 testID={`addon-plus-${i.id}`}
-                accessibilityLabel={`Add ${i.name}`}
+                accessibilityLabel={t('common.addName', { name: i.name })}
                 onPress={() => setPicks((p) => ({ ...p, [i.id]: Math.min(10, q + 1) }))}
                 style={[styles.square, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md }]}
               >
@@ -174,18 +184,18 @@ export function ArrivalButtons({ order }: { order: CustomerOrder }) {
     onSuccess: (res) => {
       haptics.success();
       upsertOrderCache(qc, res.order);
-      toast(res.order.pickupArrivalSignal === 'ARRIVED' ? 'The counter knows you’re here' : 'The kitchen will time your order', 'success');
+      toast(res.order.pickupArrivalSignal === 'ARRIVED' ? t('arrive.counterKnows') : t('arrive.timed'), 'success');
     },
     onError: (e) => {
       haptics.error();
-      toast(e instanceof ApiError && e.status === 404 ? 'Arrival alerts aren’t available at this kitchen yet' : errText(e, 'Could not reach the kitchen'), 'error');
+      toast(e instanceof ApiError && e.status === 404 ? t('arrive.unavailable') : errText(e, t('arrive.unreachable')), 'error');
     },
   });
   return (
     <View style={{ flexDirection: 'row', gap: space.sm }} testID="arrival-buttons">
       <Button
         testID="arrival-five"
-        label={sent === 'FIVE_MINS_AWAY' ? 'Kitchen notified' : t('tracker.fiveAway')}
+        label={sent === 'FIVE_MINS_AWAY' ? t('arrive.kitchenNotified') : t('tracker.fiveAway')}
         variant="secondary"
         size="md"
         style={{ flex: 1 }}
@@ -196,7 +206,7 @@ export function ArrivalButtons({ order }: { order: CustomerOrder }) {
       />
       <Button
         testID="arrival-here"
-        label={sent === 'ARRIVED' ? 'Counter notified' : t('tracker.here')}
+        label={sent === 'ARRIVED' ? t('arrive.counterNotified') : t('tracker.here')}
         size="md"
         style={{ flex: 1 }}
         disabled={sent === 'ARRIVED'}
@@ -244,11 +254,11 @@ export function SealBadge() {
   );
 }
 
-export function riderLine(distanceKm: number | null | undefined, etaMins: number | null | undefined): string {
+export function riderLine(distanceKm: number | null | undefined, etaMins: number | null | undefined, tr: Tr = tEn): string {
   const hasKm = typeof distanceKm === 'number' && Number.isFinite(distanceKm);
-  const eta = typeof etaMins === 'number' && Number.isFinite(etaMins) ? `~${Math.max(1, Math.round(etaMins))} min` : null;
-  if (hasKm) return [`${distanceKm.toFixed(1)} km away`, eta].filter(Boolean).join(' · ');
-  return eta ? `Your rider is ${eta} away` : 'Your rider is on the way';
+  const eta = typeof etaMins === 'number' && Number.isFinite(etaMins) ? tr('rider.eta', { n: Math.max(1, Math.round(etaMins)) }) : null;
+  if (hasKm) return [tr('rider.kmAway', { km: distanceKm.toFixed(1) }), eta].filter(Boolean).join(' · ');
+  return eta ? tr('rider.etaAway', { eta }) : tr('step.hint.riderOnWay');
 }
 
 /**
@@ -257,6 +267,7 @@ export function riderLine(distanceKm: number | null | undefined, etaMins: number
  */
 export function RiderTelemetry({ order }: { order: Pick<CustomerOrder, 'id' | 'riderLocation' | 'etaMins'> }) {
   const c = useColors();
+  const t = useT();
   const live = useRiderFixes((s) => s.byOrder[order.id]);
   const stamp = live?.at ?? order.riderLocation?.updatedAtIst ?? null;
   if (!live && !order.riderLocation) return null;
@@ -267,10 +278,10 @@ export function RiderTelemetry({ order }: { order: Pick<CustomerOrder, 'id' | 'r
       <Bike size={20} color={c.accent} />
       <View style={{ flex: 1 }}>
         <Txt variant="bodyStrong" tabular>
-          {riderLine(null, order.etaMins)}
+          {riderLine(null, order.etaMins, t)}
         </Txt>
         <Txt variant="caption" tone="muted">
-          Live from your rider{at ? ` · updated ${formatIstTime(at)}` : ''}
+          {at ? t('rider.liveAt', { time: formatIstTime(at) }) : t('rider.live')}
         </Txt>
       </View>
     </Card>
@@ -278,9 +289,10 @@ export function RiderTelemetry({ order }: { order: Pick<CustomerOrder, 'id' | 'r
 }
 
 export function DoorstepPhoto({ url }: { url: string }) {
+  const t = useT();
   return (
     <Card testID="doorstep-photo" style={{ gap: space.xs }}>
-      <Txt variant="subheading">Delivered to your door</Txt>
+      <Txt variant="subheading">{t('trk.doorstep')}</Txt>
       <DishImage uri={url} size={280} radius={radius.md} style={{ width: '100%' }} />
     </Card>
   );
@@ -294,7 +306,7 @@ export function DelayApology({ amount }: { amount: number }) {
     <View testID="delay-apology" style={[styles.badge, { backgroundColor: c.amberTint, borderColor: c.amber }]}>
       <HeartHandshake size={16} color={c.amber} />
       <Txt variant="caption" color={c.ink} style={{ flex: 1 }}>
-        {amount > 0 ? t('tracker.apology', { amount: formatINR(amount) }) : 'Sorry for the wait — the kitchen is rushing your order.'}
+        {amount > 0 ? t('tracker.apology', { amount: formatINR(amount) }) : t('trk.apologyNoCredit')}
       </Txt>
     </View>
   );
@@ -321,18 +333,18 @@ export function GstPdfButton({ order }: { order: Pick<CustomerOrder, 'id' | 'inv
         variant="ghost"
         size="md"
         loading={busy === 'invoice'}
-        loadingLabel="Preparing PDF…"
+        loadingLabel={t('pdf.preparing')}
         icon={<FileDown size={16} color={c.accent} />}
         onPress={() => void download(false)}
       />
       {order.isGift ? (
         <Button
           testID="gift-receipt-pdf"
-          label="Gift receipt (no prices)"
+          label={t('trk.giftReceipt')}
           variant="ghost"
           size="md"
           loading={busy === 'gift'}
-          loadingLabel="Preparing PDF…"
+          loadingLabel={t('pdf.preparing')}
           icon={<FileDown size={16} color={c.accent} />}
           onPress={() => void download(true)}
         />
@@ -364,7 +376,7 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
       },
       onError: (e) => {
         haptics.error();
-        toast(e instanceof ApiError && e.status === 404 ? 'Chat isn’t available at this kitchen yet' : errText(e, 'Message not sent'), 'error');
+        toast(e instanceof ApiError && e.status === 404 ? t('chat.unavailable') : errText(e, t('chat.notSent')), 'error');
       },
     });
   };
@@ -382,14 +394,14 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
         visible={open}
         onClose={() => setOpen(false)}
         title={t('tracker.chat')}
-        subtitle="Messages go to the kitchen and your rider"
+        subtitle={t('chat.sub')}
         testID="chat-sheet"
         footer={
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <TextField
                 testID="chat-input"
-                placeholder="Type a short message"
+                placeholder={t('chat.placeholder')}
                 value={draft}
                 onChangeText={(v) => setDraft(v.slice(0, MESSAGE_MAX_LEN))}
                 maxLength={MESSAGE_MAX_LEN}
@@ -399,7 +411,7 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
             </View>
             <Tap
               testID="chat-send"
-              accessibilityLabel="Send message"
+              accessibilityLabel={t('chat.send')}
               disabled={!cleanChat(draft)}
               onPress={() => submit(draft)}
               style={[styles.send, { backgroundColor: cleanChat(draft) ? c.accent : c.hairline }]}
@@ -411,12 +423,12 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
       >
         <View style={styles.chips}>
           {presets.map((p, i) => (
-            <Chip key={p} testID={`chat-preset-${i}`} label={p} onPress={() => submit(p)} />
+            <Chip key={p} testID={`chat-preset-${i}`} label={presetText(p, t)} onPress={() => submit(p)} />
           ))}
         </View>
         {messages.length === 0 ? (
           <Txt variant="caption" tone="muted" center>
-            {chat.isLoading ? 'Loading…' : 'No messages yet — tap a quick reply above.'}
+            {chat.isLoading ? t('common.loading') : t('chat.empty')}
           </Txt>
         ) : (
           messages.map((m) => {
@@ -429,7 +441,7 @@ export function QuickChat({ order }: { order: CustomerOrder }) {
               >
                 {!mine ? (
                   <Txt variant="micro" tone="muted">
-                    {(m.senderLabel?.trim() || (m.senderRole === 'RIDER' ? 'Rider' : 'Kitchen')).toUpperCase()}
+                    {(m.senderLabel?.trim() || (m.senderRole === 'RIDER' ? t('chat.rider') : t('chat.kitchen'))).toUpperCase()}
                   </Txt>
                 ) : null}
                 <Txt variant="body" color={mine ? c.onAccent : c.ink}>
@@ -478,9 +490,9 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
       }
       const up = await uploadCustomerPhoto(picked.photo);
       if (up) setPhotoUrl(up.url);
-      else toast('Photo upload isn’t available at this kitchen yet', 'error');
+      else toast(t('support.photoUnavailable'), 'error');
     } catch {
-      toast('Could not upload the photo', 'error');
+      toast(t('common.photoFailed'), 'error');
     } finally {
       setUploading(false);
     }
@@ -499,11 +511,11 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
         onSuccess: () => {
           haptics.success();
           reset();
-          toast('Got it — the kitchen is on it', 'success');
+          toast(t('support.sent'), 'success');
         },
         onError: (e) => {
           haptics.error();
-          toast(e instanceof ApiError && e.status === 404 ? 'Self-service help isn’t available at this kitchen yet' : errText(e, 'Could not send your request'), 'error');
+          toast(e instanceof ApiError && e.status === 404 ? t('support.unavailable') : errText(e, t('support.failed')), 'error');
         },
       },
     );
@@ -523,7 +535,7 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
         <View key={tk.id} testID={`support-ticket-${tk.id}`} style={[styles.badge, { borderColor: c.hairline, backgroundColor: c.card }]}>
           {tk.status === 'OPEN' ? <Clock size={16} color={c.amber} /> : <CheckCircle2 size={16} color={tk.status === 'REJECTED' ? c.inkMuted : c.veg} />}
           <Txt variant="caption" style={{ flex: 1 }}>
-            {SUPPORT_ISSUES.find((s) => s.issue === tk.issueType)?.label} · {tk.affectedItemName} · {ticketLine(tk)}
+            {[t(`issue.${tk.issueType}`), targetText(tk.affectedItemName, t), ticketLine(tk, t)].join(' · ')}
           </Txt>
         </View>
       ))}
@@ -533,12 +545,12 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
           setOpen(false);
           reset();
         }}
-        title={line ?? 'Which item?'}
-        subtitle={line ? 'What went wrong?' : 'Step 1 of 2 — pick the item'}
+        title={line ? targetText(line, t) : t('support.whichItem')}
+        subtitle={line ? t('support.whatWrong') : t('support.step1')}
         testID="support-sheet"
         footer={
           line ? (
-            <Button testID="support-submit" label="Send to the kitchen" disabled={!issue} loading={openTicket.isPending} onPress={submit} />
+            <Button testID="support-submit" label={t('support.send')} disabled={!issue} loading={openTicket.isPending} onPress={submit} />
           ) : undefined
         }
       >
@@ -546,7 +558,7 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
           targets.map((name, i) => (
             <Tap key={name} testID={`support-item-${i}`} onPress={() => setLine(name)} style={[styles.choice, { borderColor: c.hairline, backgroundColor: c.card }]}>
               <Txt variant="bodyStrong" style={{ flex: 1 }}>
-                {name}
+                {targetText(name, t)}
               </Txt>
             </Tap>
           ))
@@ -554,21 +566,21 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
           <>
             <View style={styles.chips}>
               {SUPPORT_ISSUES.map((s) => (
-                <Chip key={s.issue} testID={`support-issue-${s.issue}`} label={s.label} selected={issue === s.issue} onPress={() => setIssue(s.issue)} />
+                <Chip key={s.issue} testID={`support-issue-${s.issue}`} label={t(`issue.${s.issue}`)} selected={issue === s.issue} onPress={() => setIssue(s.issue)} />
               ))}
             </View>
-            <TextField testID="support-note" placeholder="Anything else? (optional)" value={note} onChangeText={(v) => setNote(v.slice(0, 400))} maxLength={400} multiline />
+            <TextField testID="support-note" placeholder={t('common.anythingElse')} value={note} onChangeText={(v) => setNote(v.slice(0, 400))} maxLength={400} multiline />
             {photoUrl ? (
               <View style={styles.row}>
                 <DishImage uri={photoUrl} size={56} />
                 <Txt variant="caption" tone="veg" style={{ flex: 1 }}>
-                  Photo attached
+                  {t('common.photoAttached')}
                 </Txt>
               </View>
             ) : (
               <Button
                 testID="support-photo"
-                label="Add a photo (optional)"
+                label={t('support.addPhoto')}
                 variant="ghost"
                 size="md"
                 loading={uploading}
@@ -576,7 +588,7 @@ export function SupportFlow({ order }: { order: CustomerOrder }) {
                 onPress={() => void attach()}
               />
             )}
-            <Button testID="support-back" label="Pick a different item" variant="ghost" size="md" onPress={() => setLine(null)} />
+            <Button testID="support-back" label={t('support.back')} variant="ghost" size="md" onPress={() => setLine(null)} />
           </>
         )}
       </Sheet>

@@ -18,6 +18,8 @@ import { usePrefs } from '@/store/prefs';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { ListSkeleton, Sheet, Tag, Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export function addressIcon(label: Address['label'], color: string) {
   if (label === 'Home') return <House size={18} color={color} />;
@@ -25,17 +27,18 @@ export function addressIcon(label: Address['label'], color: string) {
   return <MapPin size={18} color={color} />;
 }
 
-export function storeFacts(s: StoreBranch, fulfillment: FulfillmentType, { withEta = true } = {}): string {
+export function storeFacts(s: StoreBranch, fulfillment: FulfillmentType, { withEta = true } = {}, tr: Tr = tEn): string {
   const eta = liveEtaMins(s, fulfillment);
-  if (fulfillment === 'DINE_IN') return withEta ? `Served at your table in ~${eta} min · No fees` : 'Served at your table · No fees';
-  if (fulfillment === 'SELF_PICKUP') return withEta ? `Ready in ~${eta} min · Pickup at counter` : 'Pickup at counter';
-  const fee = s.deliveryFee > 0 ? `${formatINR(s.deliveryFee)} delivery` : 'Free delivery';
-  const free = s.freeDeliveryAbove > 0 ? ` · FREE above ${formatINR(s.freeDeliveryAbove)}` : '';
-  return withEta ? `${eta} min · ${fee}${free}` : `${fee}${free}`;
+  if (fulfillment === 'DINE_IN') return withEta ? tr('loc.tableFacts', { n: eta }) : tr('loc.tableFactsShort');
+  if (fulfillment === 'SELF_PICKUP') return withEta ? tr('loc.pickupFacts', { n: eta }) : tr('loc.pickupFactsShort');
+  const fee = s.deliveryFee > 0 ? tr('loc.deliveryFee', { amount: formatINR(s.deliveryFee) }) : tr('loc.freeDelivery');
+  const free = s.freeDeliveryAbove > 0 ? tr('loc.freeAbove', { amount: formatINR(s.freeDeliveryAbove) }) : '';
+  return withEta ? tr('loc.deliveryFacts', { n: eta, fee: `${fee}${free}` }) : `${fee}${free}`;
 }
 
 export function LocationSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const c = useColors();
+  const t = useT();
   const authed = useIsAuthed();
   const { data: stores, isLoading } = useStores();
   const activeCode = useActiveStoreCode();
@@ -123,14 +126,14 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
     <Sheet
       visible={visible}
       onClose={onClose}
-      title={fulfillment === 'DELIVERY' ? 'Delivery details' : 'Pick up from'}
-      subtitle="Prices, stock and offers are live for the branch you choose"
+      title={fulfillment === 'DELIVERY' ? t('loc.titleDelivery') : t('loc.titlePickup')}
+      subtitle={t('loc.sub')}
       testID="location-sheet"
     >
       {closerStore ? (
         <View style={{ backgroundColor: c.accentTint, padding: space.sm, borderRadius: radius.md, marginBottom: space.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Txt variant="caption" color={c.accent}>
-            Closer branch found: {closerStore.name} · {closerStore.distanceKm?.toFixed(1)} km
+            {t('loc.closer', { name: closerStore.name, km: closerStore.distanceKm?.toFixed(1) ?? '' })}
           </Txt>
           <Tap
             onPress={() => {
@@ -139,7 +142,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
             }}
           >
             <Txt variant="caption" tone="accent" style={{ fontWeight: 'bold' }}>
-              Switch
+              {t('loc.switch')}
             </Txt>
           </Tap>
         </View>
@@ -148,7 +151,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       {fulfillment === 'DELIVERY' && authed ? (
         <View style={{ gap: space.xs }}>
           <Txt variant="micro" tone="muted">
-            DELIVER TO
+            {t('loc.deliverTo')}
           </Txt>
           {(addresses ?? []).map((a) => {
             const on = addressId ? a.id === addressId : a.isDefault;
@@ -191,7 +194,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
           >
             <Plus size={18} color={c.accent} />
             <Txt variant="bodyStrong" tone="accent">
-              Add or manage addresses
+              {t('loc.manage')}
             </Txt>
           </Tap>
         </View>
@@ -200,12 +203,12 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Txt variant="micro" tone="muted">
-            SANDOS KITCHEN
+            {t('loc.kitchen')}
           </Txt>
           <Tap onPress={() => void findNearest()} disabled={locating} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Navigation size={12} color={c.accent} />
             <Txt variant="caption" tone="accent">
-              {locating ? 'Locating…' : 'Find Nearest Sandos'}
+              {locating ? t('loc.locating') : t('loc.findNearest')}
             </Txt>
           </Tap>
         </View>
@@ -237,7 +240,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                   <Txt variant="bodyStrong">{s.name}</Txt>
                   {s.distanceKm !== undefined && s.distanceKm !== null ? (
                     <Tag
-                      label={`${s.distanceKm.toFixed(1)} km away`}
+                      label={t('loc.kmAway', { km: s.distanceKm.toFixed(1) })}
                       tone={s.isWithinDeliveryRadius ? 'accent' : 'muted'}
                     />
                   ) : null}
@@ -249,18 +252,18 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                   <View style={{ gap: 4 }}>
                     <KitchenPulsePill store={s} fulfillment={fulfillment} compact testID={`kitchen-pulse-${s.code}`} />
                     <Txt variant="caption" tone="muted" tabular numberOfLines={1}>
-                      {storeFacts(s, fulfillment, { withEta: false })}
+                      {storeFacts(s, fulfillment, { withEta: false }, t)}
                     </Txt>
                   </View>
                 ) : (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     <Clock size={12} color={c.inkMuted} />
                     <Txt variant="caption" tone="muted" tabular>
-                      {storeFacts(s, fulfillment)}
+                      {storeFacts(s, fulfillment, {}, t)}
                     </Txt>
                   </View>
                 )}
-                {unavailable ? <Tag label="NOT TAKING ONLINE ORDERS" tone="muted" /> : null}
+                {unavailable ? <Tag label={t('loc.notTaking')} tone="muted" /> : null}
               </View>
               {on ? <Check size={18} color={c.accent} /> : null}
             </Tap>
@@ -268,7 +271,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
         })}
         {cartCount > 0 && cartStore ? (
           <Txt variant="caption" tone="amber">
-            Switching kitchens clears your current cart.
+            {t('loc.clearsCart')}
           </Txt>
         ) : null}
       </View>

@@ -1,8 +1,19 @@
 import type { UpsellItem } from '@/api/types';
+import { tEn, type StringKey, type Tr } from '@/i18n/translate';
+
+/** The server's own tags we can say in the customer's language; any other tag is shown as sent. */
+const UPSELL_TAG_KEYS: Record<string, StringKey> = {
+  'pairs well': 'upsell.pairsWell',
+  'unlocks free delivery': 'upsell.freeDelivery',
+  bestseller: 'upsell.bestseller',
+};
 
 /** The server already sends display-ready tags ("Unlocks Free Delivery", "Pairs Well", "Bestseller"). */
-export function upsellLabel(u: Pick<UpsellItem, 'upsellTag'>): string {
-  return (u.upsellTag ?? '').trim() || 'Pairs Well';
+export function upsellLabel(u: Pick<UpsellItem, 'upsellTag'>, tr: Tr = tEn): string {
+  const tag = (u.upsellTag ?? '').trim();
+  const known = UPSELL_TAG_KEYS[tag.toLowerCase()];
+  if (known) return tr(known);
+  return tag || tr('upsell.pairsWell');
 }
 
 export const unlocksFreeDelivery = (u: Pick<UpsellItem, 'upsellTag'>): boolean =>

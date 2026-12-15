@@ -69,7 +69,7 @@ export function TrackerView({
   const typeKey = orderTypeBadgeKey(order);
   const slot = scheduledSlotLabel(order);
   const prepAt = prepStartLabel(order);
-  const steps = trackerSteps(order.fulfillmentType);
+  const steps = trackerSteps(order.fulfillmentType, t);
   const idx = currentStepIndex(order);
   const done = order.status === 'COMPLETED';
   // Minute clock is enough for the 2-hour support window.
@@ -86,12 +86,12 @@ export function TrackerView({
           <Ban size={20} color={c.danger} />
           <View style={{ flex: 1 }}>
             <Txt variant="subheading" tone="danger">
-              Order cancelled
+              {t('trk.cancelled')}
             </Txt>
             <Txt variant="caption" tone="muted">
               {order.paymentStatus === 'REFUNDED'
-                ? 'Your payment has been refunded to the original method.'
-                : 'Nothing was charged for this order.'}
+                ? t('trk.refunded')
+                : t('trk.notCharged')}
             </Txt>
           </View>
         </View>
@@ -112,7 +112,7 @@ export function TrackerView({
             <View style={[styles.live, { backgroundColor: live ? c.vegTint : c.cardSunken }]} testID="live-indicator">
               <Radio size={12} color={live ? c.veg : c.inkSubtle} />
               <Txt variant="micro" color={live ? c.veg : c.inkSubtle}>
-                {live ? 'LIVE' : 'SYNCING'}
+                {live ? t('trk.live') : t('trk.syncing')}
               </Txt>
             </View>
           </View>
@@ -134,7 +134,7 @@ export function TrackerView({
           ) : null}
           {order.fulfillmentType === 'DINE_IN' && order.tableNumber ? (
             <Txt variant="caption" tone="accent" testID="tracker-table">
-              Serving at Table {order.tableNumber}
+              {t('trk.servingTable', { table: order.tableNumber })}
             </Txt>
           ) : null}
         </Card>
@@ -145,7 +145,7 @@ export function TrackerView({
       {pickup && !cancelled ? (
         <View testID="pickup-token" style={[styles.token, { backgroundColor: c.accent }, elevation(c, 2)]}>
           <Txt variant="micro" color={c.onAccent} style={{ opacity: 0.85 }}>
-            SHOW AT COUNTER
+            {t('trk.showAtCounter')}
           </Txt>
           {/* "#P-0001" pre-order tokens: one line, shrunk to fit a 320 pt screen instead of wrapping. */}
           <Txt
@@ -162,17 +162,17 @@ export function TrackerView({
           </Txt>
           <Txt variant="caption" color={c.onAccent} style={{ opacity: 0.9 }}>
             {order.status === 'READY'
-              ? 'Your order is ready — collect it now'
+              ? t('trk.collectNow')
               : upcoming && slot
                 ? t('tracker.scheduled', { time: slot })
-                : 'We’ll buzz you the moment it’s ready'}
+                : t('trk.buzz')}
           </Txt>
         </View>
       ) : (
         <Card style={styles.metaRow}>
           <View>
             <Txt variant="caption" tone="muted">
-              Token
+              {t('trk.token')}
             </Txt>
             <Txt variant="heading" tabular testID="tracker-token" numberOfLines={1}>
               {formatToken(order.tokenNumber)}
@@ -180,7 +180,7 @@ export function TrackerView({
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Txt variant="caption" tone="muted">
-              GST Invoice
+              {t('trk.gstInvoice')}
             </Txt>
             <Txt variant="bodyStrong" tabular>
               {order.invoiceNumber}
@@ -217,16 +217,16 @@ export function TrackerView({
       {done && order.review ? <MerchantReplyCard review={order.review} /> : null}
 
       {canSelfCancel(order) ? (
-        <Button testID="cancel-order" label="Cancel order" variant="danger" size="md" onPress={onCancel} />
+        <Button testID="cancel-order" label={t('tracker.cancel')} variant="danger" size="md" onPress={onCancel} />
       ) : null}
 
       {canRate(order) ? (
-        <Button testID="rate-order" label="Rate your meal" variant="secondary" size="md" icon={<Star size={16} color={c.accent} />} onPress={onRate} />
+        <Button testID="rate-order" label={t('trk.rateMeal')} variant="secondary" size="md" icon={<Star size={16} color={c.accent} />} onPress={onRate} />
       ) : null}
 
       <Card style={{ gap: space.sm }}>
         <View style={styles.metaRow}>
-          <Txt variant="subheading">Order summary</Txt>
+          <Txt variant="subheading">{t('trk.orderSummary')}</Txt>
           <Txt variant="caption" tone="muted" tabular>
             {formatIstStamp(order.createdAtIst)}
           </Txt>
@@ -245,19 +245,19 @@ export function TrackerView({
           </View>
         ))}
         <View style={styles.metaRow}>
-          <Txt variant="bodyStrong">Paid via {paymentLabel(order)}</Txt>
+          <Txt variant="bodyStrong">{t('trk.paidVia', { method: paymentLabel(order, t) })}</Txt>
           <Txt variant="heading" tabular>
             {formatINR(order.grandTotal)}
           </Txt>
         </View>
         {order.deliveryAddress && !pickup ? (
           <Txt variant="caption" tone="muted">
-            Delivering to {order.deliveryAddress.label}: {order.deliveryAddress.addressLine1}, {order.deliveryAddress.city}
+            {t('trk.deliveringTo', { label: order.deliveryAddress.label, line: order.deliveryAddress.addressLine1, city: order.deliveryAddress.city })}
           </Txt>
         ) : null}
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button
-            label="View receipt"
+            label={t('trk.viewReceipt')}
             variant="ghost"
             size="md"
             icon={<ReceiptText size={16} color={c.accent} />}
@@ -266,7 +266,7 @@ export function TrackerView({
             testID="view-receipt"
           />
           {done || cancelled ? (
-            <Button label="Reorder" variant="secondary" size="md" onPress={onReorder} style={{ flex: 1 }} testID="tracker-reorder" />
+            <Button label={t('trk.reorder')} variant="secondary" size="md" onPress={onReorder} style={{ flex: 1 }} testID="tracker-reorder" />
           ) : null}
         </View>
         {!cancelled ? <GstPdfButton order={order} /> : null}
@@ -277,6 +277,7 @@ export function TrackerView({
 
 export function TrackerScreen({ orderId, live }: { orderId: number; live: boolean }) {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const q = useOrder(orderId, live);
   const cancel = useCancelOrder(orderId);
@@ -295,8 +296,8 @@ export function TrackerScreen({ orderId, live }: { orderId: number; live: boolea
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="tracker-screen">
       <ScreenHeader
-        title={order ? `Order ${formatToken(order.tokenNumber)}` : 'Your order'}
-        subtitle={order ? `GST Invoice ${order.invoiceNumber}` : undefined}
+        title={order ? t('trk.orderTitle', { token: formatToken(order.tokenNumber) }) : t('trk.yourOrder')}
+        subtitle={order ? t('trk.gstInvoiceNo', { number: order.invoiceNumber }) : undefined}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/orders'))}
       />
       <ScrollView
@@ -315,9 +316,9 @@ export function TrackerScreen({ orderId, live }: { orderId: number; live: boolea
         ) : q.isError ? (
           <EmptyState
             icon={<ReceiptText size={28} color={c.accent} />}
-            title="Couldn’t load this order"
-            body={q.error instanceof ApiError ? q.error.detail : 'Pull down to try again.'}
-            actionLabel="Retry"
+            title={t('trk.loadFailed')}
+            body={q.error instanceof ApiError ? q.error.detail : t('common.pullToRetry')}
+            actionLabel={t('common.retry')}
             onAction={() => void q.refetch()}
           />
         ) : (
@@ -334,12 +335,12 @@ export function TrackerScreen({ orderId, live }: { orderId: number; live: boolea
             onSuccess: () => {
               haptics.success();
               setCancelOpen(false);
-              toast('Order cancelled');
+              toast(t('trk.cancelled'));
             },
             onError: (e) => {
               setCancelOpen(false);
               haptics.error();
-              toast(e instanceof ApiError ? e.detail : 'The kitchen has already started — it can’t be cancelled now', 'error');
+              toast(e instanceof ApiError ? e.detail : t('trk.cannotCancel'), 'error');
               void q.refetch();
             },
           })
@@ -357,9 +358,9 @@ export function TrackerScreen({ orderId, live }: { orderId: number; live: boolea
               onSuccess: () => {
                 haptics.success();
                 setRateOpen(false);
-                toast('Thanks! The kitchen team sees every rating', 'success');
+                toast(t('trk.ratingThanks'), 'success');
               },
-              onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not submit rating', 'error'),
+              onError: (e) => toast(e instanceof ApiError ? e.detail : t('trk.ratingFailed'), 'error'),
             })
           }
         />

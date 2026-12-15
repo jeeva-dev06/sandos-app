@@ -25,6 +25,7 @@ import { useT } from '@/i18n';
 import { Map as MapIcon } from 'lucide-react-native';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { Button, Card, EmptyState, ListSkeleton, ScreenHeader, Segmented, Sheet, Tag, Tap, TextField, Txt } from '@/components/ui';
+import { tEn, type Tr } from '@/i18n/translate';
 
 const EMPTY: AddressInput = {
   label: 'Home',
@@ -38,13 +39,13 @@ const EMPTY: AddressInput = {
   isDefault: false,
 };
 
-export function validateAddress(a: AddressInput): Partial<Record<keyof AddressInput, string>> {
+export function validateAddress(a: AddressInput, tr: Tr = tEn): Partial<Record<keyof AddressInput, string>> {
   const e: Partial<Record<keyof AddressInput, string>> = {};
-  if (!a.recipientName.trim()) e.recipientName = 'Who should we hand it to?';
-  if (!PHONE_REGEX.test(a.recipientPhone)) e.recipientPhone = 'Enter a 10-digit mobile number';
-  if (a.addressLine1.trim().length < 4) e.addressLine1 = 'House / flat and street';
-  if (!a.city.trim()) e.city = 'City is required';
-  if (!/^[1-9]\d{5}$/.test(a.pincode)) e.pincode = '6-digit PIN code';
+  if (!a.recipientName.trim()) e.recipientName = tr('addr.err.name');
+  if (!PHONE_REGEX.test(a.recipientPhone)) e.recipientPhone = tr('addr.err.phone');
+  if (a.addressLine1.trim().length < 4) e.addressLine1 = tr('addr.err.line1');
+  if (!a.city.trim()) e.city = tr('addr.err.city');
+  if (!/^[1-9]\d{5}$/.test(a.pincode)) e.pincode = tr('addr.err.pin');
   return e;
 }
 
@@ -68,6 +69,8 @@ export function AddressesScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const menu = useMenu();
   const t = useT();
+  /** Home / Work / Other read in the customer's language; anything the user typed stays as saved. */
+  const labelText = (l: string) => (l === 'Home' || l === 'Work' || l === 'Other' ? t(`addr.label.${l}`) : l);
 
   const open = (a?: Address) => {
     setErrors({});
@@ -91,7 +94,7 @@ export function AddressesScreen() {
 
   const submit = () => {
     if (!editing) return;
-    const errs = validateAddress(editing.form);
+    const errs = validateAddress(editing.form, t);
     setErrors(errs);
     if (Object.keys(errs).length) {
       haptics.error();
@@ -122,38 +125,38 @@ export function AddressesScreen() {
           if (isUnserviceable(zone)) {
             haptics.warn();
             setZoneIssue({ addressId: saved.id, result: zone });
-            toast('Saved — but it’s outside our delivery zone');
+            toast(t('addr.savedOutside'));
           } else {
             haptics.success();
             setZoneIssue((z) => (z?.addressId === saved.id ? null : z));
-            toast('Address saved', 'success');
+            toast(t('addr.saved'), 'success');
           }
         },
-        onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not save address', 'error'),
+        onError: (e) => toast(e instanceof ApiError ? e.detail : t('addr.saveFailed'), 'error'),
       },
     );
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="addresses-screen">
-      <ScreenHeader title="Saved addresses" />
+      <ScreenHeader title={t('profile.addresses')} />
       {!authed ? (
-        <SignInPrompt icon={<MapPin size={28} color={c.accent} />} title="Sign in to save addresses" body="Checkout in seconds with Home, Work & more." reason="addresses" />
+        <SignInPrompt icon={<MapPin size={28} color={c.accent} />} title={t('addr.signIn')} body={t('addr.signInBody')} reason="addresses" />
       ) : q.isLoading ? (
         <ListSkeleton rows={3} height={96} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: insets.bottom + 120 }}>
           {(q.data ?? []).length === 0 ? (
-            <EmptyState icon={<MapPin size={28} color={c.accent} />} title="No saved addresses" body="Add one to get food delivered straight from the kitchen." />
+            <EmptyState icon={<MapPin size={28} color={c.accent} />} title={t('addr.empty')} body={t('addr.emptyBody')} />
           ) : null}
           {(q.data ?? []).map((a) => (
             <Card key={a.id} testID={`address-${a.id}`} style={{ gap: space.xs }}>
               <View style={styles.head}>
                 {addressIcon(a.label, c.accent)}
                 <Txt variant="subheading" style={{ flex: 1 }}>
-                  {a.label}
+                  {labelText(a.label)}
                 </Txt>
-                {a.isDefault ? <Tag label="DEFAULT" tone="veg" /> : null}
+                {a.isDefault ? <Tag label={t('addr.default')} tone="veg" /> : null}
               </View>
               <Txt variant="body">
                 {[a.addressLine1, a.addressLine2, a.landmark].filter(Boolean).join(', ')}
@@ -175,7 +178,7 @@ export function AddressesScreen() {
                 <Tap testID={`edit-address-${a.id}`} onPress={() => open(a)} style={styles.action}>
                   <Pencil size={16} color={c.accent} />
                   <Txt variant="label" tone="accent" style={{ fontSize: 13 }}>
-                    Edit
+                    {t('common.edit')}
                   </Txt>
                 </Tap>
                 {!a.isDefault ? (
@@ -183,20 +186,20 @@ export function AddressesScreen() {
                     onPress={() =>
                       save.mutate(
                         { id: a.id, input: { isDefault: true } },
-                        { onSuccess: () => { setAddressId(a.id); toast(`${a.label} is now your default`); } },
+                        { onSuccess: () => { setAddressId(a.id); toast(t('addr.nowDefault', { label: labelText(a.label) })); } },
                       )
                     }
                     style={styles.action}
                   >
                     <Txt variant="label" style={{ fontSize: 13 }}>
-                      Make default
+                      {t('addr.makeDefault')}
                     </Txt>
                   </Tap>
                 ) : null}
                 <Tap testID={`delete-address-${a.id}`} onPress={() => setConfirmDelete(a)} style={styles.action}>
                   <Trash2 size={16} color={c.danger} />
                   <Txt variant="label" tone="danger" style={{ fontSize: 13 }}>
-                    Delete
+                    {t('common.delete')}
                   </Txt>
                 </Tap>
               </View>
@@ -206,16 +209,16 @@ export function AddressesScreen() {
       )}
       {authed ? (
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.sm, backgroundColor: c.card, borderTopColor: c.hairline }]}>
-          <Button testID="add-address" label="Add new address" icon={<Plus size={18} color={c.onAccent} />} onPress={() => open()} />
+          <Button testID="add-address" label={t('addr.addNew')} icon={<Plus size={18} color={c.onAccent} />} onPress={() => open()} />
         </View>
       ) : null}
 
       <Sheet
         visible={!!editing}
         onClose={() => setEditing(null)}
-        title={editing?.id ? 'Edit address' : 'New address'}
+        title={editing?.id ? t('addr.editTitle') : t('addr.newTitle')}
         testID="address-form"
-        footer={<Button testID="save-address" label="Save address" loading={save.isPending} loadingLabel="Saving…" onPress={submit} />}
+        footer={<Button testID="save-address" label={t('addr.save')} loading={save.isPending} loadingLabel={t('common.saving')} onPress={submit} />}
       >
         {editing ? (
           <>
@@ -223,9 +226,9 @@ export function AddressesScreen() {
               value={editing.form.label}
               onChange={(v) => set('label', v)}
               options={[
-                { value: 'Home', label: 'Home' },
-                { value: 'Work', label: 'Work' },
-                { value: 'Other', label: 'Other' },
+                { value: 'Home', label: t('addr.label.Home') },
+                { value: 'Work', label: t('addr.label.Work') },
+                { value: 'Other', label: t('addr.label.Other') },
               ]}
             />
             <GpsButton
@@ -288,25 +291,25 @@ export function AddressesScreen() {
             {editing.form.lat != null && editing.form.lng != null ? (
               <PinCard storeCode={storeCode} lat={editing.form.lat} lng={editing.form.lng} pincode={editing.form.pincode} accuracy={accuracy} />
             ) : null}
-            <TextField label="Recipient name" value={editing.form.recipientName} onChangeText={(t) => set('recipientName', t)} error={errors.recipientName} />
+            <TextField label={t('extras.recipientName')} value={editing.form.recipientName} onChangeText={(t) => set('recipientName', t)} error={errors.recipientName} />
             <TextField
-              label="Recipient phone"
+              label={t('addr.recipientPhone')}
               value={editing.form.recipientPhone}
               onChangeText={(t) => set('recipientPhone', t.replace(/\D/g, '').slice(0, 10))}
               keyboardType="number-pad"
               error={errors.recipientPhone}
               prefix={<Txt variant="bodyStrong" tone="muted">+91</Txt>}
             />
-            <TextField label="House / flat, street" value={editing.form.addressLine1} onChangeText={(t) => set('addressLine1', t)} error={errors.addressLine1} />
-            <TextField label="Area (optional)" value={editing.form.addressLine2 ?? ''} onChangeText={(t) => set('addressLine2', t)} />
-            <TextField label="Landmark (optional)" value={editing.form.landmark ?? ''} onChangeText={(t) => set('landmark', t)} />
+            <TextField label={t('addr.line1')} value={editing.form.addressLine1} onChangeText={(t) => set('addressLine1', t)} error={errors.addressLine1} />
+            <TextField label={t('addr.line2')} value={editing.form.addressLine2 ?? ''} onChangeText={(t) => set('addressLine2', t)} />
+            <TextField label={t('addr.landmark')} value={editing.form.landmark ?? ''} onChangeText={(t) => set('landmark', t)} />
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <View style={{ flex: 1 }}>
-                <TextField label="City" value={editing.form.city} onChangeText={(t) => set('city', t)} error={errors.city} />
+                <TextField label={t('addr.city')} value={editing.form.city} onChangeText={(t) => set('city', t)} error={errors.city} />
               </View>
               <View style={{ flex: 1 }}>
                 <TextField
-                  label="PIN code"
+                  label={t('addr.pin')}
                   value={editing.form.pincode}
                   onChangeText={(t) => set('pincode', t.replace(/\D/g, '').slice(0, 6))}
                   keyboardType="number-pad"
@@ -317,7 +320,7 @@ export function AddressesScreen() {
             <GatePhoto url={editing.form.gatePhotoUrl} onChange={(u) => set('gatePhotoUrl', u)} />
             <View style={[styles.defaultRow, { borderColor: c.hairline, backgroundColor: c.card }]}>
               <Txt variant="bodyStrong" style={{ flex: 1 }}>
-                Set as default
+                {t('addr.setDefault')}
               </Txt>
               <Switch value={editing.form.isDefault} onValueChange={(v) => set('isDefault', v)} trackColor={{ true: c.accent, false: c.hairline }} thumbColor={c.card} />
             </View>
@@ -328,14 +331,14 @@ export function AddressesScreen() {
       <Sheet
         visible={!!confirmDelete}
         onClose={() => setConfirmDelete(null)}
-        title="Delete this address?"
-        subtitle={confirmDelete ? `${confirmDelete.label} · ${confirmDelete.addressLine1}` : undefined}
+        title={t('addr.deleteTitle')}
+        subtitle={confirmDelete ? `${labelText(confirmDelete.label)} · ${confirmDelete.addressLine1}` : undefined}
         footer={
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button label="Keep" variant="ghost" style={{ flex: 1 }} onPress={() => setConfirmDelete(null)} />
+            <Button label={t('common.keep')} variant="ghost" style={{ flex: 1 }} onPress={() => setConfirmDelete(null)} />
             <Button
               testID="confirm-delete-address"
-              label="Delete"
+              label={t('common.delete')}
               variant="danger"
               style={{ flex: 1 }}
               loading={remove.isPending}
@@ -344,9 +347,9 @@ export function AddressesScreen() {
                 remove.mutate(confirmDelete.id, {
                   onSuccess: () => {
                     setConfirmDelete(null);
-                    toast('Address deleted');
+                    toast(t('addr.deleted'));
                   },
-                  onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not delete', 'error'),
+                  onError: (e) => toast(e instanceof ApiError ? e.detail : t('addr.deleteFailed'), 'error'),
                 })
               }
             />
@@ -354,7 +357,7 @@ export function AddressesScreen() {
         }
       >
         <Txt variant="body" tone="muted">
-          You can always add it again later.
+          {t('addr.deleteBody')}
         </Txt>
       </Sheet>
     </View>

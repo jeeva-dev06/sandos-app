@@ -11,7 +11,7 @@ import { useT } from '@/i18n';
 export function SavingsCard({ quote }: { quote: QuoteResponse }) {
   const c = useColors();
   const t = useT();
-  const msg = directSavingsMessage(quote);
+  const msg = directSavingsMessage(quote, t);
   const discounts = totalSavings(quote);
   if (!msg && discounts <= 0) return null;
   return (
@@ -27,7 +27,7 @@ export function SavingsCard({ quote }: { quote: QuoteResponse }) {
         ) : null}
         {discounts > 0 ? (
           <Txt variant="caption" color={c.veg} tabular>
-            Plus {formatINR(discounts)} in combo, promo & rewards savings on this order
+            {t('savings.plus', { amount: formatINR(discounts) })}
           </Txt>
         ) : null}
         <Txt variant="caption" color={c.veg} testID="direct-savings-note">

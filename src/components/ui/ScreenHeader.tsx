@@ -7,6 +7,7 @@ import { useColors } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
 import { Tap } from './Tap';
 import { Txt } from './Txt';
+import { useT } from '@/i18n';
 
 export function goBack(): void {
   if (router.canGoBack()) router.back();
@@ -27,6 +28,7 @@ export function ScreenHeader({
   safeTop?: boolean;
 }) {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -35,7 +37,7 @@ export function ScreenHeader({
         { paddingTop: (safeTop ? insets.top : 0) + space.xs, backgroundColor: c.canvas, borderBottomColor: c.hairline },
       ]}
     >
-      <Tap onPress={onBack} accessibilityLabel="Go back" style={[styles.back, { backgroundColor: c.card, borderColor: c.hairline }]}>
+      <Tap onPress={onBack} accessibilityLabel={t('common.goBack')} style={[styles.back, { backgroundColor: c.card, borderColor: c.hairline }]}>
         <ArrowLeft size={20} color={c.ink} />
       </Tap>
       <View style={{ flex: 1 }}>

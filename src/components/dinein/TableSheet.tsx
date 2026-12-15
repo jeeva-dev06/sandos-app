@@ -9,6 +9,7 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Sheet, TextField, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 type CameraViewProps = {
   style?: object;
@@ -43,6 +44,7 @@ export function TableSheet({
   onConfirmed: (table: string) => void;
 }) {
   const c = useColors();
+  const tr = useT();
   const current = usePrefs((s) => s.tableNumber);
   const [mode, setMode] = useState<Mode>('idle');
   const [typed, setTyped] = useState(current ?? '');
@@ -61,7 +63,7 @@ export function TableSheet({
   const confirm = (table: string) => {
     haptics.success();
     onConfirmed(table);
-    toast(`Table ${table} — order from your seat`, 'success');
+    toast(tr('table.toast', { table }), 'success');
   };
 
   const startScan = async () => {
@@ -80,7 +82,7 @@ export function TableSheet({
 
   const onScanned = ({ data }: { data: string }) => {
     if (handled.current) return;
-    const res = parseTableQr(data, storeCode);
+    const res = parseTableQr(data, storeCode, tr);
     if (res.ok) {
       handled.current = true;
       setMode('idle');
@@ -94,7 +96,7 @@ export function TableSheet({
     const t = normaliseTable(typed);
     if (!t) {
       haptics.warn();
-      setError('Enter the number printed on your table, e.g. 12');
+      setError(tr('table.enterHint'));
       return;
     }
     confirm(t);
@@ -103,7 +105,7 @@ export function TableSheet({
   const Cam = cam?.CameraView;
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Dine-In" subtitle="₹0 delivery & packaging — served at your table" testID="table-sheet">
+    <Sheet visible={visible} onClose={onClose} title={tr('mode.dineIn')} subtitle={tr('table.sheetSub')} testID="table-sheet">
       {mode === 'scanning' && Cam ? (
         <View style={[styles.camera, { borderColor: c.accent }]}>
           <Cam
@@ -118,7 +120,7 @@ export function TableSheet({
       ) : (
         <Button
           testID="scan-table"
-          label="Scan Table QR"
+          label={tr('table.scan')}
           variant="secondary"
           icon={<QrCode size={18} color={c.accent} />}
           onPress={() => void startScan()}
@@ -128,18 +130,18 @@ export function TableSheet({
         <View style={styles.note}>
           <Camera size={14} color={c.amber} />
           <Txt variant="caption" tone="amber" style={{ flex: 1 }}>
-            Camera access is off — enter the table number below instead.
+            {tr('table.cameraOff')}
           </Txt>
         </View>
       ) : null}
       {mode === 'unavailable' ? (
         <Txt variant="caption" tone="muted" testID="scan-unavailable">
-          Scanning isn’t available here — type the table number printed on your table.
+          {tr('table.scanUnavailable')}
         </Txt>
       ) : null}
       <TextField
         testID="table-input"
-        label="Or enter table #"
+        label={tr('table.orEnter')}
         prefix={<Hash size={16} color={c.inkMuted} />}
         value={typed}
         onChangeText={(v) => {
@@ -153,7 +155,7 @@ export function TableSheet({
         onSubmitEditing={submitTyped}
         error={error}
       />
-      <Button testID="table-confirm" label="Order to this table" onPress={submitTyped} />
+      <Button testID="table-confirm" label={tr('table.confirm')} onPress={submitTyped} />
     </Sheet>
   );
 }

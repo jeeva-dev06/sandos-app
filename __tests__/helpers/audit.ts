@@ -89,7 +89,7 @@ export function brokenText(): string[] {
  * Presses every pressable (and flips every switch) that was on screen when the audit began, re-reading the
  * tree before each press because a press can open a sheet or change the list. Returns what failed.
  */
-export async function pressEverything(max = 80): Promise<{ pressed: number; failures: string[] }> {
+export async function pressEverything(max = 80, afterEach?: () => void): Promise<{ pressed: number; failures: string[] }> {
   const failures: string[] = [];
   const total = Math.min(pressables().length, max);
   let pressed = 0;
@@ -104,6 +104,7 @@ export async function pressEverything(max = 80): Promise<{ pressed: number; fail
         await flush();
       });
       pressed += 1;
+      afterEach?.();
     } catch (e) {
       failures.push(`${name}: ${(e as Error).message.split('\n')[0]}`);
     }
@@ -121,4 +122,49 @@ export async function pressEverything(max = 80): Promise<{ pressed: number; fail
     }
   }
   return { pressed, failures };
+}
+
+/**
+ * Words that stay in Latin script in the Tamil UI: brand, payment rails, tax and unit abbreviations.
+ * Anything else made of three or more Latin letters on a Tamil screen is English that was never translated.
+ */
+const LATIN_OK = [
+  'Sandos', 'Sando', 'UPI', 'GSTIN', 'CGST', 'SGST', 'GST', 'FSSAI', 'OTP', 'KOT', 'PIN', 'App Store', 'Play Store',
+  'Razorpay', 'WhatsApp', 'Google', 'Apple', 'INR', 'COD', 'SND', 'ANN', 'HAPPY', 'APPFIRST', 'FLAT', 'Wi-Fi', 'GPS',
+  'GPay', 'PhonePe', 'Paytm', 'PDF', 'BBQ', 'QR', 'SAC', 'PAN', 'SANDOS', 'kcal',
+  // The word a customer types to confirm account deletion; the server checks it verbatim.
+  'DELETE',
+];
+
+/** Dates and times stay in English format on both platforms ("Thu 17 Dec, 12:30 PM"), like Android's Locale.ENGLISH. */
+const DATE_TOKENS = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\d{1,2}:\d{2}\s?(?:AM|PM)|\b(?:AM|PM)\b/g;
+
+/** Every visible text (and input placeholder) on screen, once each. */
+export function visibleTexts(): string[] {
+  const out = new Set<string>();
+  for (const n of screen.container.queryAll((x) => x.type === 'Text')) {
+    const text = textsUnder(n).join('').trim();
+    if (text) out.add(text);
+  }
+  for (const n of screen.container.queryAll((x) => x.type === 'TextInput')) {
+    const p = n.props.placeholder;
+    if (typeof p === 'string' && p.trim()) out.add(p.trim());
+  }
+  return [...out];
+}
+
+/** Whether `text` still holds English once data, Latin brand words, dates and codes are set aside. */
+export function isEnglish(text: string, data: readonly string[] = []): boolean {
+  const keep = [...data, ...LATIN_OK].filter(Boolean).sort((a, b) => b.length - a.length);
+  let rest = text;
+  for (const k of keep) rest = rest.split(k).join(' ');
+  rest = rest.replace(DATE_TOKENS, ' ');
+  // Codes and ids (S-001, #P-0042, ABCD12, APPFIRST, rzp_...) and URLs are not prose.
+  rest = rest.replace(/https?:\/\/\S+|[\w.-]+@[\w.-]+|\b[A-Z0-9]+(?:[-_/][A-Z0-9]+)+\b|\b[A-Z]{2,}\d+\b/g, ' ');
+  return /[A-Za-z]{3,}/.test(rest);
+}
+
+/** Text still in English on a Tamil screen, ignoring `data` (dish names, people, addresses, codes from the server). */
+export function englishLeaks(data: readonly string[] = []): string[] {
+  return visibleTexts().filter((text) => isEnglish(text, data));
 }

@@ -6,6 +6,7 @@ import { kitchenPulse } from '@/domain/kitchen';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 /**
  * Live KDS honesty: a soft breathing dot + "Kitchen Fast · ~18 mins".
@@ -23,7 +24,8 @@ export function KitchenPulsePill({
   testID?: string;
 }) {
   const c = useColors();
-  const pulse = kitchenPulse(store, fulfillment);
+  const t = useT();
+  const pulse = kitchenPulse(store, fulfillment, t);
   const halo = useSharedValue(0.35);
   useEffect(() => {
     halo.value = withRepeat(withSequence(withTiming(0.9, { duration: 900 }), withTiming(0.35, { duration: 900 })), -1, false);
@@ -37,7 +39,7 @@ export function KitchenPulsePill({
     <View
       testID={testID}
       accessibilityRole="text"
-      accessibilityLabel={`Live kitchen status: ${pulse.label}`}
+      accessibilityLabel={t('pulse.a11y', { label: pulse.label })}
       style={[styles.pill, { backgroundColor: bg }, compact ? styles.compact : null]}
     >
       <View style={styles.dotWrap}>

@@ -4,13 +4,14 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { Check, Sparkles } from 'lucide-react-native';
 import type { Category, MenuItem } from '@/api/types';
 import { availabilityOf, isOrderable } from '@/domain/availability';
-import { comboProgress, comboSlots, type ComboSelection, type ComboSlot } from '@/domain/combo';
+import { comboProgress, comboSlots, slotLabel, type ComboSelection, type ComboSlot } from '@/domain/combo';
 import type { CartLineDraft } from '@/domain/cart';
 import { effectivePrice } from '@/domain/pricing';
 import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { motion, radius, space } from '@/theme/tokens';
 import { Button, DishImage, Sheet, Tap, Txt, VegMark } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function buildComboDraft(slots: ComboSlot[], selection: ComboSelection): CartLineDraft | null {
   const progress = comboProgress(slots, selection);
@@ -45,10 +46,11 @@ export function ComboBuilderSheet({
   onAdd: (draft: CartLineDraft) => void;
 }) {
   const c = useColors();
+  const t = useT();
   const slots = useMemo(() => comboSlots(categories), [categories]);
   const catById = useMemo(() => new Map(categories.map((x) => [x.id, x])), [categories]);
   const [selection, setSelection] = useState<ComboSelection>({});
-  const progress = comboProgress(slots, selection);
+  const progress = comboProgress(slots, selection, t);
   const width = useSharedValue(0);
 
   useEffect(() => {
@@ -65,13 +67,13 @@ export function ComboBuilderSheet({
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Build your combo"
-      subtitle="1 Main · 1 Side · 1 Beverage — save up to ₹65"
+      title={t('combo.title')}
+      subtitle={t('combo.sub')}
       testID="combo-sheet"
       footer={
         <Button
           testID="combo-add"
-          label={progress.complete ? `Add Combo · ${formatINR(progress.itemsTotal - progress.discount)}` : 'Complete your combo'}
+          label={progress.complete ? t('combo.addTotal', { amount: formatINR(progress.itemsTotal - progress.discount) }) : t('combo.complete')}
           disabled={!progress.complete}
           onPress={() => {
             const draft = buildComboDraft(slots, selection);
@@ -100,12 +102,12 @@ export function ComboBuilderSheet({
         return (
           <View key={slot.key} style={{ gap: space.xs }}>
             <Txt variant="subheading">
-              {idx + 1}. Pick a {slot.label}
+              {t('combo.pickA', { n: idx + 1, slot: slotLabel(slot, t) })}
               {chosen ? <Txt variant="caption" tone="veg">{`   ✓ ${chosen.name}`}</Txt> : null}
             </Txt>
             {options.length === 0 ? (
               <Txt variant="caption" tone="muted">
-                Nothing available in this section right now.
+                {t('combo.none')}
               </Txt>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>

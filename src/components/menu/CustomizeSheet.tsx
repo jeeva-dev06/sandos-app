@@ -9,7 +9,7 @@ import { macroLine, passportConflicts, portionLine, spiceDefaultOption } from '@
 import { useIsAuthed } from '@/hooks/useAccount';
 import { useActiveStoreCode } from '@/hooks/useCatalog';
 import { useSaveCreation } from '@/hooks/useFlagship';
-import { useLocalised, useT } from '@/i18n';
+import { useLocalised, useT, type StringKey, type Tr } from '@/i18n';
 import { resolveMediaUrl } from '@/lib/media';
 import { getBaseUrl } from '@/config/serverUrl';
 import { usePassport } from '@/store/passport';
@@ -21,6 +21,11 @@ import { radius, space } from '@/theme/tokens';
 import { Button, Chip, Divider, DishImage, Sheet, Tap, TextField, Txt, VegMark } from '@/components/ui';
 
 export const KOT_PRESETS = ['For Mom', 'Less Spicy', 'No Onion', 'Extra Hot', 'For Kids'] as const;
+
+/** A KOT tag as the customer reads it: presets in the active language, anything typed exactly as typed. The kitchen ticket always gets the stored value. */
+export function kotLabel(tag: string, tr: Tr): string {
+  return (KOT_PRESETS as readonly string[]).includes(tag) ? tr(`kot.${tag}` as StringKey) : tag;
+}
 
 export interface CustomizeSheetProps {
   item: MenuItem | null;
@@ -112,7 +117,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
   const soldOut = remaining <= 0;
   const conflicts = passportConflicts(item, passportTags);
   const portion = portionLine(item);
-  const macros = macroLine(item);
+  const macros = macroLine(item, t);
 
   const confirm = () => {
     const itemTag = normaliseTag(tag);
@@ -126,8 +131,8 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
           itemTag: itemTag ? itemTag.slice(0, 80) : null,
         },
         {
-          onSuccess: (created) => toast(created ? t('menu.savedUsual') : 'My Usual isn’t available on this kitchen yet', created ? 'success' : 'neutral'),
-          onError: () => toast('Couldn’t save to My Usual', 'error'),
+          onSuccess: (created) => toast(created ? t('menu.savedUsual') : t('cz.usualUnavailable'), created ? 'success' : 'neutral'),
+          onError: () => toast(t('cz.usualFailed'), 'error'),
         },
       );
     }
@@ -151,9 +156,9 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
 
   const cta = soldOut
     ? remaining === 0 && itemCap(item) === 0
-      ? 'Sold out'
-      : 'Kitchen limit reached'
-    : `ADD ITEM · ${formatINR(total)}`;
+      ? t('cz.soldOut')
+      : t('cz.limit')
+    : t('cz.addItem', { amount: formatINR(total) });
 
   return (
     <Sheet
@@ -163,14 +168,14 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
       footer={
         <View style={styles.footer}>
           <View style={[styles.qty, { borderColor: c.hairline, backgroundColor: c.canvas }]}>
-            <Tap accessibilityLabel="Decrease quantity" onPress={() => setQty((q) => Math.max(1, q - 1))} style={styles.qtyBtn}>
+            <Tap accessibilityLabel={t('cz.dec')} onPress={() => setQty((q) => Math.max(1, q - 1))} style={styles.qtyBtn}>
               <Minus size={16} color={c.accent} strokeWidth={2.6} />
             </Tap>
             <Txt variant="label" tabular testID="customize-qty">
               {qty}
             </Txt>
             <Tap
-              accessibilityLabel="Increase quantity"
+              accessibilityLabel={t('cz.inc')}
               onPress={() => setQty((q) => Math.min(Math.max(1, remaining), q + 1))}
               style={[styles.qtyBtn, { opacity: qty < remaining ? 1 : 0.4 }]}
             >
@@ -193,7 +198,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <VegMark isVeg={item.isVeg} />
             <Txt variant="caption" tone="muted">
-              {item.prepTimeMins} min prep
+              {t('cz.prep', { n: item.prepTimeMins })}
             </Txt>
           </View>
           <Txt variant="heading">{L.name(item)}</Txt>
@@ -219,7 +224,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
       <DishPhotos urls={item.verifiedPhotos} />
       {remaining > 0 && remaining <= 5 ? (
         <Txt variant="caption" tone="amber">
-          Only {remaining} more can be added — live kitchen stock
+          {t('cz.onlyMore', { n: remaining })}
         </Txt>
       ) : null}
 
@@ -231,7 +236,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
             <View style={styles.groupHead}>
               <Txt variant="subheading">{g.name}</Txt>
               <Txt variant="caption" tone={g.isRequired ? 'accent' : 'subtle'}>
-                {g.isRequired ? 'Required' : radio ? 'Optional' : `Up to ${g.maxSelect || g.options.length}`}
+                {g.isRequired ? t('cz.required') : radio ? t('cz.optional') : t('cz.upTo', { n: g.maxSelect || g.options.length })}
               </Txt>
             </View>
             {g.options.map((o) => {
@@ -250,7 +255,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
                 >
                   <Txt variant="body" style={{ flex: 1 }}>
                     {o.name}
-                    {!o.isAvailable ? '  · Unavailable' : ''}
+                    {!o.isAvailable ? t('cz.unavailable') : ''}
                   </Txt>
                   {o.priceDelta ? (
                     <Txt variant="body" tone="muted" tabular>
@@ -276,21 +281,21 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
         <View style={styles.groupHead}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <TagIcon size={16} color={c.accent} />
-            <Txt variant="subheading">Tag this item</Txt>
+            <Txt variant="subheading">{t('cz.tagTitle')}</Txt>
           </View>
           <Txt variant="caption" tone="subtle">
-            Printed on the kitchen ticket
+            {t('cz.tagSub')}
           </Txt>
         </View>
         <View style={styles.presets}>
           {KOT_PRESETS.map((p) => (
-            <Chip key={p} label={p} selected={tag === p} onPress={() => setTag(tag === p ? '' : p)} testID={`kot-${p}`} />
+            <Chip key={p} label={kotLabel(p, t)} selected={tag === p} onPress={() => setTag(tag === p ? '' : p)} testID={`kot-${p}`} />
           ))}
         </View>
         <Divider dashed />
         <TextField
           testID="kot-input"
-          placeholder="Or write your own (e.g. “Dad’s — no cheese”)"
+          placeholder={t('cz.tagPlaceholder')}
           value={tag}
           onChangeText={(t) => setTag(t.slice(0, 40))}
           maxLength={40}
@@ -311,7 +316,7 @@ export function CustomizeSheet({ item, onClose, onConfirm }: CustomizeSheetProps
           <View style={{ flex: 1 }}>
             <Txt variant="subheading">{t('menu.saveUsual')}</Txt>
             <Txt variant="caption" tone="muted">
-              One tap from Home, exactly like this
+              {t('cz.usualSub')}
             </Txt>
           </View>
           <View style={[styles.switch, { backgroundColor: saveUsual ? c.accent : c.cardSunken }]}>

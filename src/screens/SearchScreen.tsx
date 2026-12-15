@@ -17,9 +17,11 @@ import { CustomizeSheet } from '@/components/menu/CustomizeSheet';
 import { DishCard } from '@/components/menu/DishCard';
 import { CartPillBar } from '@/components/cart/CartPillBar';
 import { Chip, EmptyState, goBack, Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function SearchScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const menu = useMenu();
   const istHour = useIstHour();
@@ -77,7 +79,7 @@ export function SearchScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }} testID="search-screen">
       <View style={styles.bar}>
-        <Tap onPress={goBack} accessibilityLabel="Go back" style={styles.back}>
+        <Tap onPress={goBack} accessibilityLabel={t('common.goBack')} style={styles.back}>
           <ArrowLeft size={22} color={c.ink} />
         </Tap>
         <View style={[styles.field, { backgroundColor: c.card, borderColor: c.accent }]}>
@@ -87,14 +89,14 @@ export function SearchScreen() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder="Search dishes, drinks, combos"
+            placeholder={t('search.placeholder')}
             placeholderTextColor={c.inkSubtle}
             selectionColor={c.accent}
             returnKeyType="search"
             style={[styles.input, { color: c.ink }]}
           />
           {query ? (
-            <Tap onPress={() => setQuery('')} accessibilityLabel="Clear search" style={styles.clear}>
+            <Tap onPress={() => setQuery('')} accessibilityLabel={t('search.clear')} style={styles.clear}>
               <X size={16} color={c.inkMuted} />
             </Tap>
           ) : null}
@@ -104,7 +106,7 @@ export function SearchScreen() {
             hitSlop={6}
             onPress={() => void onMic()}
             accessibilityRole="button"
-            accessibilityLabel={listening ? 'Stop voice search' : 'Search by voice'}
+            accessibilityLabel={listening ? t('search.voiceStop') : t('search.voiceStart')}
             accessibilityState={{ busy: listening }}
             style={[styles.mic, { backgroundColor: listening ? c.accent : c.accentTint }]}
           >
@@ -114,14 +116,14 @@ export function SearchScreen() {
       </View>
       {listening || voiceHint ? (
         <Txt variant="caption" tone={listening ? 'accent' : 'muted'} style={styles.voiceNote} testID="voice-hint">
-          {listening ? 'Listening… say a dish, like “paneer sando”' : voiceHint}
+          {listening ? t('search.listening') : voiceHint}
         </Txt>
       ) : null}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: 140 }}>
         {!query ? (
           <View style={{ gap: space.sm, paddingTop: space.md }}>
             <Txt variant="micro" tone="muted">
-              POPULAR RIGHT NOW
+              {t('search.popular')}
             </Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
               {suggestions.map((s) => (
@@ -133,7 +135,7 @@ export function SearchScreen() {
             </View>
           </View>
         ) : results.length === 0 ? (
-          <EmptyState icon={<SearchX size={28} color={c.accent} />} title={`No matches for “${query}”`} body="Try a shorter word or a category name." />
+          <EmptyState icon={<SearchX size={28} color={c.accent} />} title={t('search.noMatch', { query })} body={t('search.noMatchBody')} />
         ) : (
           results.map((item) => (
             <DishCard

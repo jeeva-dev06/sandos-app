@@ -1,5 +1,6 @@
 import type { Category, MenuItem } from '@/api/types';
 import { formatHour, isWithinHours } from './time';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export const LOW_STOCK_THRESHOLD = 5;
 
@@ -17,6 +18,7 @@ export function availabilityOf(
   item: MenuItem,
   category: Category | undefined,
   istHour: number,
+  tr: Tr = tEn,
 ): Availability {
   if (!item.isAvailable || item.stockCount === 0) return { kind: 'soldOut' };
 
@@ -27,7 +29,7 @@ export function availabilityOf(
   for (const w of windows) {
     if (!isWithinHours(w.from, w.to, istHour)) {
       const fromHour = w.from as number;
-      return { kind: 'later', fromHour, label: `Available at ${formatHour(fromHour)}` };
+      return { kind: 'later', fromHour, label: tr('avail.at', { time: formatHour(fromHour) }) };
     }
   }
 
@@ -39,12 +41,12 @@ export function availabilityOf(
 
 export const isOrderable = (a: Availability): boolean => a.kind === 'available' || a.kind === 'low';
 
-export function stockLabel(a: Availability): string | null {
+export function stockLabel(a: Availability, tr: Tr = tEn): string | null {
   switch (a.kind) {
     case 'low':
-      return `Only ${a.left} left`;
+      return tr('avail.onlyLeft', { n: a.left });
     case 'soldOut':
-      return 'Sold Out';
+      return tr('avail.soldOut');
     case 'later':
       return a.label;
     default:

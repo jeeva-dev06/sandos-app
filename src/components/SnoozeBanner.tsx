@@ -4,6 +4,7 @@ import { Clock } from 'lucide-react-native';
 import { useTheme } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
 import { Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function SnoozeBanner({
   onlineOrdersPausedUntil,
@@ -17,6 +18,7 @@ export function SnoozeBanner({
   onSchedule?: (timeIso: string) => void;
 }) {
   const { colors } = useTheme();
+  const t = useT();
   const [timeLeft, setTimeLeft] = useState<{ mins: number; secs: number } | null>(null);
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export function SnoozeBanner({
         <Clock size={20} color={colors.amber} />
         <View style={{ flex: 1 }}>
           <Txt variant="bodyStrong" color={colors.ink}>
-            Kitchen taking a brief breather · Reopens at {reopenTimeStr} ({formattedTime})
+            {t('snooze.title', { time: reopenTimeStr, left: formattedTime })}
           </Txt>
           {onlinePauseReason ? (
             <Txt variant="caption" tone="muted" style={{ marginTop: 2 }}>
@@ -85,7 +87,7 @@ export function SnoozeBanner({
           style={[styles.scheduleBtn, { backgroundColor: colors.amber }]}
         >
           <Txt variant="caption" color="#FFFFFF" style={{ fontWeight: '600' }}>
-            Schedule for After {reopenTimeStr}
+            {t('snooze.schedule', { time: reopenTimeStr })}
           </Txt>
         </TouchableOpacity>
       ) : null}

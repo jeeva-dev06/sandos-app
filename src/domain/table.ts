@@ -1,4 +1,5 @@
 import { TABLE_NUMBER_REGEX } from '@/api/types';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export type TableScan = { ok: true; table: string; storeCode: string | null } | { ok: false; reason: string };
 
@@ -12,9 +13,9 @@ export function normaliseTable(input: string): string | null {
  * Reads a table QR. Accepted: "https://<host>/t/ANN/12", "sandos://table?store=ANN&table=12",
  * or a bare table number. A QR for another branch is refused.
  */
-export function parseTableQr(data: string, activeStoreCode: string | null): TableScan {
+export function parseTableQr(data: string, activeStoreCode: string | null, tr: Tr = tEn): TableScan {
   const raw = (data ?? '').trim();
-  if (!raw) return { ok: false, reason: 'That QR code is empty' };
+  if (!raw) return { ok: false, reason: tr('table.qrEmpty') };
   let store: string | null = null;
   let table: string | null = null;
 
@@ -35,10 +36,10 @@ export function parseTableQr(data: string, activeStoreCode: string | null): Tabl
   }
 
   const t = table ? normaliseTable(table) : null;
-  if (!t) return { ok: false, reason: 'That isn’t a Sandos table QR' };
+  if (!t) return { ok: false, reason: tr('table.qrNotSandos') };
   const s = store ? store.toUpperCase() : null;
   if (s && activeStoreCode && s !== activeStoreCode.toUpperCase()) {
-    return { ok: false, reason: 'This table belongs to another Sandos kitchen — switch branch first' };
+    return { ok: false, reason: tr('table.qrOtherKitchen') };
   }
   return { ok: true, table: t, storeCode: s };
 }

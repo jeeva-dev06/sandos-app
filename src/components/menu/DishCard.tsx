@@ -26,7 +26,7 @@ export interface DishCardProps {
   onDecrementLine: (key: string) => void;
 }
 
-const SPICE_LABEL = { MILD: 'Mild', MEDIUM: 'Medium spicy', SPICY: 'Spicy' } as const;
+const SPICE_LABEL = { MILD: 'spice.MILD', MEDIUM: 'spice.MEDIUM', SPICY: 'spice.SPICY' } as const;
 
 function DishCardBase({
   item,
@@ -46,9 +46,9 @@ function DishCardBase({
   const description = L.description(item);
   const lines = useCart((s) => s.lines);
   const qty = quantityOfItem(lines, item.id);
-  const avail = availabilityOf(item, category, istHour);
+  const avail = availabilityOf(item, category, istHour, t);
   const orderable = isOrderable(avail);
-  const label = stockLabel(avail);
+  const label = stockLabel(avail, t);
   const customizable = item.modifierGroups.length > 0;
   const plainLines = lines.filter((l) => !l.isCombo && l.menuItemId === item.id);
   const lastLine = plainLines[plainLines.length - 1];
@@ -62,7 +62,7 @@ function DishCardBase({
         {onToggleFavorite ? (
           <Tap
             testID={`fav-${item.id}`}
-            accessibilityLabel={isFavorite ? `Remove ${item.name} from favourites` : `Save ${item.name} to favourites`}
+            accessibilityLabel={t(isFavorite ? 'fav.removeA11y' : 'fav.saveA11y', { name: item.name })}
             accessibilityState={{ selected: !!isFavorite }}
             onPress={() => onToggleFavorite(item)}
             hitSlop={10}
@@ -82,7 +82,7 @@ function DishCardBase({
             <View style={[styles.spice, { backgroundColor: c.dangerTint }]}>
               <Flame size={11} color={c.danger} />
               <Txt variant="micro" color={c.danger} style={{ letterSpacing: 0.3 }}>
-                {SPICE_LABEL[item.spiceLevel].toUpperCase()}
+                {t(SPICE_LABEL[item.spiceLevel]).toUpperCase()}
               </Txt>
             </View>
           ) : null}
@@ -98,7 +98,7 @@ function DishCardBase({
                 {formatINR(item.price)}
               </Price>
               <Txt variant="caption" tone="veg" tabular>
-                {item.discountPercent}% OFF
+                {t('menu.percentOff', { n: item.discountPercent ?? 0 })}
               </Txt>
             </>
           ) : null}
@@ -120,8 +120,8 @@ function DishCardBase({
             name={item.name}
             quantity={qty}
             disabled={!orderable}
-            disabledLabel={avail.kind === 'later' ? 'LATER' : 'SOLD OUT'}
-            hint={customizable ? 'Customisable' : undefined}
+            disabledLabel={avail.kind === 'later' ? t('menu.later') : t('menu.soldOut')}
+            hint={customizable ? t('menu.customisable') : undefined}
             canIncrement={canIncrement}
             onAdd={() => (customizable ? onCustomize(item) : onQuickAdd(item))}
             onIncrement={() => {

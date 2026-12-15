@@ -138,7 +138,7 @@ export function HomeScreen() {
 
   const liveStore = useActiveStore();
   const store = liveStore ?? menu.store;
-  const pulse = kitchenPulse(store, fulfillment);
+  const pulse = kitchenPulse(store, fulfillment, t);
   const kitchen = kitchenState(menu.data, store);
   const daypart = resolveDaypart(menu.data?.daypartContext, istHour);
   const shortcutId = shortcutCategoryId(
@@ -190,12 +190,12 @@ export function HomeScreen() {
   const onApplyOffer = (o: Offer) => {
     if (offerCode === o.code.toUpperCase()) {
       setOfferCode(null);
-      toast(`${o.code} removed`);
+      toast(t('home.offerRemoved', { code: o.code }));
       return;
     }
     setOfferCode(o.code);
     haptics.success();
-    toast(`${o.code} will be applied at checkout`, 'success');
+    toast(t('home.offerQueued', { code: o.code }), 'success');
   };
 
   const onRefresh = async () => {
@@ -227,12 +227,12 @@ export function HomeScreen() {
     const ready = resolveCreation(cr, menu.itemsById);
     if (!ready.ok) {
       if (ready.item) h.setCustomizing(ready.item);
-      else toast('That creation is off the menu right now');
+      else toast(t('home.creationOff'));
       return;
     }
     if (add(draftFor(ready.item, ready.modifiers, ready.tag)).ok) {
       haptics.success();
-      toast(`${cr.label || L.name(ready.item)} added`, 'success');
+      toast(t('home.added', { name: cr.label || L.name(ready.item) }), 'success');
     }
   };
   const locationTitle =
@@ -240,13 +240,13 @@ export function HomeScreen() {
       ? selectedAddress
         ? `${selectedAddress.label} · ${selectedAddress.addressLine1}`
         : store
-          ? `Delivering from ${store.name}`
-          : 'Choose your kitchen'
+          ? t('home.deliveringFrom', { store: store.name })
+          : t('home.chooseKitchen')
       : fulfillment === 'DINE_IN' && store
         ? `${t('checkout.table', { n: tableNumber ?? '–' })} · ${store.name}`
         : store
-          ? `Pickup · ${store.name}`
-          : 'Choose your kitchen';
+          ? t('home.pickupAt', { store: store.name })
+          : t('home.chooseKitchen');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="home-screen">
@@ -292,12 +292,12 @@ export function HomeScreen() {
                   <View style={styles.pulseRow}>
                     <KitchenPulsePill store={store} fulfillment={fulfillment} compact />
                     <Txt variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }} testID="home-status-line">
-                      {storeFacts(store, fulfillment, { withEta: false })} · {t('status.fee')}
+                      {storeFacts(store, fulfillment, { withEta: false }, t)} · {t('status.fee')}
                     </Txt>
                   </View>
                 ) : store ? (
                   <Txt variant="caption" tone="muted" numberOfLines={1} tabular>
-                    {storeFacts(store, fulfillment)}
+                    {storeFacts(store, fulfillment, {}, t)}
                   </Txt>
                 ) : null}
               </View>
@@ -310,7 +310,7 @@ export function HomeScreen() {
                   testID="loyalty-chip"
                   onPress={() => router.push('/rewards')}
                   accessibilityRole="button"
-                  accessibilityLabel={`Sandos Rewards, ${customer?.loyaltyPoints ?? 0} points`}
+                  accessibilityLabel={t('home.rewardsA11y', { n: customer?.loyaltyPoints ?? 0 })}
                   style={[styles.loyalty, { backgroundColor: c.card, borderColor: c.hairline }]}
                 >
                   <Gift size={14} color={c.accent} />
@@ -341,7 +341,7 @@ export function HomeScreen() {
                 {t('checkout.table', { n: tableNumber ?? '–' })} · {t('checkout.dineInFree')}
               </Txt>
               <Txt variant="label" tone="accent" style={{ fontSize: 12 }}>
-                Change
+                {t('common.change')}
               </Txt>
             </Tap>
           ) : (
@@ -369,7 +369,7 @@ export function HomeScreen() {
           <Tap
             testID="search-bar"
             accessibilityRole="search"
-            accessibilityLabel="Search dishes"
+            accessibilityLabel={t('home.searchA11y')}
             onPress={() => router.push('/search')}
             scaleTo={0.99}
             style={[styles.search, { backgroundColor: c.card, borderColor: c.hairline }]}
@@ -380,7 +380,7 @@ export function HomeScreen() {
             </Txt>
             <Tap
               testID="voice-search"
-              accessibilityLabel="Voice search"
+              accessibilityLabel={t('home.voiceA11y')}
               onPress={() => router.push({ pathname: '/search', params: { voice: '1' } })}
               hitSlop={8}
               style={[styles.mic, { backgroundColor: c.accentTint }]}
@@ -470,7 +470,7 @@ export function HomeScreen() {
                 if (item.modifierGroups.length) h.setCustomizing(item);
                 else if (add(draftFor(item)).ok) {
                   haptics.success();
-                  toast(`${L.name(item)} added`, 'success');
+                  toast(t('home.added', { name: L.name(item) }), 'success');
                 }
               }}
             />
@@ -512,13 +512,13 @@ export function HomeScreen() {
               <Layers size={22} color={c.accent} />
             </View>
             <View style={{ flex: 1 }}>
-              <Txt variant="subheading">Build a Smart Combo</Txt>
+              <Txt variant="subheading">{t('home.comboTitle')}</Txt>
               <Txt variant="caption" tone="muted">
-                Main + Side + Beverage · save up to ₹65
+                {t('home.comboSub')}
               </Txt>
             </View>
             <Txt variant="label" tone="accent">
-              BUILD
+              {t('home.comboCta')}
             </Txt>
           </Tap>
         ) : null}
@@ -528,17 +528,17 @@ export function HomeScreen() {
         ) : menu.isError ? (
           <EmptyState
             icon={<CloudOff size={28} color={c.accent} />}
-            title="Can’t reach the kitchen"
-            body="Check your connection and pull to refresh."
-            actionLabel="Try again"
+            title={t('home.offline')}
+            body={t('home.offlineBody')}
+            actionLabel={t('common.tryAgain')}
             onAction={menu.refetch}
           />
         ) : visibleSections.length === 0 && menu.data ? (
           <EmptyState
             icon={<UtensilsCrossed size={28} color={c.accent} />}
-            title="No dishes match"
-            body="Try removing a filter to see more of the menu."
-            actionLabel="Clear filters"
+            title={t('home.noMatch')}
+            body={t('home.noMatchBody')}
+            actionLabel={t('home.clearFilters')}
             onAction={() => {
               setChips([]);
               setVibe(null);
@@ -550,9 +550,9 @@ export function HomeScreen() {
         {visibleSections.map((s) => {
           const windowNote =
             !isWithinHours(s.category.availableFromHour, s.category.availableToHour, istHour) && s.category.availableFromHour != null
-              ? `Available from ${formatHour(s.category.availableFromHour)}`
+              ? t('home.availableFrom', { time: formatHour(s.category.availableFromHour) })
               : null;
-          const orderableCount = s.items.filter((i) => isOrderable(availabilityOf(i, s.category, istHour))).length;
+          const orderableCount = s.items.filter((i) => isOrderable(availabilityOf(i, s.category, istHour, t))).length;
           return (
             <View
               key={s.category.id}
@@ -563,7 +563,7 @@ export function HomeScreen() {
               <View style={styles.sectionHead}>
                 <Txt variant="title">{L.name(s.category)}</Txt>
                 <Txt variant="caption" tone="muted" tabular>
-                  {windowNote ?? `${orderableCount} available`}
+                  {windowNote ?? t('home.availableN', { n: orderableCount })}
                 </Txt>
               </View>
               {s.items.map((item) => (
@@ -587,7 +587,7 @@ export function HomeScreen() {
         {menu.data ? (
           <View style={{ marginTop: space.xl, paddingHorizontal: space.xl, gap: space.sm }}>
             <Txt variant="caption" tone="subtle" center>
-              Prices are live from the Sandos kitchen and include no platform fee. GST applies at checkout.
+              {t('home.pricesNote')}
             </Txt>
             {stores.data?.find(s => s.code === liveStore?.code)?.fssaiLicense && (
               <Txt variant="caption" tone="muted" center style={{ fontSize: 10 }}>
@@ -641,11 +641,11 @@ export function HomeScreen() {
           const added = addMany([draft]);
           if (added > 0) {
             haptics.success();
-            toast('Combo added — savings applied at checkout', 'success');
+            toast(t('home.comboAdded'), 'success');
             setComboOpen(false);
           } else {
             haptics.warn();
-            toast('One of those dishes just ran out', 'error');
+            toast(t('home.comboRanOut'), 'error');
           }
         }}
       />

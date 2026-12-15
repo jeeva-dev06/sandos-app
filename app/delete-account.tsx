@@ -26,7 +26,7 @@ export default function DeleteAccountScreen() {
     onSuccess: () => {
       qc.clear();
       void signOut().then(() => {
-        toast('Account deleted successfully.', 'success');
+        toast(t('deleteAccount.success'), 'success');
         router.dismissAll();
         router.replace('/');
       });
@@ -35,11 +35,11 @@ export default function DeleteAccountScreen() {
       if (e instanceof ApiError && e.status === 409) {
         // Active order blocking deletion. Do not log out!
         setActiveOrderError({
-          message: e.detail || 'You have an active order. Please wait for it to complete or cancel it before deleting your account.',
+          message: e.detail || t('deleteAccount.activeOrder'),
           orderId: undefined // The API could theoretically return the active order ID in a structured detail
         });
       } else {
-        toast(e instanceof ApiError ? e.detail : 'Could not delete account. Please try again.', 'error');
+        toast(e instanceof ApiError ? e.detail : t('deleteAccount.error'), 'error');
       }
     }
   });
@@ -47,7 +47,7 @@ export default function DeleteAccountScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScreenHeader title="Delete Account" />
+      <ScreenHeader title={t('deleteAccount.title')} />
 
       <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: insets.bottom + 24 }}>
         <View style={{ alignItems: 'center', marginBottom: 24 }}>
@@ -55,23 +55,23 @@ export default function DeleteAccountScreen() {
             <TriangleAlert size={32} color={colors.danger} />
           </View>
           <Txt variant="heading" color={colors.ink} style={{ textAlign: 'center' }}>
-            This action is permanent
+            {t('deleteAccount.warningTitle')}
           </Txt>
         </View>
 
         <View style={{ marginBottom: 24 }}>
           <Txt variant="body" color={colors.ink} style={{ marginBottom: 16 }}>
-            If you delete your account, you will permanently lose:
+            {t('deleteAccount.willLose')}
           </Txt>
           <View style={{ paddingLeft: 16, marginBottom: 16 }}>
-            <Txt variant="body" tone="muted">• Your profile and saved addresses</Txt>
-            <Txt variant="body" tone="muted">• Loyalty points and wallet balance</Txt>
-            <Txt variant="body" tone="muted">• Saved creations and favorites</Txt>
-            <Txt variant="body" tone="muted">• Active passes and subscriptions</Txt>
+            <Txt variant="body" tone="muted">• {t('deleteAccount.loseItem1')}</Txt>
+            <Txt variant="body" tone="muted">• {t('deleteAccount.loseItem2')}</Txt>
+            <Txt variant="body" tone="muted">• {t('deleteAccount.loseItem3')}</Txt>
+            <Txt variant="body" tone="muted">• {t('deleteAccount.loseItem4')}</Txt>
           </View>
 
           <Txt variant="body" tone="muted" style={{ marginBottom: 16 }}>
-            Note: For compliance with Indian tax laws, anonymized GST tax invoice records of your past orders will be legally retained.
+            {t('deleteAccount.retained')}
           </Txt>
         </View>
 
@@ -81,7 +81,7 @@ export default function DeleteAccountScreen() {
               {activeOrderError.message}
             </Txt>
             <Button
-              label="View Active Orders"
+              label={t('deleteAccount.viewActiveOrders')}
               onPress={() => router.push('/orders')}
               variant="secondary"
               size="sm"
@@ -91,7 +91,7 @@ export default function DeleteAccountScreen() {
         ) : (
           <View style={{ marginBottom: 32 }}>
             <Txt variant="body" color={colors.ink} style={{ marginBottom: 8, fontWeight: '500' }}>
-              Type "DELETE" to confirm
+              {t('deleteAccount.typeConfirm')}
             </Txt>
             <TextInput
               value={confirmText}
@@ -114,7 +114,7 @@ export default function DeleteAccountScreen() {
         )}
 
         <Button
-          label="Permanently Delete Account"
+          label={t('deleteAccount.action')}
           onPress={() => delMutation.mutate()}
           loading={delMutation.isPending}
           disabled={confirmText !== 'DELETE' || !!activeOrderError}
@@ -122,7 +122,7 @@ export default function DeleteAccountScreen() {
           size="lg"
         />
         <Button
-          label="Cancel"
+          label={t('common.cancel')}
           onPress={() => router.back()}
           variant="ghost"
           style={{ marginTop: 8, width: '100%' }}

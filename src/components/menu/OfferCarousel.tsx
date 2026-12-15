@@ -5,6 +5,7 @@ import { offerBadge, offerCondition, offerHeadline, visibleOffers } from '@/doma
 import { useColors } from '@/theme/ThemeProvider';
 import { elevation, radius, space } from '@/theme/tokens';
 import { Tag, Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function OfferCarousel({
   offers,
@@ -16,12 +17,13 @@ export function OfferCarousel({
   onApply: (offer: Offer) => void;
 }) {
   const c = useColors();
+  const t = useT();
   const list = visibleOffers(offers);
   if (list.length === 0) return null;
   return (
     <View style={{ gap: space.sm }}>
       <Txt variant="heading" style={{ paddingHorizontal: space.md }}>
-        Offers for you
+        {t('offers.title')}
       </Txt>
       <ScrollView
         horizontal
@@ -43,14 +45,14 @@ export function OfferCarousel({
                 <View style={[styles.icon, { backgroundColor: c.accentTint }]}>
                   <BadgePercent size={18} color={c.accent} />
                 </View>
-                {badge ? <Tag label={badge} tone="accent" solid /> : null}
+                {badge ? <Tag label={t('offer.appExclusive')} tone="accent" solid /> : null}
               </View>
               <Txt variant="heading" numberOfLines={1} tabular>
-                {offerHeadline(o)}
+                {offerHeadline(o, t)}
               </Txt>
               <Txt variant="caption" tone="muted" numberOfLines={2}>
                 {o.title}
-                {offerCondition(o) ? ` · ${offerCondition(o)}` : ''}
+                {offerCondition(o, t) ? ` · ${offerCondition(o, t)}` : ''}
               </Txt>
               <View style={styles.bottom}>
                 <View style={[styles.code, { borderColor: c.hairline }]}>
@@ -61,12 +63,12 @@ export function OfferCarousel({
                 <Tap
                   testID={`apply-${o.code}`}
                   onPress={() => onApply(o)}
-                  accessibilityLabel={applied ? `${o.code} applied` : `Apply ${o.code}`}
+                  accessibilityLabel={t(applied ? 'offers.appliedA11y' : 'offers.applyA11y', { code: o.code })}
                   style={[styles.apply, { backgroundColor: applied ? c.vegTint : c.accentTint }]}
                 >
                   {applied ? <Check size={14} color={c.veg} strokeWidth={3} /> : null}
                   <Txt variant="label" color={applied ? c.veg : c.accent} style={{ fontSize: 13 }}>
-                    {applied ? 'APPLIED' : 'APPLY'}
+                    {applied ? t('offers.applied') : t('coupon.applyCaps')}
                   </Txt>
                 </Tap>
               </View>

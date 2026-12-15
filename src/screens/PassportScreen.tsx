@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client';
 import { DIETARY_TAGS, type SpiceLevel } from '@/api/types';
 import { isValidGstin } from '@/domain/passport';
 import { useIsAuthed, useUpdateMe } from '@/hooks/useAccount';
-import { useT } from '@/i18n';
+import { useT, type StringKey } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { passportPatch, usePassport } from '@/store/passport';
 import { toast } from '@/store/toast';
@@ -13,11 +13,11 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Chip, ScreenHeader, TextField, Txt } from '@/components/ui';
 
-const SPICE: { value: SpiceLevel | null; label: string }[] = [
-  { value: null, label: 'Ask each time' },
-  { value: 'MILD', label: 'Mild' },
-  { value: 'MEDIUM', label: 'Medium' },
-  { value: 'SPICY', label: 'Spicy' },
+const SPICE: { value: SpiceLevel | null; label: StringKey }[] = [
+  { value: null, label: 'pp.spice.ask' },
+  { value: 'MILD', label: 'pp.spice.MILD' },
+  { value: 'MEDIUM', label: 'pp.spice.MEDIUM' },
+  { value: 'SPICY', label: 'pp.spice.SPICY' },
 ];
 
 /** Dietary & GST Passport: saved on the phone, mirrored to the account on Save. */
@@ -33,33 +33,33 @@ export function PassportScreen() {
   const save = () => {
     if (gstinBad) {
       haptics.warn();
-      toast('Check the GSTIN — it should be 15 characters', 'error');
+      toast(t('pp.gstinCheck'), 'error');
       return;
     }
     if (!authed) {
       haptics.success();
-      toast('Saved on this phone', 'success');
+      toast(t('pp.savedLocal'), 'success');
       router.back();
       return;
     }
     update.mutate(passportPatch(p), {
       onSuccess: () => {
         haptics.success();
-        toast('Passport saved', 'success');
+        toast(t('pp.saved'), 'success');
         router.back();
       },
-      onError: (e) => toast(e instanceof ApiError ? e.detail : 'Saved on this phone — sync failed', 'error'),
+      onError: (e) => toast(e instanceof ApiError ? e.detail : t('pp.syncFailed'), 'error'),
     });
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="passport-screen">
-      <ScreenHeader title="Dietary & GST Passport" subtitle="Used for filters, defaults and invoices" />
+      <ScreenHeader title={t('profile.passport')} subtitle={t('pp.sub')} />
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
         <Card style={{ gap: space.sm }}>
-          <Txt variant="subheading">Dietary preferences</Txt>
+          <Txt variant="subheading">{t('pp.diet')}</Txt>
           <Txt variant="caption" tone="muted">
-            We pre-select these filters and warn you about allergens in a dish.
+            {t('pp.dietSub')}
           </Txt>
           <View style={styles.chips}>
             {DIETARY_TAGS.map((tag) => (
@@ -68,13 +68,13 @@ export function PassportScreen() {
           </View>
         </Card>
         <Card style={{ gap: space.sm }}>
-          <Txt variant="subheading">Default spice level</Txt>
+          <Txt variant="subheading">{t('pp.spice')}</Txt>
           <View style={styles.chips}>
             {SPICE.map((s) => (
               <Chip
                 key={s.label}
                 testID={`passport-spice-${s.value ?? 'ASK'}`}
-                label={s.label}
+                label={t(s.label)}
                 selected={p.defaultSpiceLevel === s.value}
                 onPress={() => p.set({ defaultSpiceLevel: s.value })}
               />
@@ -82,10 +82,10 @@ export function PassportScreen() {
           </View>
         </Card>
         <Card style={{ gap: space.sm }}>
-          <Txt variant="subheading">Corporate GST</Txt>
+          <Txt variant="subheading">{t('pp.gst')}</Txt>
           <TextField
             testID="passport-company"
-            label="Company name"
+            label={t('pp.company')}
             value={p.companyName}
             onChangeText={(v) => p.set({ companyName: v.slice(0, 120) })}
           />
@@ -96,14 +96,14 @@ export function PassportScreen() {
             value={p.gstin}
             onChangeText={(v) => p.set({ gstin: v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15) })}
             maxLength={15}
-            error={gstinBad ? 'Enter a valid 15-character GSTIN' : undefined}
+            error={gstinBad ? t('pp.gstinBad') : undefined}
           />
         </Card>
         <View style={[styles.toggle, { backgroundColor: c.card, borderColor: c.hairline }]}>
           <View style={{ flex: 1 }}>
-            <Txt variant="bodyStrong">Flash Drop alerts</Txt>
+            <Txt variant="bodyStrong">{t('pp.flash')}</Txt>
             <Txt variant="caption" tone="muted">
-              A push when the kitchen drops a limited deal
+              {t('pp.flashSub')}
             </Txt>
           </View>
           <Switch
@@ -119,7 +119,7 @@ export function PassportScreen() {
         </View>
       </ScrollView>
       <View style={[styles.footer, { backgroundColor: c.card, borderTopColor: c.hairline, paddingBottom: insets.bottom + space.sm }]}>
-        <Button testID="passport-save" label="Save passport" loading={update.isPending} onPress={save} />
+        <Button testID="passport-save" label={t('pp.save')} loading={update.isPending} onPress={save} />
       </View>
     </View>
   );

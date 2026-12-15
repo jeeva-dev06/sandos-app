@@ -27,7 +27,7 @@ import { DELIVERY_PRESETS, type PaymentMethod, type PlaceOrderBody } from '@/api
 import { remainingFor, toOrderLines, type CartLine } from '@/domain/cart';
 import {
   INSTRUCTIONS_MAX,
-  PRESET_LABEL,
+  presetLabel,
   amountPayable,
   buildOrderExtras,
   buildQuoteExtras,
@@ -43,7 +43,7 @@ import { useMenu } from '@/hooks/useCatalog';
 import { useCartActions } from '@/hooks/useCartActions';
 import { useQuote } from '@/hooks/useQuote';
 import { ensureServiceable, isUnserviceable, useServiceability, useSwitchToPickup } from '@/hooks/useServiceability';
-import { useT } from '@/i18n';
+import { useT, type StringKey } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { formatINR, formatToken } from '@/lib/format';
 import { formatIstTime, parseIst } from '@/domain/time';
@@ -69,7 +69,7 @@ import { TableSheet } from '@/components/dinein/TableSheet';
 import { ServiceabilityNotice } from '@/components/kitchen/ServiceabilityNotice';
 import { SnoozeBanner } from '@/components/SnoozeBanner';
 import { addressIcon } from '@/components/menu/LocationSheet';
-import { KOT_PRESETS } from '@/components/menu/CustomizeSheet';
+import { KOT_PRESETS, kotLabel } from '@/components/menu/CustomizeSheet';
 import {
   Button,
   Card,
@@ -87,10 +87,10 @@ import {
   VegMark,
 } from '@/components/ui';
 
-const PAYMENTS: { method: PaymentMethod; label: string; hint: string; icon: typeof Banknote }[] = [
-  { method: 'COD', label: 'Cash on Delivery', hint: 'Pay the rider in cash or UPI', icon: Banknote },
-  { method: 'PAY_AT_PICKUP', label: 'Pay at Pickup', hint: 'Pay at the counter when you collect', icon: Store },
-  { method: 'ONLINE_UPI', label: 'UPI', hint: 'GPay, PhonePe, Paytm & more · cards too', icon: Smartphone },
+const PAYMENTS: { method: PaymentMethod; label: StringKey; hint: StringKey; icon: typeof Banknote }[] = [
+  { method: 'COD', label: 'co.pay.COD', hint: 'co.pay.COD.hint', icon: Banknote },
+  { method: 'PAY_AT_PICKUP', label: 'co.pay.PAY_AT_PICKUP', hint: 'co.pay.PAY_AT_PICKUP.hint', icon: Store },
+  { method: 'ONLINE_UPI', label: 'co.pay.ONLINE_UPI', hint: 'co.pay.ONLINE_UPI.hint', icon: Smartphone },
 ];
 
 function CartLineRow({
@@ -107,6 +107,7 @@ function CartLineRow({
   onEditTag: () => void;
 }) {
   const c = useColors();
+  const t = useT();
   return (
     <View style={styles.line} testID={`line-${line.key}`}>
       <View style={{ paddingTop: 3 }}>
@@ -124,7 +125,7 @@ function CartLineRow({
         <Tap onPress={onEditTag} haptic="select" style={styles.tagBtn} testID={`tag-${line.key}`}>
           <TagIcon size={12} color={c.accent} />
           <Txt variant="caption" tone="accent">
-            {line.itemTag ? `“${line.itemTag}”` : 'Tag for kitchen'}
+            {line.itemTag ? `“${kotLabel(line.itemTag, t)}”` : t('co.tagForKitchen')}
           </Txt>
         </Tap>
       </View>
@@ -199,7 +200,7 @@ export function CheckoutScreen() {
     .filter((p) => !isOnlineMethod(p.method) || onlinePaymentAvailable(payConfig))
     .map((p) =>
     fulfillment === 'DINE_IN' && p.method === 'PAY_AT_PICKUP'
-      ? { ...p, label: 'Pay at Table', hint: 'Pay by cash or UPI when you’re done' }
+      ? { ...p, label: 'co.pay.table' as const, hint: 'co.pay.table.hint' as const }
       : p,
   );
   const paymentMethod: PaymentMethod =
@@ -216,10 +217,10 @@ export function CheckoutScreen() {
       useCheckoutExtras.getState().reset();
       setPreorderAt(null);
       usePayment.getState().reset();
-      toast(`Order ${formatToken(placed.tokenNumber)} sent to the kitchen`, 'success');
+      toast(t('co.sent', { token: formatToken(placed.tokenNumber) }), 'success');
       router.replace({ pathname: '/tracker/[id]', params: { id: String(placed.id) } });
     },
-    [qc, cart, setPreorderAt],
+    [qc, cart, setPreorderAt, t],
   );
 
   /** Set each render once checkout can resume UPI; the effect below fires it after the sign-in. */
@@ -235,11 +236,11 @@ export function CheckoutScreen() {
       haptics.error();
       if (body.fulfillmentType === 'DINE_IN' && e instanceof ApiError && e.status === 422) {
         // A kitchen without dine-in (v3.x) rejects the type — offer the closest option.
-        toast('Dine-in isn’t enabled at this kitchen yet — switched to Self-Pickup', 'error');
+        toast(t('co.dineInFallback'), 'error');
         setFulfillment('SELF_PICKUP');
         return;
       }
-      toast(e instanceof ApiError ? e.detail : 'Could not place your order', 'error');
+      toast(e instanceof ApiError ? e.detail : t('co.placeFailed'), 'error');
     },
     onSettled: () => {
       submitting.current = false;
@@ -250,23 +251,23 @@ export function CheckoutScreen() {
     resumeRef.current = null;
     return (
       <View style={{ flex: 1, backgroundColor: c.canvas }}>
-        <ScreenHeader title="Your cart" />
+        <ScreenHeader title={t('co.title')} />
         <EmptyState
           icon={<ShoppingBag size={28} color={c.accent} />}
-          title="Your cart is empty"
-          body="Fresh from the Sandos kitchen — add something delicious."
-          actionLabel="Browse the menu"
+          title={t('co.emptyTitle')}
+          body={t('co.emptyBody')}
+          actionLabel={t('co.browseMenu')}
           onAction={() => router.replace('/')}
         />
       </View>
     );
   }
 
-  const progress = q ? freeDeliveryProgress(q, store) : null;
+  const progress = q ? freeDeliveryProgress(q, store, t) : null;
   const priced = q ? dineInFees(q, fulfillment) : null;
-  const bill = priced ? buildBillRows(priced, fulfillment, store) : null;
+  const bill = priced ? buildBillRows(priced, fulfillment, store, t) : null;
   const payable = priced ? amountPayable(priced) : 0;
-  const problems = extrasProblems(extras, fulfillment, tableNumber);
+  const problems = extrasProblems(extras, fulfillment, tableNumber, t);
   const preorderLabel = preorderAt ? formatIstTime(parseIst(preorderAt) ?? new Date()) : null;
   // v4.0 accepts DINE_IN everywhere; a v3.x kitchen answers 422 and the order falls back to pickup.
   const dineInOn = true;
@@ -305,7 +306,7 @@ export function CheckoutScreen() {
       if (isUnserviceable(result)) {
         submitting.current = false;
         haptics.warn();
-        toast('This address is outside the delivery zone — switch to Self-Pickup?', 'error');
+        toast(t('co.outsideZone'), 'error');
         return;
       }
     }
@@ -376,19 +377,19 @@ export function CheckoutScreen() {
   const requestedButRejected =
     !!cart.offerCode && !!q && (q.appliedOfferCode ?? '').toUpperCase() !== cart.offerCode.toUpperCase();
   const rejectionReason = requestedButRejected
-    ? q?.offerEligibility.find((e) => e.code.toUpperCase() === cart.offerCode)?.reason ?? 'This code is not valid for this cart'
+    ? q?.offerEligibility.find((e) => e.code.toUpperCase() === cart.offerCode)?.reason ?? t('co.codeInvalid')
     : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="checkout-screen">
-      <ScreenHeader title="Your cart" subtitle={store ? `${store.name} · direct from the kitchen` : undefined} />
+      <ScreenHeader title={t('co.title')} subtitle={store ? t('co.subtitle', { store: store.name }) : undefined} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <SnoozeBanner
           onlineOrdersPausedUntil={store?.onlineOrdersPausedUntil}
           onlinePauseReason={store?.onlinePauseReason}
           onSchedule={(timeIso) => {
             setPreorderAt(timeIso);
-            toast('Order scheduled for when kitchen reopens!');
+            toast(t('co.scheduledReopen'));
           }}
         />
         <Segmented
@@ -418,7 +419,7 @@ export function CheckoutScreen() {
           >
             <Users size={16} color={c.accent} />
             <Txt variant="bodyStrong" tone="accent" style={{ flex: 1 }}>
-              {groupSeat ? `Add these to group ${groupSeat.code}` : 'Ordering for a group? Split it by person'}
+              {groupSeat ? t('co.addToGroup', { code: groupSeat.code }) : t('co.groupPrompt')}
             </Txt>
             <ChevronRight size={16} color={c.accent} />
           </Tap>
@@ -446,7 +447,7 @@ export function CheckoutScreen() {
           <Tap onPress={() => router.back()} style={styles.addMore} haptic="tap">
             <Plus size={16} color={c.accent} />
             <Txt variant="bodyStrong" tone="accent">
-              Add more items
+              {t('co.addMore')}
             </Txt>
           </Tap>
         </Card>
@@ -459,23 +460,23 @@ export function CheckoutScreen() {
             {q?.appliedOfferCode ? (
               <>
                 <Txt variant="bodyStrong" testID="applied-offer">
-                  {q.appliedOfferCode} applied
+                  {t('co.couponApplied', { code: q.appliedOfferCode })}
                 </Txt>
                 <Txt variant="caption" tone="veg" tabular>
-                  You save {formatINR(q.offerDiscount || appliedEligibility?.estimatedDiscount || 0)}
+                  {t('co.youSave', { amount: formatINR(q.offerDiscount || appliedEligibility?.estimatedDiscount || 0) })}
                 </Txt>
               </>
             ) : (
               <>
-                <Txt variant="bodyStrong">Apply coupon</Txt>
+                <Txt variant="bodyStrong">{t('co.applyCoupon')}</Txt>
                 <Txt variant="caption" tone={rejectionReason ? 'amber' : 'muted'}>
-                  {rejectionReason ?? 'App-exclusive offers & promo codes'}
+                  {rejectionReason ?? t('co.couponHint')}
                 </Txt>
               </>
             )}
           </View>
           {cart.offerCode ? (
-            <Tap accessibilityLabel="Remove coupon" onPress={() => cart.setOfferCode(null)} style={styles.iconBtn}>
+            <Tap accessibilityLabel={t('co.removeCoupon')} onPress={() => cart.setOfferCode(null)} style={styles.iconBtn}>
               <X size={18} color={c.inkMuted} />
             </Tap>
           ) : (
@@ -487,10 +488,10 @@ export function CheckoutScreen() {
           <View style={[styles.rowCard, { backgroundColor: c.card, borderColor: c.hairline }]}>
             <Gift size={20} color={c.amber} />
             <View style={{ flex: 1 }}>
-              <Txt variant="bodyStrong">Use Sandos Rewards</Txt>
+              <Txt variant="bodyStrong">{t('co.useRewards')}</Txt>
               <Txt variant="caption" tone="muted" tabular>
-                {points} points available
-                {q?.loyaltyDiscount ? ` · saving ${formatINR(q.loyaltyDiscount)}` : ''}
+                {t('co.pointsAvailable', { n: points })}
+                {q?.loyaltyDiscount ? t('co.pointsSaving', { amount: formatINR(q.loyaltyDiscount) }) : ''}
               </Txt>
             </View>
             <Switch
@@ -508,10 +509,10 @@ export function CheckoutScreen() {
 
         {fulfillment === 'DELIVERY' ? (
           <Card style={{ gap: space.sm }}>
-            <Txt variant="subheading">Deliver to</Txt>
+            <Txt variant="subheading">{t('co.deliverTo')}</Txt>
             {!authed ? (
               <Txt variant="caption" tone="muted">
-                Sign in at the next step to pick a saved address.
+                {t('co.signInForAddress')}
               </Txt>
             ) : selectedAddress ? (
               <Tap testID="change-address" onPress={() => setAddressOpen(true)} style={styles.addr} scaleTo={0.99}>
@@ -527,11 +528,11 @@ export function CheckoutScreen() {
                   </Txt>
                 </View>
                 <Txt variant="label" tone="accent" style={{ fontSize: 13 }}>
-                  CHANGE
+                  {t('co.change')}
                 </Txt>
               </Tap>
             ) : (
-              <Button label="Add delivery address" variant="secondary" size="md" icon={<MapPin size={16} color={c.accent} />} onPress={() => router.push('/addresses')} />
+              <Button label={t('co.addAddress')} variant="secondary" size="md" icon={<MapPin size={16} color={c.accent} />} onPress={() => router.push('/addresses')} />
             )}
             {unserviceable && zone.data ? <ServiceabilityNotice result={zone.data} pincode={selectedAddress?.pincode} pickupAvailable={!!store?.pickupEnabled} onSwitchToPickup={switchToPickup} /> : null}
             {selectedAddress ? (
@@ -541,12 +542,12 @@ export function CheckoutScreen() {
                   <Chip
                     key={p}
                     testID={`preset-${p}`}
-                    label={PRESET_LABEL[p]}
+                    label={presetLabel(p, t)}
                     selected={(selectedAddress.deliveryPresets ?? []).includes(p)}
                     onPress={() =>
                       saveAddress.mutate(
                         { id: selectedAddress.id, input: { deliveryPresets: togglePreset(selectedAddress.deliveryPresets, p) } },
-                        { onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not save that preset', 'error') },
+                        { onError: (e) => toast(e instanceof ApiError ? e.detail : t('co.presetFailed'), 'error') },
                       )
                     }
                   />
@@ -554,7 +555,7 @@ export function CheckoutScreen() {
               </View>
             ) : null}
             <TextField
-              placeholder="Delivery instructions (gate code, landmark…)"
+              placeholder={t('co.instructions')}
               value={instructions}
               onChangeText={setInstructions}
               maxLength={INSTRUCTIONS_MAX}
@@ -563,13 +564,13 @@ export function CheckoutScreen() {
           </Card>
         ) : fulfillment === 'DINE_IN' ? (
           <Card style={{ gap: space.xs }} testID="dinein-preview">
-            <Txt variant="subheading">{tableNumber ? t('checkout.table', { n: tableNumber }) : 'Pick your table'}</Txt>
+            <Txt variant="subheading">{tableNumber ? t('checkout.table', { n: tableNumber }) : t('co.pickTable')}</Txt>
             <Txt variant="caption" tone="veg">
               {t('checkout.dineInFree')}
             </Txt>
             <Button
               testID="change-table"
-              label={tableNumber ? 'Change table' : 'Scan table QR or enter number'}
+              label={tableNumber ? t('co.changeTable') : t('co.scanTable')}
               variant="secondary"
               size="md"
               icon={<UtensilsCrossed size={16} color={c.accent} />}
@@ -578,19 +579,19 @@ export function CheckoutScreen() {
           </Card>
         ) : (
           <Card style={{ gap: space.xs }} testID="pickup-preview">
-            <Txt variant="subheading">Pickup at the counter</Txt>
+            <Txt variant="subheading">{t('co.pickupCounter')}</Txt>
             <Txt variant="caption" tone="muted">
-              {store ? `${store.name} · ${store.address}` : 'Your Sandos kitchen'}
+              {store ? `${store.name} · ${store.address}` : t('co.yourKitchen')}
             </Txt>
             <View style={[styles.tokenPreview, { backgroundColor: c.accentTint, borderColor: c.accent }]}>
               <Txt variant="micro" tone="accent">
-                YOUR TOKEN
+                {t('co.yourToken')}
               </Txt>
               <Txt variant="display" tone="accent" tabular>
                 #S-···
               </Txt>
               <Txt variant="caption" tone="muted" center>
-                Issued the moment you place the order — show it at the counter.
+                {t('co.tokenHint')}
               </Txt>
             </View>
           </Card>
@@ -598,7 +599,7 @@ export function CheckoutScreen() {
 
         {fulfillment !== 'DINE_IN' ? (
           <Card style={{ gap: space.sm }}>
-            <Txt variant="subheading">{fulfillment === 'DELIVERY' ? 'Deliver' : 'Ready'} by</Txt>
+            <Txt variant="subheading">{fulfillment === 'DELIVERY' ? t('co.deliverBy') : t('co.readyBy')}</Txt>
             <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
               {preorderLabel ? (
                 <Chip testID="schedule-preorder" label={t('preorder.chip', { time: preorderLabel })} selected onPress={() => setPreorderAt(null)} />
@@ -607,7 +608,7 @@ export function CheckoutScreen() {
                 <Chip
                   key={s}
                   testID={`schedule-${s}`}
-                  label={s === 'ASAP' ? 'ASAP' : `${s}m · ${scheduleLabel(s)}`}
+                  label={s === 'ASAP' ? t('co.asap') : t('co.inMinutes', { n: s, time: scheduleLabel(s) })}
                   selected={!preorderLabel && schedule === s}
                   onPress={() => {
                     setPreorderAt(null);
@@ -624,7 +625,7 @@ export function CheckoutScreen() {
         <RecipientGiftGstCard problems={problems} />
 
         <Card style={{ gap: space.xs }}>
-          <Txt variant="subheading">Payment</Txt>
+          <Txt variant="subheading">{t('co.payment')}</Txt>
           {paymentOptions.map((p) => {
             const on = paymentMethod === p.method;
             const Icon = p.icon;
@@ -642,11 +643,11 @@ export function CheckoutScreen() {
                 <Icon size={20} color={on ? c.accent : c.inkMuted} />
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                    <Txt variant="bodyStrong">{p.label}</Txt>
+                    <Txt variant="bodyStrong">{t(p.label)}</Txt>
                     {isOnlineMethod(p.method) ? <TestModeBadge /> : null}
                   </View>
                   <Txt variant="caption" tone="muted">
-                    {p.hint}
+                    {t(p.hint)}
                   </Txt>
                 </View>
                 <View style={[styles.radio, { borderColor: on ? c.accent : c.inkSubtle }]}>
@@ -660,7 +661,7 @@ export function CheckoutScreen() {
         {bill ? <BillBreakdown rows={bill} taxBreakdown={q?.taxBreakdown} stale={quote.isFetching} /> : <Shimmer height={240} radius={radius.lg} />}
 
         <Txt variant="caption" tone="subtle" center>
-          Totals are calculated live by the Sandos kitchen server · ₹0 platform fee
+          {t('co.liveTotals')}
         </Txt>
       </ScrollView>
 
@@ -724,7 +725,7 @@ export function CheckoutScreen() {
         }}
       />
 
-      <Sheet visible={addressOpen} onClose={() => setAddressOpen(false)} title="Deliver to">
+      <Sheet visible={addressOpen} onClose={() => setAddressOpen(false)} title={t('co.deliverTo')}>
         {(addresses.data ?? []).map((a) => {
           const on = selectedAddress?.id === a.id;
           return (
@@ -747,7 +748,7 @@ export function CheckoutScreen() {
           );
         })}
         <Button
-          label="Manage addresses"
+          label={t('co.manageAddresses')}
           variant="ghost"
           size="md"
           icon={<Pencil size={16} color={c.accent} />}
@@ -761,12 +762,12 @@ export function CheckoutScreen() {
       <Sheet
         visible={tagKey !== null}
         onClose={() => setTagKey(null)}
-        title="Tag for the kitchen"
-        subtitle="Printed on the KOT so the right plate reaches the right person"
+        title={t('co.tagTitle')}
+        subtitle={t('co.tagSub')}
         footer={
           <Button
             testID="save-tag"
-            label="Save tag"
+            label={t('co.saveTag')}
             onPress={() => {
               if (tagKey) cart.setTag(tagKey, tagDraft);
               setTagKey(null);
@@ -776,10 +777,10 @@ export function CheckoutScreen() {
       >
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
           {KOT_PRESETS.map((p) => (
-            <Chip key={p} label={p} selected={tagDraft === p} onPress={() => setTagDraft(tagDraft === p ? '' : p)} />
+            <Chip key={p} label={kotLabel(p, t)} selected={tagDraft === p} onPress={() => setTagDraft(tagDraft === p ? '' : p)} />
           ))}
         </View>
-        <TextField placeholder="Custom tag" value={tagDraft} onChangeText={(t) => setTagDraft(t.slice(0, 40))} maxLength={40} />
+        <TextField placeholder={t('co.customTag')} value={tagDraft} onChangeText={(v) => setTagDraft(v.slice(0, 40))} maxLength={40} />
       </Sheet>
     </View>
   );

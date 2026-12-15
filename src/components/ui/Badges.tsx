@@ -3,14 +3,16 @@ import { Star } from 'lucide-react-native';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Txt } from './Txt';
+import { useT } from '@/i18n';
 
 /** FSSAI-style mark: green square + dot for veg, red square + triangle for non-veg. */
 export function VegMark({ isVeg, size = 14 }: { isVeg: boolean; size?: number }) {
   const c = useColors();
+  const t = useT();
   const color = isVeg ? c.veg : c.nonVeg;
   return (
     <View
-      accessibilityLabel={isVeg ? 'Vegetarian' : 'Non-vegetarian'}
+      accessibilityLabel={isVeg ? t('a11y.veg') : t('a11y.nonVeg')}
       testID={isVeg ? 'veg-mark' : 'nonveg-mark'}
       style={[styles.mark, { width: size, height: size, borderColor: color }]}
     >
@@ -36,8 +38,9 @@ export function VegMark({ isVeg, size = 14 }: { isVeg: boolean; size?: number })
 
 export function RatingPill({ rating, count }: { rating: number; count?: number }) {
   const c = useColors();
+  const t = useT();
   return (
-    <View style={[styles.rating, { backgroundColor: c.vegTint }]} accessibilityLabel={`Rated ${rating.toFixed(1)}`}>
+    <View style={[styles.rating, { backgroundColor: c.vegTint }]} accessibilityLabel={t('a11y.rated', { n: rating.toFixed(1) })}>
       <Star size={11} color={c.veg} fill={c.veg} />
       <Txt variant="caption" color={c.veg} tabular style={{ fontFamily: 'PlusJakartaSans_700Bold' }}>
         {rating.toFixed(1)}

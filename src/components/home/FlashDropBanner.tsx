@@ -34,7 +34,7 @@ function DropRow({ drop, item, now }: { drop: FlashDrop; item: MenuItem | undefi
     if (r.ok) {
       setFlashDrop({ id: drop.id, menuItemId: drop.menuItemId });
       haptics.success();
-      toast(`${L.name(item)} added at ${formatINR(price)}`, 'success');
+      toast(t('flash.added', { name: L.name(item), amount: formatINR(price) }), 'success');
     }
   };
 
@@ -75,7 +75,7 @@ function DropRow({ drop, item, now }: { drop: FlashDrop; item: MenuItem | undefi
           disabled={!canAdd}
           onPress={onAdd}
           accessibilityRole="button"
-          accessibilityLabel={`Add ${drop.title} flash drop`}
+          accessibilityLabel={t('flash.addA11y', { title: drop.title })}
           style={[styles.add, { backgroundColor: canAdd ? c.accent : c.cardSunken }]}
         >
           <Plus size={14} color={canAdd ? '#FFFFFF' : c.inkSubtle} strokeWidth={2.6} />

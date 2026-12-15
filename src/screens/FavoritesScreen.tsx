@@ -13,9 +13,11 @@ import { CustomizeSheet } from '@/components/menu/CustomizeSheet';
 import { DishCard } from '@/components/menu/DishCard';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { EmptyState, ListSkeleton, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function FavoritesScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const bottomPad = useTabScreenBottomPadding();
   const authed = useIsAuthed();
@@ -30,18 +32,18 @@ export function FavoritesScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }} testID="favorites-screen">
       <View style={styles.header}>
-        <Txt variant="display">Favourites</Txt>
+        <Txt variant="display">{t('fav.title')}</Txt>
         {authed && items.length ? (
           <Txt variant="caption" tone="muted">
-            Synced across your devices · live kitchen stock
+            {t('fav.synced')}
           </Txt>
         ) : null}
       </View>
       {!authed ? (
         <SignInPrompt
           icon={<Heart size={28} color={c.accent} />}
-          title="Save the dishes you love"
-          body="Sign in to heart dishes and add them in one tap next time."
+          title={t('fav.signInTitle')}
+          body={t('fav.signInBody')}
           reason="favorites"
         />
       ) : favorites.isLoading ? (
@@ -49,9 +51,9 @@ export function FavoritesScreen() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={<Heart size={28} color={c.accent} />}
-          title="No favourites yet"
-          body="Tap the heart on any dish to keep it here."
-          actionLabel="Explore the menu"
+          title={t('fav.empty')}
+          body={t('fav.emptyBody')}
+          actionLabel={t('fav.explore')}
           onAction={() => router.navigate('/')}
         />
       ) : (

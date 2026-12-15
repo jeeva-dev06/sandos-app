@@ -1,31 +1,22 @@
 import { useCallback } from 'react';
 import { usePrefs, type Locale } from '@/store/prefs';
-import { en, ta, type StringKey } from './strings';
+import { type StringKey } from './strings';
+import { translate, type Tr, type Vars } from './translate';
 
-export type { Locale, StringKey };
-export type Vars = Record<string, string | number>;
-
-const DICTS: Record<Locale, Partial<Record<StringKey, string>>> = { en, ta };
-
-/** Fills `{name}` placeholders; unknown placeholders stay visible so mistakes are obvious in review. */
-export function format(template: string, vars?: Vars): string {
-  if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
-}
-
-/** Pure lookup: the locale's line, else English, else the key itself. */
-export function translate(locale: Locale, key: StringKey, vars?: Vars): string {
-  return format(DICTS[locale][key] ?? en[key] ?? key, vars);
-}
+export type { Locale, StringKey, Tr, Vars };
+export { format, tEn, translate } from './translate';
 
 export function useLocale(): Locale {
   return usePrefs((s) => s.locale);
 }
 
-export function useT(): (key: StringKey, vars?: Vars) => string {
+export function useT(): Tr {
   const locale = useLocale();
   return useCallback((key: StringKey, vars?: Vars) => translate(locale, key, vars), [locale]);
 }
+
+/** The active language read once, for stores, toasts and callbacks outside render. */
+export const tNow: Tr = (key, vars) => translate(usePrefs.getState().locale, key, vars);
 
 const present = (v: string | null | undefined): v is string => typeof v === 'string' && v.trim().length > 0;
 

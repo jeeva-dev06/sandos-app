@@ -5,6 +5,7 @@ import type { ServiceabilityResult } from '@/api/types';
 import { haptics } from '@/lib/haptics';
 import { usePrefs } from '@/store/prefs';
 import { toast } from '@/store/toast';
+import { tNow } from '@/i18n';
 
 type Where = { pincode?: string | null; lat?: number | null; lng?: number | null };
 
@@ -63,7 +64,7 @@ export function useSwitchToPickup() {
   return () => {
     setFulfillment('SELF_PICKUP');
     haptics.success();
-    toast('Switched to Express Self-Pickup', 'success');
+    toast(tNow('zone.switchedPickup'), 'success');
   };
 }
 

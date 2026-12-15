@@ -7,6 +7,7 @@ import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Sheet, Tag, Tap, TextField, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function CouponWalletSheet({
   visible,
@@ -26,25 +27,26 @@ export function CouponWalletSheet({
   onRemove: () => void;
 }) {
   const c = useColors();
+  const t = useT();
   const [code, setCode] = useState('');
-  const wallet = buildWallet(offers, eligibility);
+  const wallet = buildWallet(offers, eligibility, t);
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Coupons & offers" subtitle="App-exclusive deals you won't find on aggregators" testID="coupon-wallet">
+    <Sheet visible={visible} onClose={onClose} title={t('coupon.title')} subtitle={t('coupon.sub')} testID="coupon-wallet">
       <View style={styles.manual}>
         <View style={{ flex: 1 }}>
           <TextField
             testID="coupon-input"
-            placeholder="Enter coupon code"
+            placeholder={t('coupon.placeholder')}
             autoCapitalize="characters"
             autoCorrect={false}
             value={code}
-            onChangeText={(t) => setCode(t.replace(/\s/g, '').toUpperCase().slice(0, 20))}
+            onChangeText={(v) => setCode(v.replace(/\s/g, '').toUpperCase().slice(0, 20))}
           />
         </View>
         <Button
           testID="coupon-apply-manual"
-          label="Apply"
+          label={t('coupon.apply')}
           size="md"
           variant="secondary"
           disabled={code.length < 3}
@@ -58,7 +60,7 @@ export function CouponWalletSheet({
 
       {wallet.length === 0 ? (
         <Txt variant="body" tone="muted" center>
-          No coupons live right now — check back at happy hour.
+          {t('coupon.none')}
         </Txt>
       ) : null}
 
@@ -82,10 +84,10 @@ export function CouponWalletSheet({
                   <Txt variant="bodyStrong" style={{ letterSpacing: 1 }}>
                     {w.offer.code}
                   </Txt>
-                  {w.badge ? <Tag label={w.badge} tone="accent" solid /> : null}
+                  {w.badge ? <Tag label={t('offer.appExclusive')} tone="accent" solid /> : null}
                 </View>
                 <Txt variant="subheading" tabular>
-                  {offerHeadline(w.offer)}
+                  {offerHeadline(w.offer, t)}
                 </Txt>
               </View>
               {w.eligible ? (
@@ -95,18 +97,18 @@ export function CouponWalletSheet({
                   style={[styles.apply, { backgroundColor: applied ? c.vegTint : c.accentTint }]}
                 >
                   <Txt variant="label" color={applied ? c.veg : c.accent} style={{ fontSize: 13 }}>
-                    {applied ? 'REMOVE' : 'APPLY'}
+                    {applied ? t('coupon.removeCaps') : t('coupon.applyCaps')}
                   </Txt>
                 </Tap>
               ) : null}
             </View>
             <Txt variant="caption" tone="muted">
               {w.offer.description || w.offer.title}
-              {offerCondition(w.offer) ? ` · ${offerCondition(w.offer)}` : ''}
+              {offerCondition(w.offer, t) ? ` · ${offerCondition(w.offer, t)}` : ''}
             </Txt>
             {w.eligible && w.eligibility?.estimatedDiscount ? (
               <Txt variant="caption" tone="veg" tabular>
-                You save {formatINR(w.eligibility.estimatedDiscount)} with this code
+                {t('coupon.youSave', { amount: formatINR(w.eligibility.estimatedDiscount) })}
               </Txt>
             ) : null}
             {!w.eligible && w.lockedReason ? (

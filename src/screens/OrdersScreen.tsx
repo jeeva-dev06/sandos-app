@@ -19,9 +19,11 @@ import { RatingSheet } from '@/components/tracker/RatingSheet';
 import { ReceiptSheet } from '@/components/tracker/ReceiptSheet';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { EmptyState, ListSkeleton, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 function RateOrderSheet({ order, onClose }: { order: CustomerOrder | null; onClose: () => void }) {
   const review = useReviewOrder(order?.id ?? -1);
+  const t = useT();
   return (
     <RatingSheet
       visible={!!order}
@@ -32,10 +34,10 @@ function RateOrderSheet({ order, onClose }: { order: CustomerOrder | null; onClo
         review.mutate(body, {
           onSuccess: () => {
             haptics.success();
-            toast('Thanks for rating!', 'success');
+            toast(t('orders.thanksRating'), 'success');
             onClose();
           },
-          onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not submit rating', 'error'),
+          onError: (e) => toast(e instanceof ApiError ? e.detail : t('trk.ratingFailed'), 'error'),
         })
       }
     />
@@ -44,6 +46,7 @@ function RateOrderSheet({ order, onClose }: { order: CustomerOrder | null; onClo
 
 export function OrdersScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const bottomPad = useTabScreenBottomPadding();
   const authed = useIsAuthed();
@@ -65,13 +68,13 @@ export function OrdersScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }} testID="orders-screen">
       <View style={styles.header}>
-        <Txt variant="display">My orders</Txt>
+        <Txt variant="display">{t('orders.title')}</Txt>
       </View>
       {!authed ? (
         <SignInPrompt
           icon={<ReceiptText size={28} color={c.accent} />}
-          title="Track every order live"
-          body="Sign in to see active orders, GST receipts and 1-tap reorder."
+          title={t('orders.signInTitle')}
+          body={t('orders.signInBody')}
           reason="orders"
         />
       ) : q.isLoading ? (
@@ -84,25 +87,25 @@ export function OrdersScreen() {
           {q.isError && !q.data ? (
             <EmptyState
               icon={<ReceiptText size={28} color={c.accent} />}
-              title="Couldn’t load orders"
-              body="Pull down to try again."
-              actionLabel="Retry"
+              title={t('orders.loadFailed')}
+              body={t('common.pullToRetry')}
+              actionLabel={t('common.retry')}
               onAction={() => void q.refetch()}
             />
           ) : null}
           {q.data && orders.length === 0 ? (
             <EmptyState
               icon={<ReceiptText size={28} color={c.accent} />}
-              title="No orders yet"
-              body="Your first direct order is one tap away — ₹0 platform fee, always."
-              actionLabel="Browse the menu"
+              title={t('orders.empty')}
+              body={t('orders.emptyBody')}
+              actionLabel={t('orders.browse')}
               onAction={() => router.navigate('/')}
             />
           ) : null}
           {active.length ? (
             <View style={{ gap: space.sm }}>
               <Txt variant="micro" tone="accent">
-                ACTIVE NOW
+                {t('orders.active')}
               </Txt>
               {active.map((o) => (
                 <OrderCard key={o.id} order={o} thumbUrl={thumbOf(o)} onReorder={reorder} onReceipt={setReceipt} onRate={setRating} />
@@ -112,7 +115,7 @@ export function OrdersScreen() {
           {past.length ? (
             <View style={{ gap: space.sm }}>
               <Txt variant="micro" tone="muted">
-                PAST ORDERS
+                {t('orders.past')}
               </Txt>
               {past.map((o) => (
                 <OrderCard key={o.id} order={o} thumbUrl={thumbOf(o)} onReorder={reorder} onReceipt={setReceipt} onRate={setRating} />

@@ -12,24 +12,26 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { fonts, radius, space } from '@/theme/tokens';
 import { Button, Tap, TextField, Txt } from '@/components/ui';
+import { useT, type StringKey } from '@/i18n';
 
 export const OTP_LENGTH = 6;
 export const RESEND_SECONDS = 30;
 
-const REASON_COPY: Record<string, string> = {
-  checkout: 'Sign in to place your order — your cart is saved.',
-  upi: 'Sign in with OTP to pay via UPI — your cart is saved and payment continues right after.',
-  favorites: 'Sign in to save dishes you love.',
-  orders: 'Sign in to track your orders live.',
-  profile: 'Sign in to earn Sandos Rewards on every order.',
-  addresses: 'Sign in to save your delivery addresses.',
+const REASON_COPY: Record<string, StringKey> = {
+  checkout: 'auth.reason.checkout',
+  upi: 'auth.reason.upi',
+  favorites: 'auth.reason.favorites',
+  orders: 'auth.reason.orders',
+  profile: 'auth.reason.profile',
+  addresses: 'auth.reason.addresses',
 };
 
 export function OtpBoxes({ value, onChange, autoFocus = true }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   const c = useColors();
+  const tr = useT();
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   return (
-    <Pressable onPress={() => ref.current?.focus()} accessibilityLabel="One-time password" style={styles.boxes}>
+    <Pressable onPress={() => ref.current?.focus()} accessibilityLabel={tr('auth.otpA11y')} style={styles.boxes}>
       {Array.from({ length: OTP_LENGTH }, (_, i) => {
         const ch = value[i];
         const focused = i === Math.min(value.length, OTP_LENGTH - 1);
@@ -64,6 +66,7 @@ export function OtpBoxes({ value, onChange, autoFocus = true }: { value: string;
 
 export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => void }) {
   const c = useColors();
+  const tr = useT();
   const insets = useSafeAreaInsets();
   const signIn = useSession((s) => s.signIn);
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
@@ -96,7 +99,7 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
       haptics.success();
     } catch (e) {
       haptics.error();
-      setError(e instanceof ApiError ? e.detail : 'Could not send OTP');
+      setError(e instanceof ApiError ? e.detail : tr('auth.sendFailed'));
     } finally {
       setBusy(false);
     }
@@ -111,12 +114,12 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
       const res = await verifyOtp(phone, code);
       await signIn(res);
       haptics.success();
-      toast(res.customer.name ? `Welcome back, ${res.customer.name.split(' ')[0]}` : 'You’re signed in', 'success');
+      toast(res.customer.name ? tr('auth.welcomeBack', { name: res.customer.name.split(' ')[0] ?? '' }) : tr('auth.signedIn'), 'success');
       onDone();
     } catch (e) {
       haptics.error();
       setOtp('');
-      setError(e instanceof ApiError ? e.detail : 'That code didn’t work');
+      setError(e instanceof ApiError ? e.detail : tr('auth.badCode'));
     } finally {
       verifying.current = false;
       setBusy(false);
@@ -138,7 +141,7 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
               S
             </Txt>
           </View>
-          <Tap onPress={onDone} accessibilityLabel="Close" style={[styles.close, { backgroundColor: c.card, borderColor: c.hairline }]}>
+          <Tap onPress={onDone} accessibilityLabel={tr('common.close')} style={[styles.close, { backgroundColor: c.card, borderColor: c.hairline }]}>
             <X size={18} color={c.ink} />
           </Tap>
         </View>
@@ -146,14 +149,14 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
         {step === 'phone' ? (
           <View style={{ gap: space.md }}>
             <View style={{ gap: space.xs }}>
-              <Txt variant="display">Order direct from Sandos</Txt>
+              <Txt variant="display">{tr('auth.title')}</Txt>
               <Txt variant="body" tone="muted">
-                {(reason && REASON_COPY[reason]) || 'Log in or sign up with your mobile number.'}
+                {reason && REASON_COPY[reason] ? tr(REASON_COPY[reason]) : tr('auth.default')}
               </Txt>
             </View>
             <TextField
               testID="phone-input"
-              label="Mobile number"
+              label={tr('auth.mobile')}
               value={phone}
               onChangeText={(t) => {
                 setPhone(t.replace(/\D/g, '').slice(0, 10));
@@ -165,7 +168,7 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
               autoFocus
               maxLength={10}
               placeholder="98765 43210"
-              error={error ?? (phone.length === 10 && !phoneValid ? 'Enter a valid Indian mobile number' : null)}
+              error={error ?? (phone.length === 10 && !phoneValid ? tr('auth.badPhone') : null)}
               style={{ fontFamily: fonts.semibold, fontSize: 17, letterSpacing: 1 }}
               prefix={
                 <Txt variant="bodyStrong" style={{ fontSize: 17 }}>
@@ -173,20 +176,20 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
                 </Txt>
               }
             />
-            <Button testID="send-otp" label="Get OTP" disabled={!phoneValid} loading={busy} loadingLabel="Sending OTP…" onPress={() => void sendOtp()} />
+            <Button testID="send-otp" label={tr('auth.getOtp')} disabled={!phoneValid} loading={busy} loadingLabel={tr('auth.sendingOtp')} onPress={() => void sendOtp()} />
             <View style={styles.trust}>
               <ShieldCheck size={14} color={c.veg} />
               <Txt variant="caption" tone="muted">
-                We never share your number. No spam, ever.
+                {tr('auth.trust')}
               </Txt>
             </View>
           </View>
         ) : (
           <View style={{ gap: space.md }}>
             <View style={{ gap: space.xs }}>
-              <Txt variant="display">Enter the code</Txt>
+              <Txt variant="display">{tr('auth.enterCode')}</Txt>
               <Txt variant="body" tone="muted">
-                Sent to {formatPhone(phone)} ·{' '}
+                {tr('auth.sentTo', { phone: formatPhone(phone) })}
                 <Txt
                   variant="bodyStrong"
                   tone="accent"
@@ -196,7 +199,7 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
                     setError(null);
                   }}
                 >
-                  Change
+                  {tr('common.change')}
                 </Txt>
               </Txt>
             </View>
@@ -214,27 +217,27 @@ export function AuthScreen({ reason, onDone }: { reason?: string; onDone: () => 
               >
                 <Sparkles size={14} color={c.accent} />
                 <Txt variant="caption" tone="accent">
-                  Test build · tap to autofill code
+                  {tr('auth.testBuild')}
                 </Txt>
               </Tap>
             ) : null}
             <Button
               testID="verify-otp"
-              label="Verify & continue"
+              label={tr('auth.verify')}
               disabled={otp.length !== OTP_LENGTH}
               loading={busy}
-              loadingLabel="Verifying…"
+              loadingLabel={tr('auth.verifying')}
               onPress={() => void verify(otp)}
             />
             <View style={styles.resend}>
               {seconds > 0 ? (
                 <Txt variant="caption" tone="muted" tabular testID="resend-timer">
-                  Resend code in 0:{String(seconds).padStart(2, '0')}
+                  {tr('auth.resendIn', { s: String(seconds).padStart(2, '0') })}
                 </Txt>
               ) : (
                 <Tap testID="resend-otp" onPress={() => void sendOtp()} style={{ minHeight: 44, justifyContent: 'center' }}>
                   <Txt variant="bodyStrong" tone="accent">
-                    Resend code
+                    {tr('auth.resend')}
                   </Txt>
                 </Tap>
               )}

@@ -13,6 +13,7 @@ import { useCart } from '@/store/cart';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { DishImage, Tag, Tap, Txt, VegMark } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export const UPSELL_CARD_WIDTH = 148;
 
@@ -23,11 +24,12 @@ export function oneTapAddable(item: MenuItem | undefined): item is MenuItem {
 
 function UpsellCard({ u, onAdd }: { u: UpsellItem; onAdd: () => void }) {
   const c = useColors();
+  const t = useT();
   const freeDelivery = unlocksFreeDelivery(u);
   return (
     <View testID={`upsell-${u.id}`} style={[styles.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
       <DishImage uri={u.imageUrl} size={UPSELL_CARD_WIDTH - space.sm * 2} radius={radius.md} />
-      <Tag label={upsellLabel(u).toUpperCase()} tone={freeDelivery ? 'veg' : 'accent'} />
+      <Tag label={upsellLabel(u, t).toUpperCase()} tone={freeDelivery ? 'veg' : 'accent'} />
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start' }}>
         <VegMark isVeg={u.isVeg} size={12} />
         <Txt variant="bodyStrong" numberOfLines={2} style={{ flex: 1, fontSize: 13, lineHeight: 18 }}>
@@ -44,12 +46,12 @@ function UpsellCard({ u, onAdd }: { u: UpsellItem; onAdd: () => void }) {
           hitSlop={8}
           onPress={onAdd}
           accessibilityRole="button"
-          accessibilityLabel={`Add ${u.name}`}
+          accessibilityLabel={t('upsell.addA11y', { name: u.name })}
           style={[styles.add, { borderColor: c.accent, backgroundColor: c.accentTint }]}
         >
           <Plus size={14} color={c.accent} strokeWidth={2.4} />
           <Txt variant="label" tone="accent" style={{ fontSize: 12 }}>
-            ADD
+            {t('common.add')}
           </Txt>
         </Tap>
       </View>
@@ -64,6 +66,7 @@ export function UpsellRail() {
   const istHour = useIstHour();
   const lines = useCart((s) => s.lines);
   const { add } = useCartActions();
+  const t = useT();
 
   const inCart = new Set(lines.filter((l) => !l.isCombo && l.menuItemId != null).map((l) => l.menuItemId as number));
   const orderable = (id: number) => {
@@ -76,9 +79,9 @@ export function UpsellRail() {
   return (
     <View testID="upsell-rail" style={{ gap: space.xs }}>
       <View style={styles.head}>
-        <Txt variant="subheading">Complete Your Meal</Txt>
+        <Txt variant="subheading">{t('upsell.title')}</Txt>
         <Txt variant="caption" tone="muted">
-          Picked by the kitchen
+          {t('upsell.sub')}
         </Txt>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>

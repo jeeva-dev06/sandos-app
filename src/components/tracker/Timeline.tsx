@@ -7,6 +7,7 @@ import { currentStepIndex, trackerSteps } from '@/domain/tracker';
 import { useColors } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
 import { Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 function PulseDot({ color }: { color: string }) {
   const s = useSharedValue(1);
@@ -24,7 +25,8 @@ function PulseDot({ color }: { color: string }) {
 
 export function Timeline({ order }: { order: Pick<CustomerOrder, 'status' | 'fulfillmentType'> }) {
   const c = useColors();
-  const steps = trackerSteps(order.fulfillmentType);
+  const t = useT();
+  const steps = trackerSteps(order.fulfillmentType, t);
   const current = currentStepIndex(order);
   return (
     <View testID="timeline" accessibilityRole="progressbar">

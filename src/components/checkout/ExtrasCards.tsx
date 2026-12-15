@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { BadgeCheck, Building2, Gift, Leaf, Ticket, UserRound, Wallet } from 'lucide-react-native';
 import type { FulfillmentType, QuoteResponse } from '@/api/types';
-import { COMPANY_NAME_MAX, DIP_OPTIONS, GIFT_NOTE_MAX, MAX_DIPS, RECIPIENT_NAME_MAX, toggleDip } from '@/domain/checkoutExtras';
+import { COMPANY_NAME_MAX, DIP_OPTIONS, GIFT_NOTE_MAX, MAX_DIPS, RECIPIENT_NAME_MAX, dipLabel, toggleDip } from '@/domain/checkoutExtras';
 import { isValidGstin } from '@/domain/passport';
 import { useActivePlans, useWalletBalance } from '@/hooks/useFlagship';
 import { useT } from '@/i18n';
@@ -99,7 +99,7 @@ export function KitchenExtrasCard() {
               <Chip
                 key={d}
                 testID={`dip-${d.replace(/\W+/g, '-').toLowerCase()}`}
-                label={d}
+                label={dipLabel(d, t)}
                 selected={on}
                 onPress={() => pick(d)}
               />
@@ -125,7 +125,7 @@ export function WalletPlanCard({ quote, fulfillment }: { quote?: QuoteResponse; 
   const used = quote?.walletAmountUsed ?? 0;
   const walletHint =
     useWallet && used > 0
-      ? `${formatINR(used)} applied · ${formatINR(Math.max(0, (quote?.walletBalance ?? balance ?? 0) - used))} left`
+      ? t('extras.walletApplied', { used: formatINR(used), left: formatINR(Math.max(0, (quote?.walletBalance ?? balance ?? 0) - used)) })
       : t('checkout.walletBalance', { amount: formatINR(balance ?? 0) });
   const packLeft = pack?.remainingMeals ?? 0;
 
@@ -146,7 +146,7 @@ export function WalletPlanCard({ quote, fulfillment }: { quote?: QuoteResponse; 
         <View style={[styles.badge, { backgroundColor: c.vegTint, borderColor: c.veg }]} testID="pass-badge">
           <BadgeCheck size={16} color={c.veg} />
           <Txt variant="caption" color={c.veg} style={{ flex: 1, fontWeight: '700' }}>
-            {quote?.deliveryFeeWaivedByPass ? t('checkout.passFree') : 'Sandos Pass · checking free delivery…'}
+            {quote?.deliveryFeeWaivedByPass ? t('checkout.passFree') : t('extras.passChecking')}
           </Txt>
         </View>
       ) : null}
@@ -157,7 +157,7 @@ export function WalletPlanCard({ quote, fulfillment }: { quote?: QuoteResponse; 
           title={t('checkout.mealPack')}
           hint={
             useMealPack && quote && typeof quote.mealPackDiscount === 'number' && quote.mealPackDiscount <= 0
-              ? 'Not valid for this cart'
+              ? t('extras.packInvalid')
               : t('checkout.mealPackLeft', { n: String(packLeft) })
           }
           value={useMealPack}
@@ -182,7 +182,7 @@ export function RecipientGiftGstCard({ problems }: { problems: { field: string; 
         testID="toggle-someone-else"
         icon={<UserRound size={18} color={c.accent} />}
         title={t('checkout.someoneElse')}
-        hint={x.forSomeoneElse ? 'The rider calls them, not you' : null}
+        hint={x.forSomeoneElse ? t('extras.riderCallsThem') : null}
         value={x.forSomeoneElse}
         onChange={(v) => x.patch({ forSomeoneElse: v })}
       />
@@ -190,14 +190,14 @@ export function RecipientGiftGstCard({ problems }: { problems: { field: string; 
         <View style={{ gap: space.xs }}>
           <TextField
             testID="recipient-name"
-            placeholder="Recipient name"
+            placeholder={t('extras.recipientName')}
             value={x.recipientName}
             onChangeText={(v) => x.patch({ recipientName: v.slice(0, RECIPIENT_NAME_MAX) })}
             autoComplete="off"
           />
           <TextField
             testID="recipient-phone"
-            placeholder="10-digit mobile"
+            placeholder={t('extras.mobile10')}
             prefix={
               <Txt variant="bodyStrong" tone="muted">
                 +91
@@ -257,12 +257,12 @@ export function RecipientGiftGstCard({ problems }: { problems: { field: string; 
           />
           <TextField
             testID="gst-gstin"
-            placeholder={`${t('checkout.gstin')} (15 characters)`}
+            placeholder={t('extras.gstinChars', { label: t('checkout.gstin') })}
             autoCapitalize="characters"
             value={x.gstin}
             onChangeText={(v) => x.patch({ gstin: v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15) })}
             maxLength={15}
-            error={x.gstin.length === 15 && !isValidGstin(x.gstin) ? 'This GSTIN does not look right' : undefined}
+            error={x.gstin.length === 15 && !isValidGstin(x.gstin) ? t('extras.gstinBad') : undefined}
           />
         </View>
       ) : null}

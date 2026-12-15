@@ -32,10 +32,11 @@ function Card({
   onPress: () => void;
 }) {
   const c = useColors();
+  const t = useT();
   return (
     <Tap
       testID={testID}
-      accessibilityLabel={`Add ${title}`}
+      accessibilityLabel={t('common.addName', { name: title })}
       onPress={onPress}
       haptic="firm"
       style={[styles.card, { backgroundColor: c.card, borderColor: saved ? c.accent : c.hairline }]}
@@ -100,7 +101,7 @@ export function MyUsualStrip({
               item={item}
               saved
               title={c.label.trim() || L.name(item)}
-              meta={`${formatINR(price)} · ${ready.ok ? 'your way' : 'pick options'}`}
+              meta={`${formatINR(price)} · ${ready.ok ? t('usual.yourWay') : t('usual.pickOptions')}`}
               onPress={() => (ready.ok ? onAddCreation(c) : onReorder(item))}
             />
           );
@@ -112,7 +113,7 @@ export function MyUsualStrip({
             item={item}
             saved={false}
             title={L.name(item)}
-            meta={`${formatINR(effectivePrice(item))} · ordered ${u.timesOrdered}×`}
+            meta={`${formatINR(effectivePrice(item))} · ${t('usual.ordered', { n: u.timesOrdered })}`}
             onPress={() => onReorder(item)}
           />
         ))}

@@ -450,11 +450,14 @@ test('switching to Tamil and back mid-cart keeps every line and customisation', 
   await waitFor(() => expect(screen.getByTestId('place-order')).toHaveTextContent(/^ஆர்டர் செய் · ₹/));
   expect(linesSnapshot()).toEqual(before);
   expect(screen.getByTestId('line-' + useCart.getState().lines[0]!.key)).toBeTruthy();
-  expect(screen.getByText('“For Mom”')).toBeTruthy();
+  // The kitchen tag is shown in Tamil; the cart line still carries the English text the KOT prints.
+  expect(screen.getByText('“அம்மாவுக்கு”')).toBeTruthy();
+  expect(useCart.getState().lines[0]!.itemTag).toBe('For Mom');
 
   await press('lang-en');
   await waitFor(() => expect(screen.getByTestId('place-order')).toHaveTextContent(/^Place Order · ₹/));
   expect(linesSnapshot()).toEqual(before);
+  expect(screen.getByText('“For Mom”')).toBeTruthy();
   if (total) expect(screen.getByTestId('place-order')).toHaveTextContent(total, { exact: false });
 });
 

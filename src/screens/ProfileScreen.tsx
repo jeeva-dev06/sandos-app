@@ -106,14 +106,14 @@ export function ServerUrlPanel() {
     const res = await setBaseUrl(v.url);
     qc.clear();
     haptics.success();
-    toast(res.ok && res.hostChanged ? 'Server changed — you’ve been signed out' : 'Server URL saved', 'success');
+    toast(res.ok && res.hostChanged ? t('server.changed') : t('server.saved'), 'success');
   };
 
   return (
     <Card testID="server-url-panel" style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Server size={16} color={c.accent} />
-        <Txt variant="subheading">Developer · Server URL</Txt>
+        <Txt variant="subheading">{t('server.title')}</Txt>
       </View>
       <TextField
         testID="server-url-input"
@@ -127,11 +127,11 @@ export function ServerUrlPanel() {
         keyboardType="url"
         placeholder={DEFAULT_SERVER_URL}
         error={error}
-        hint="http:// or https:// only. Changing the host signs you out and wipes stored tokens."
+        hint={t('server.hint')}
       />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Button label="Reset" variant="ghost" size="md" style={{ flex: 1 }} onPress={() => void resetToDefault().then(() => qc.clear())} />
-        <Button testID="server-url-save" label="Save" size="md" style={{ flex: 1 }} onPress={() => void save()} />
+        <Button label={t('common.reset')} variant="ghost" size="md" style={{ flex: 1 }} onPress={() => void resetToDefault().then(() => qc.clear())} />
+        <Button testID="server-url-save" label={t('common.save')} size="md" style={{ flex: 1 }} onPress={() => void save()} />
       </View>
       <Txt variant="caption" tone="muted" numberOfLines={1} testID="maps-engine-line">
         {currentMapsLabel()}
@@ -198,7 +198,7 @@ export function ProfileScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }} testID="profile-screen">
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: bottomPad }}>
-        <Txt variant="display">Profile</Txt>
+        <Txt variant="display">{t('profile.title')}</Txt>
 
         {authed ? (
           <>
@@ -213,7 +213,7 @@ export function ProfileScreen() {
                 )}
               </View>
               <View style={{ flex: 1 }}>
-                <Txt variant="heading">{customer?.name || 'Sandos regular'}</Txt>
+                <Txt variant="heading">{customer?.name || t('profile.regular')}</Txt>
                 <Txt variant="caption" tone="muted" tabular>
                   {customer ? formatPhone(customer.phone) : ''}
                 </Txt>
@@ -225,7 +225,7 @@ export function ProfileScreen() {
               </View>
               <Tap
                 testID="edit-profile"
-                accessibilityLabel="Edit profile"
+                accessibilityLabel={t('profile.edit')}
                 onPress={() => {
                   setName(customer?.name ?? '');
                   setEmail(customer?.email ?? '');
@@ -243,28 +243,28 @@ export function ProfileScreen() {
               onPress={() => router.push('/rewards')}
               scaleTo={0.99}
               accessibilityRole="button"
-              accessibilityLabel={`Sandos Rewards, ${customer?.loyaltyPoints ?? 0} points. Open rewards`}
+              accessibilityLabel={t('profile.loyaltyA11y', { n: customer?.loyaltyPoints ?? 0 })}
               style={[styles.loyalty, { backgroundColor: c.ink }]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 <Gift size={18} color={c.amber} />
                 <Txt variant="micro" color={c.amber}>
-                  SANDOS REWARDS
+                  {t('profile.rewardsCaps')}
                 </Txt>
               </View>
               <Txt variant="display" color={c.inverseInk} tabular>
                 {customer?.loyaltyPoints ?? 0}
                 <Txt variant="body" color={c.inverseInk}>
-                  {'  points'}
+                  {t('profile.points')}
                 </Txt>
               </Txt>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs }}>
                 <Txt variant="caption" color={c.inverseInk} style={{ opacity: 0.75, flex: 1 }} tabular>
-                  {customer?.totalOrders ?? 0} direct orders · redeem at checkout
+                  {t('profile.ordersLine', { n: customer?.totalOrders ?? 0 })}
                 </Txt>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                   <Txt variant="label" color={c.amber} style={{ fontSize: 13 }}>
-                    Activity & referrals
+                    {t('profile.activity')}
                   </Txt>
                   <ChevronRight size={16} color={c.amber} />
                 </View>
@@ -273,43 +273,43 @@ export function ProfileScreen() {
           </>
         ) : (
           <Card style={{ gap: space.sm }}>
-            <Txt variant="heading">Sign in for rewards & live tracking</Txt>
+            <Txt variant="heading">{t('profile.signInTitle')}</Txt>
             <Txt variant="body" tone="muted">
-              Earn Sandos Rewards on every direct order and follow your food from the kitchen to your door.
+              {t('profile.signInBody')}
             </Txt>
-            <Button testID="profile-signin" label="Sign in with OTP" onPress={() => router.push({ pathname: '/auth', params: { reason: 'profile' } })} />
+            <Button testID="profile-signin" label={t('signin.cta')} onPress={() => router.push({ pathname: '/auth', params: { reason: 'profile' } })} />
           </Card>
         )}
 
         <Card padded={false}>
           {authed ? (
             <>
-              <Row icon={<ReceiptText size={18} color={c.ink} />} label="My orders" onPress={() => router.navigate('/orders')} />
+              <Row icon={<ReceiptText size={18} color={c.ink} />} label={t('profile.myOrders')} onPress={() => router.navigate('/orders')} />
               <Divider style={{ marginLeft: 64 }} />
-              <Row icon={<MapPin size={18} color={c.ink} />} label="Saved addresses" value="Home, Work & more" onPress={() => router.push('/addresses')} testID="row-addresses" />
+              <Row icon={<MapPin size={18} color={c.ink} />} label={t('profile.addresses')} value={t('profile.addressesValue')} onPress={() => router.push('/addresses')} testID="row-addresses" />
               <Divider style={{ marginLeft: 64 }} />
-              <Row icon={<Gift size={18} color={c.ink} />} label="Rewards & referrals" value="Tier, streak & points · refer friends for 50 pts" onPress={() => router.push('/rewards')} testID="row-rewards" />
+              <Row icon={<Gift size={18} color={c.ink} />} label={t('profile.rewardsRow')} value={t('profile.rewardsValue')} onPress={() => router.push('/rewards')} testID="row-rewards" />
               <Divider style={{ marginLeft: 64 }} />
-              <Row icon={<PartyPopper size={18} color={c.ink} />} label="Bulk catering (10+ people)" value="10% off 10–24 · 15% from 25 · GST invoice" onPress={() => router.push('/catering')} testID="row-catering" />
+              <Row icon={<PartyPopper size={18} color={c.ink} />} label={t('catering.title')} value={t('profile.cateringValue')} onPress={() => router.push('/catering')} testID="row-catering" />
               <Divider style={{ marginLeft: 64 }} />
               <Row
                 icon={<Wallet size={18} color={c.ink} />}
                 label={t('profile.wallet')}
-                value={typeof walletBalance === 'number' ? formatINR(walletBalance) : 'Refunds & credits'}
+                value={typeof walletBalance === 'number' ? formatINR(walletBalance) : t('profile.walletValue')}
                 onPress={() => router.push('/wallet')}
                 testID="row-wallet"
               />
               <Divider style={{ marginLeft: 64 }} />
-              <Row icon={<Ticket size={18} color={c.ink} />} label={t('profile.pass')} value="Free delivery & lunch credits" onPress={() => router.push('/pass')} testID="row-pass" />
+              <Row icon={<Ticket size={18} color={c.ink} />} label={t('profile.pass')} value={t('profile.passValue')} onPress={() => router.push('/pass')} testID="row-pass" />
               <Divider style={{ marginLeft: 64 }} />
-              <Row icon={<Leaf size={18} color={c.ink} />} label={t('profile.passport')} value="Diet, spice & GSTIN" onPress={() => router.push('/passport')} testID="row-passport" />
+              <Row icon={<Leaf size={18} color={c.ink} />} label={t('profile.passport')} value={t('profile.passportValue')} onPress={() => router.push('/passport')} testID="row-passport" />
               <Divider style={{ marginLeft: 64 }} />
             </>
           ) : null}
           <Row
             icon={<Moon size={18} color={c.ink} />}
-            label="Dark mode"
-            value={theme === 'dark' ? 'Espresso' : 'Warm alabaster'}
+            label={t('profile.darkMode')}
+            value={theme === 'dark' ? t('profile.themeDark') : t('profile.themeLight')}
             right={
               <Switch
                 testID="theme-toggle"
@@ -326,28 +326,28 @@ export function ProfileScreen() {
           <Divider style={{ marginLeft: 64 }} />
           <Row icon={<Languages size={18} color={c.ink} />} label={t('profile.language')} value={locale === 'ta' ? 'தமிழ்' : 'English'} right={<LanguagePill />} />
           <Divider style={{ marginLeft: 64 }} />
-          <Row icon={<ShieldCheck size={18} color={c.ink} />} label="Ordering direct" value="₹0 platform fee · live kitchen prices" />
+          <Row icon={<ShieldCheck size={18} color={c.ink} />} label={t('profile.direct')} value={t('profile.directValue')} />
           <Divider style={{ marginLeft: 64 }} />
-          <Row icon={<Scale size={18} color={c.ink} />} label="Legal & FSSAI" value="Terms & policies" onPress={() => router.push('/legal')} testID="row-legal" />
+          <Row icon={<Scale size={18} color={c.ink} />} label={t('profile.legal')} value={t('profile.legalValue')} onPress={() => router.push('/legal')} testID="row-legal" />
         </Card>
 
         {authed ? (
           <Card padded={false}>
-            <Row icon={<LogOut size={18} color={c.danger} />} label="Delete account" value="Danger zone" onPress={() => router.push('/delete-account')} testID="row-delete-account" />
+            <Row icon={<LogOut size={18} color={c.danger} />} label={t('profile.delete')} value={t('profile.danger')} onPress={() => router.push('/delete-account')} testID="row-delete-account" />
           </Card>
         ) : null}
 
         {authed ? (
           <Button
             testID="logout"
-            label="Log out"
+            label={t('profile.logout')}
             variant="danger"
             size="md"
             icon={<LogOut size={16} color={c.danger} />}
             onPress={() =>
               void signOut().then(() => {
                 haptics.success();
-                toast('Signed out');
+                toast(t('profile.signedOut'));
               })
             }
           />
@@ -355,7 +355,7 @@ export function ProfileScreen() {
 
         {devUnlocked ? <ServerUrlPanel /> : null}
 
-        <Tap testID="app-version" haptic={false} scaleTo={1} onPress={onVersionTap} style={styles.version} accessibilityLabel={`Version ${version}`}>
+        <Tap testID="app-version" haptic={false} scaleTo={1} onPress={onVersionTap} style={styles.version} accessibilityLabel={t('profile.versionA11y', { v: version })}>
           <Txt variant="caption" tone="subtle" tabular>
             Sandos v{version}
           </Txt>
@@ -365,16 +365,16 @@ export function ProfileScreen() {
       <Sheet
         visible={editOpen}
         onClose={() => setEditOpen(false)}
-        title="Edit profile"
+        title={t('profile.edit')}
         footer={
           <Button
             testID="save-profile"
-            label="Save"
+            label={t('common.save')}
             loading={update.isPending}
-            loadingLabel="Saving…"
+            loadingLabel={t('common.saving')}
             onPress={() => {
               if (email && !EMAIL.test(email.trim())) {
-                setEmailError('Enter a valid email');
+                setEmailError(t('profile.badEmail'));
                 return;
               }
               update.mutate(
@@ -383,18 +383,18 @@ export function ProfileScreen() {
                   onSuccess: () => {
                     haptics.success();
                     setEditOpen(false);
-                    toast('Profile updated', 'success');
+                    toast(t('profile.updated'), 'success');
                   },
-                  onError: (e) => toast(e instanceof ApiError ? e.detail : 'Could not save', 'error'),
+                  onError: (e) => toast(e instanceof ApiError ? e.detail : t('profile.saveFailed'), 'error'),
                 },
               );
             }}
           />
         }
       >
-        <TextField label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={60} />
+        <TextField label={t('profile.name')} value={name} onChangeText={setName} autoComplete="name" maxLength={60} />
         <TextField
-          label="Email (for GST invoices)"
+          label={t('profile.email')}
           value={email}
           onChangeText={(t) => {
             setEmail(t);

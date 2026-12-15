@@ -9,20 +9,22 @@ import { toast } from '@/store/toast';
 import { useColors } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
 import { Button, Chip, DishImage, Sheet, Tap, TextField, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export const REVIEW_TAGS = ['Hot & Fresh', 'Fast Delivery', 'Great Packaging', 'Generous Portions', 'Value for Money'] as const;
 
-function Stars({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+function Stars({ value, onChange, name, label }: { value: number; onChange: (n: number) => void; name: string; label: string }) {
   const c = useColors();
+  const t = useT();
   return (
     <View style={{ gap: space.xs }}>
       <Txt variant="subheading">{label}</Txt>
-      <View style={styles.stars} accessibilityRole="adjustable" accessibilityLabel={`${label}: ${value} of 5`}>
+      <View style={styles.stars} accessibilityRole="adjustable" accessibilityLabel={t('rate.starsA11y', { label, n: value })}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Tap
             key={n}
-            testID={`${label}-star-${n}`}
-            accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
+            testID={`${name}-star-${n}`}
+            accessibilityLabel={t(n > 1 ? 'rate.starsA11yN' : 'rate.starA11y', { n })}
             haptic="select"
             onPress={() => onChange(n)}
             style={styles.star}
@@ -67,6 +69,7 @@ function DishFeedback({
   onChange: (v: DishVote | undefined) => void;
 }) {
   const c = useColors();
+  const t = useT();
   const thumb = (up: boolean) => onChange(vote?.thumbsUp === up ? undefined : { thumbsUp: up, tags: vote?.tags ?? [] });
   return (
     <View style={{ gap: space.xs }} testID={`dish-feedback-${line.id}`}>
@@ -74,10 +77,10 @@ function DishFeedback({
         <Txt variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
           {line.name}
         </Txt>
-        <Tap testID={`dish-up-${line.id}`} accessibilityLabel={`Liked ${line.name}`} haptic="select" onPress={() => thumb(true)} style={styles.thumb}>
+        <Tap testID={`dish-up-${line.id}`} accessibilityLabel={t('rate.liked', { name: line.name })} haptic="select" onPress={() => thumb(true)} style={styles.thumb}>
           <ThumbsUp size={20} color={vote?.thumbsUp === true ? c.veg : c.inkSubtle} fill={vote?.thumbsUp === true ? c.vegTint : 'transparent'} />
         </Tap>
-        <Tap testID={`dish-down-${line.id}`} accessibilityLabel={`Didn’t like ${line.name}`} haptic="select" onPress={() => thumb(false)} style={styles.thumb}>
+        <Tap testID={`dish-down-${line.id}`} accessibilityLabel={t('rate.disliked', { name: line.name })} haptic="select" onPress={() => thumb(false)} style={styles.thumb}>
           <ThumbsDown size={20} color={vote?.thumbsUp === false ? c.danger : c.inkSubtle} fill={vote?.thumbsUp === false ? c.dangerTint : 'transparent'} />
         </Tap>
       </View>
@@ -87,7 +90,7 @@ function DishFeedback({
             <Chip
               key={tg}
               testID={`dish-tag-${line.id}-${tg.replace(/\W+/g, '-').toLowerCase()}`}
-              label={tg}
+              label={t(`tag.${tg}`)}
               selected={vote.tags.includes(tg)}
               onPress={() => onChange({ ...vote, tags: vote.tags.includes(tg) ? vote.tags.filter((x) => x !== tg) : [...vote.tags, tg] })}
             />
@@ -113,6 +116,7 @@ export function RatingSheet({
   onSubmit: (body: ReviewBody) => void;
   busy?: boolean;
 }) {
+  const tr = useT();
   const [food, setFood] = useState(0);
   const [delivery, setDelivery] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
@@ -131,9 +135,9 @@ export function RatingSheet({
       }
       const up = await uploadCustomerPhoto(picked.photo);
       if (up) setPhotoUrl(up.url);
-      else toast('Photo reviews aren’t available at this kitchen yet', 'error');
+      else toast(tr('rate.photoUnavailable'), 'error');
     } catch {
-      toast('Could not upload the photo', 'error');
+      toast(tr('common.photoFailed'), 'error');
     } finally {
       setUploading(false);
     }
@@ -155,16 +159,16 @@ export function RatingSheet({
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="How was your meal?"
-      subtitle="Your rating goes straight to the kitchen team"
+      title={tr('rate.title')}
+      subtitle={tr('rate.sub')}
       testID="rating-sheet"
       footer={
         <Button
           testID="submit-review"
-          label="Submit rating"
+          label={tr('rate.submit')}
           disabled={food === 0}
           loading={busy}
-          loadingLabel="Sending…"
+          loadingLabel={tr('common.sending')}
           onPress={() =>
             onSubmit({
               foodRating: food,
@@ -179,13 +183,13 @@ export function RatingSheet({
         />
       }
     >
-      <Stars label="Food" value={food} onChange={setFood} />
-      {fulfillment === 'DELIVERY' ? <Stars label="Delivery" value={delivery} onChange={setDelivery} /> : null}
+      <Stars name="Food" label={tr('rate.food')} value={food} onChange={setFood} />
+      {fulfillment === 'DELIVERY' ? <Stars name="Delivery" label={tr('rate.delivery')} value={delivery} onChange={setDelivery} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
         {chips.map((t) => (
           <Chip
             key={t}
-            label={t}
+            label={tr(`tag.${t}`)}
             selected={tags.includes(t)}
             onPress={() => setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))}
           />
@@ -193,7 +197,7 @@ export function RatingSheet({
       </View>
       {lines.some((l) => typeof l.menuItemId === 'number') ? (
         <View style={{ gap: space.sm }} testID="dish-feedback">
-          <Txt variant="subheading">Each dish (private to the kitchen)</Txt>
+          <Txt variant="subheading">{tr('rate.eachDish')}</Txt>
           {lines.filter((l) => typeof l.menuItemId === 'number').map((l) => (
             <DishFeedback
               key={l.id}
@@ -211,16 +215,16 @@ export function RatingSheet({
           ))}
         </View>
       ) : null}
-      <TextField placeholder="Anything else? (optional)" value={comment} onChangeText={setComment} maxLength={280} multiline />
+      <TextField placeholder={tr('common.anythingElse')} value={comment} onChangeText={setComment} maxLength={280} multiline />
       {photoUrl ? (
         <View style={styles.dishRow} testID="review-photo-preview">
           <DishImage uri={photoUrl} size={56} />
           <Txt variant="caption" tone="veg" style={{ flex: 1 }}>
-            Photo attached
+            {tr('common.photoAttached')}
           </Txt>
         </View>
       ) : (
-        <Button testID="review-photo" label="Add a photo" variant="ghost" size="md" loading={uploading} icon={<CameraIcon />} onPress={() => void attach()} />
+        <Button testID="review-photo" label={tr('rate.addPhoto')} variant="ghost" size="md" loading={uploading} icon={<CameraIcon />} onPress={() => void attach()} />
       )}
     </Sheet>
   );

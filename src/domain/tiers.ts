@@ -1,7 +1,11 @@
 import { STREAK_WINDOW_DAYS, type CustomerProfile, type LoyaltyTier, type MenuItem } from '@/api/types';
+import { tEn, type Tr } from '@/i18n/translate';
 
 const RANK: Record<LoyaltyTier, number> = { BRONZE: 0, SILVER: 1, GOLD: 2 };
 export const TIER_LABEL: Record<LoyaltyTier, string> = { BRONZE: 'Bronze', SILVER: 'Silver', GOLD: 'Gold' };
+
+/** The tier's name in the customer's language. */
+export const tierLabel = (tier: LoyaltyTier, tr: Tr = tEn): string => tr(`tier.${tier}`);
 
 export const tierAtLeast = (have: LoyaltyTier | null | undefined, need: LoyaltyTier): boolean =>
   RANK[have ?? 'BRONZE'] >= RANK[need];
@@ -76,12 +80,12 @@ export interface StreakView {
   done: boolean;
 }
 
-export function streakView(s: CravingStreak | null | undefined): StreakView | null {
+export function streakView(s: CravingStreak | null | undefined, tr: Tr = tEn): StreakView | null {
   if (!s || !(s.goal > 0)) return null;
   const count = Math.min(s.count, s.goal);
   return {
     filled: Array.from({ length: s.goal }, (_, i) => i < count),
-    label: `${count}/${s.goal} orders in ${STREAK_WINDOW_DAYS} days → Free ${s.bonusPoints} pts`,
+    label: tr('rw.streakLabel', { count, goal: s.goal, days: STREAK_WINDOW_DAYS, n: s.bonusPoints }),
     done: count >= s.goal,
   };
 }

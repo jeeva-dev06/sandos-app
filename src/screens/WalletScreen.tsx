@@ -12,10 +12,12 @@ import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { Card, Divider, EmptyState, ListSkeleton, ScreenHeader, Tap, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 /** Sandos Wallet: balance + signed ledger (refunds, apology credits, payments). */
 export function WalletScreen() {
   const c = useColors();
+  const tr = useT();
   const insets = useSafeAreaInsets();
   const authed = useIsAuthed();
   const q = useWallet();
@@ -25,9 +27,9 @@ export function WalletScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }} testID="wallet-screen">
-      <ScreenHeader title="Sandos Wallet" subtitle="Refunds & credits, spendable at checkout" />
+      <ScreenHeader title={tr('profile.wallet')} subtitle={tr('wallet.sub')} />
       {!authed ? (
-        <SignInPrompt icon={<Wallet size={28} color={c.accent} />} title="Sign in to see your wallet" body="Refunds and apology credits land here instantly." reason="wallet" />
+        <SignInPrompt icon={<Wallet size={28} color={c.accent} />} title={tr('wallet.signInTitle')} body={tr('wallet.signInBody')} reason="wallet" />
       ) : q.isLoading ? (
         <ListSkeleton rows={4} height={72} />
       ) : (
@@ -37,21 +39,21 @@ export function WalletScreen() {
         >
           <View style={[styles.hero, { backgroundColor: c.ink }]} testID="wallet-hero">
             <Txt variant="micro" color={c.amber}>
-              BALANCE
+              {tr('wallet.balance')}
             </Txt>
             <Txt variant="display" color={c.inverseInk} tabular testID="wallet-balance" style={{ fontSize: 40, lineHeight: 46 }}>
               {balance === null ? '—' : formatINR(balance)}
             </Txt>
             <Txt variant="caption" color={c.inverseInk} style={{ opacity: 0.8 }}>
-              {balance === null ? 'The wallet isn’t enabled at this kitchen yet.' : 'Switch on “Use Sandos Wallet” at checkout to spend it.'}
+              {balance === null ? tr('wallet.disabled') : tr('wallet.howToSpend')}
             </Txt>
           </View>
 
           {q.data === null ? null : tx.length === 0 ? (
-            <EmptyState icon={<Wallet size={28} color={c.accent} />} title="No wallet activity yet" body="Support refunds and late-order apology credits will appear here." />
+            <EmptyState icon={<Wallet size={28} color={c.accent} />} title={tr('wallet.empty')} body={tr('wallet.emptyBody')} />
           ) : (
             <Card style={{ gap: space.sm }} testID="wallet-ledger">
-              <Txt variant="subheading">Activity</Txt>
+              <Txt variant="subheading">{tr('wallet.activity')}</Txt>
               {tx.map((t, i) => (
                 <View key={t.id} style={{ gap: space.sm }}>
                   {i > 0 ? <Divider /> : null}
@@ -64,7 +66,7 @@ export function WalletScreen() {
                     style={styles.row}
                   >
                     <View style={{ flex: 1 }}>
-                      <Txt variant="bodyStrong">{WALLET_LABEL[t.type] ?? t.type}</Txt>
+                      <Txt variant="bodyStrong">{WALLET_LABEL[t.type] ? tr(`wtx.${t.type}`) : t.type}</Txt>
                       <Txt variant="caption" tone="muted" numberOfLines={2}>
                         {[t.note, formatIstStamp(t.createdAtIst)].filter(Boolean).join(' · ')}
                       </Txt>

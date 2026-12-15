@@ -7,29 +7,34 @@ import { formatIstStamp } from '@/domain/time';
 import { space } from '@/theme/tokens';
 import { BillBreakdown } from '@/components/cart/BillBreakdown';
 import { Card, Divider, Sheet, Txt } from '@/components/ui';
+import { useT, type StringKey } from '@/i18n';
+import { tEn, type Tr } from '@/i18n/translate';
+import { kotLabel } from '@/components/menu/CustomizeSheet';
 
-const PAYMENT_LABEL: Record<CustomerOrder['paymentMethod'], string> = {
-  COD: 'Cash on Delivery',
-  PAY_AT_PICKUP: 'Pay at Pickup',
-  ONLINE_UPI: 'UPI',
-  ONLINE_CARD: 'Card',
-  WALLET: 'Sandos Wallet',
+const PAYMENT_LABEL: Record<CustomerOrder['paymentMethod'], StringKey> = {
+  COD: 'pm.COD',
+  PAY_AT_PICKUP: 'pm.PAY_AT_PICKUP',
+  ONLINE_UPI: 'pm.ONLINE_UPI',
+  ONLINE_CARD: 'pm.ONLINE_CARD',
+  WALLET: 'pm.WALLET',
 };
 
-export function paymentLabel(order: Pick<CustomerOrder, 'paymentMethod' | 'paymentStatus'>): string {
-  return `${PAYMENT_LABEL[order.paymentMethod]} · ${order.paymentStatus === 'PAID' ? 'Paid' : order.paymentStatus === 'REFUNDED' ? 'Refunded' : 'Unpaid'}`;
+export function paymentLabel(order: Pick<CustomerOrder, 'paymentMethod' | 'paymentStatus'>, tr: Tr = tEn): string {
+  const paid = order.paymentStatus === 'PAID' ? 'pm.paid' : order.paymentStatus === 'REFUNDED' ? 'pm.refunded' : 'pm.unpaid';
+  return `${tr(PAYMENT_LABEL[order.paymentMethod])} · ${tr(paid)}`;
 }
 
 /** Full GST tax invoice, sourced from the persisted order. */
 export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; onClose: () => void }) {
+  const t = useT();
   return (
-    <Sheet visible={!!order} onClose={onClose} title="Tax invoice" subtitle={order ? `GST Invoice ${order.invoiceNumber}` : undefined} testID="receipt-sheet">
+    <Sheet visible={!!order} onClose={onClose} title={t('rcpt.title')} subtitle={order ? t('trk.gstInvoiceNo', { number: order.invoiceNumber }) : undefined} testID="receipt-sheet">
       {order ? (
         <>
           <Card style={{ gap: space.xs }}>
             <View style={styles.row}>
               <Txt variant="caption" tone="muted">
-                Token
+                {t('trk.token')}
               </Txt>
               <Txt variant="bodyStrong" tabular>
                 {formatToken(order.tokenNumber)}
@@ -37,7 +42,7 @@ export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; 
             </View>
             <View style={styles.row}>
               <Txt variant="caption" tone="muted">
-                Placed
+                {t('rcpt.placed')}
               </Txt>
               <Txt variant="caption" tabular>
                 {formatIstStamp(order.createdAtIst)}
@@ -45,9 +50,9 @@ export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; 
             </View>
             <View style={styles.row}>
               <Txt variant="caption" tone="muted">
-                Payment
+                {t('rcpt.payment')}
               </Txt>
-              <Txt variant="caption">{paymentLabel(order)}</Txt>
+              <Txt variant="caption">{paymentLabel(order, t)}</Txt>
             </View>
             <Divider dashed style={{ marginVertical: 4 }} />
             {order.items.map((l, i) => (
@@ -69,15 +74,15 @@ export function ReceiptSheet({ order, onClose }: { order: CustomerOrder | null; 
                 ) : null}
                 {l.itemTag ? (
                   <Txt variant="caption" tone="accent">
-                    Tag: {l.itemTag}
+                    {t('rcpt.tag', { tag: kotLabel(l.itemTag, t) })}
                   </Txt>
                 ) : null}
               </View>
             ))}
           </Card>
-          <BillBreakdown rows={billFromOrder(order)} taxBreakdown={order.taxBreakdown} title="Bill summary" />
+          <BillBreakdown rows={billFromOrder(order, t)} taxBreakdown={order.taxBreakdown} title={t('rcpt.billSummary')} />
           <Txt variant="caption" tone="subtle" center>
-            Ordered direct on the Sandos app · ₹0 platform fee
+            {t('rcpt.direct')}
           </Txt>
         </>
       ) : null}

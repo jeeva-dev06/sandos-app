@@ -10,10 +10,10 @@ import { effectivePrice } from './pricing';
 
 export type RailChip = 'veg' | 'express' | 'bestseller' | 'under199';
 export const RAIL_CHIPS: { key: RailChip; labelKey: StringKey | null; label: string }[] = [
-  { key: 'veg', labelKey: null, label: 'Veg' },
+  { key: 'veg', labelKey: 'chip.veg', label: 'Veg' },
   { key: 'express', labelKey: 'express.chip', label: '10-Min Express' },
-  { key: 'bestseller', labelKey: null, label: 'Bestseller' },
-  { key: 'under199', labelKey: null, label: 'Under ₹199' },
+  { key: 'bestseller', labelKey: 'chip.bestseller', label: 'Bestseller' },
+  { key: 'under199', labelKey: 'chip.under199', label: 'Under ₹199' },
 ];
 
 export type Vibe = 'SPICY_FIERY' | 'HIGH_PROTEIN' | 'RAINY_COMFORT' | 'UNDER_250_FILLING';

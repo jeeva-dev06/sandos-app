@@ -1,5 +1,6 @@
 import type { CustomerOrder, FulfillmentType, QuoteResponse, StoreBranch } from '@/api/types';
 import { formatINR } from '@/lib/format';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export interface BillRow {
   key: string;
@@ -35,32 +36,33 @@ export function buildBillRows(
   src: BillSource,
   fulfillment: FulfillmentType,
   store?: Pick<StoreBranch, 'deliveryFee'> | null,
+  tr: Tr = tEn,
 ): BillRow[] {
-  const rows: BillRow[] = [{ key: 'subtotal', label: 'Item Total', amount: src.subtotal, kind: 'charge' }];
+  const rows: BillRow[] = [{ key: 'subtotal', label: tr('bill.itemTotal'), amount: src.subtotal, kind: 'charge' }];
   if (src.comboDiscount > 0) {
-    rows.push({ key: 'combo', label: 'Combo Discount', amount: src.comboDiscount, kind: 'discount' });
+    rows.push({ key: 'combo', label: tr('bill.combo'), amount: src.comboDiscount, kind: 'discount' });
   }
   if (src.offerDiscount > 0) {
     rows.push({
       key: 'offer',
-      label: src.appliedOfferCode ? `Promo (${src.appliedOfferCode})` : 'Promo Discount',
+      label: src.appliedOfferCode ? tr('bill.promoCode', { code: src.appliedOfferCode }) : tr('bill.promo'),
       amount: src.offerDiscount,
       kind: 'discount',
     });
   }
   if (src.loyaltyDiscount > 0) {
-    rows.push({ key: 'loyalty', label: 'Sandos Rewards', amount: src.loyaltyDiscount, kind: 'discount' });
+    rows.push({ key: 'loyalty', label: tr('bill.rewards'), amount: src.loyaltyDiscount, kind: 'discount' });
   }
   if ((src.mealPackDiscount ?? 0) > 0) {
-    rows.push({ key: 'mealpack', label: 'Meal Pack Credit', amount: src.mealPackDiscount ?? 0, kind: 'discount' });
+    rows.push({ key: 'mealpack', label: tr('bill.mealPack'), amount: src.mealPackDiscount ?? 0, kind: 'discount' });
   }
   if (fulfillment === 'DELIVERY') {
     if (src.deliveryFee > 0) {
-      rows.push({ key: 'delivery', label: 'Delivery Fee', amount: src.deliveryFee, kind: 'charge' });
+      rows.push({ key: 'delivery', label: tr('bill.deliveryFee'), amount: src.deliveryFee, kind: 'charge' });
     } else {
       rows.push({
         key: 'delivery',
-        label: 'Delivery Fee',
+        label: tr('bill.deliveryFee'),
         amount: 0,
         kind: 'free',
         strikeAmount: store?.deliveryFee && store.deliveryFee > 0 ? store.deliveryFee : undefined,
@@ -68,25 +70,25 @@ export function buildBillRows(
     }
   }
   if (src.packagingFee > 0) {
-    rows.push({ key: 'packaging', label: 'Packaging Fee', amount: src.packagingFee, kind: 'charge' });
+    rows.push({ key: 'packaging', label: tr('bill.packagingFee'), amount: src.packagingFee, kind: 'charge' });
   }
   rows.push({ key: 'cgst', label: 'CGST 2.5%', amount: src.cgst, kind: 'tax' });
   rows.push({ key: 'sgst', label: 'SGST 2.5%', amount: src.sgst, kind: 'tax' });
   const wallet = src.walletAmountUsed ?? 0;
   if (wallet > 0) {
     // Grand total stays the tax-invoice value; the wallet only changes what is still to pay.
-    rows.push({ key: 'grand', label: 'Grand Total', amount: src.grandTotal, kind: 'charge' });
-    rows.push({ key: 'wallet', label: 'Paid from Sandos Wallet', amount: wallet, kind: 'discount' });
+    rows.push({ key: 'grand', label: tr('bill.grandTotal'), amount: src.grandTotal, kind: 'charge' });
+    rows.push({ key: 'wallet', label: tr('bill.wallet'), amount: wallet, kind: 'discount' });
     const payable = typeof src.amountPayable === 'number' ? src.amountPayable : Math.max(0, Math.round((src.grandTotal - wallet) * 100) / 100);
-    rows.push({ key: 'total', label: 'To Pay', amount: Math.max(0, payable), kind: 'total' });
+    rows.push({ key: 'total', label: tr('bill.toPay'), amount: Math.max(0, payable), kind: 'total' });
     return rows;
   }
-  rows.push({ key: 'total', label: 'Grand Total', amount: src.grandTotal, kind: 'total' });
+  rows.push({ key: 'total', label: tr('bill.grandTotal'), amount: src.grandTotal, kind: 'total' });
   return rows;
 }
 
-export function billFromOrder(order: CustomerOrder): BillRow[] {
-  return buildBillRows(order, order.fulfillmentType);
+export function billFromOrder(order: CustomerOrder, tr: Tr = tEn): BillRow[] {
+  return buildBillRows(order, order.fulfillmentType, null, tr);
 }
 
 export interface FreeDeliveryProgress {
@@ -100,6 +102,7 @@ export interface FreeDeliveryProgress {
 export function freeDeliveryProgress(
   quote: Pick<QuoteResponse, 'freeDeliveryGap' | 'subtotal'>,
   store: Pick<StoreBranch, 'freeDeliveryAbove'> | null | undefined,
+  tr: Tr = tEn,
 ): FreeDeliveryProgress {
   const gap = Math.max(0, quote.freeDeliveryGap);
   const threshold = store?.freeDeliveryAbove ?? quote.subtotal + gap;
@@ -109,13 +112,13 @@ export function freeDeliveryProgress(
     unlocked,
     gap,
     progress,
-    message: unlocked ? 'Yay! FREE delivery unlocked' : `Add ${formatINR(gap)} more for FREE delivery`,
+    message: unlocked ? tr('bill.freeUnlocked') : tr('bill.freeGap', { amount: formatINR(gap) }),
   };
 }
 
-export function directSavingsMessage(quote: Pick<QuoteResponse, 'directSavingsVsAggregator'>): string | null {
+export function directSavingsMessage(quote: Pick<QuoteResponse, 'directSavingsVsAggregator'>, tr: Tr = tEn): string | null {
   if (quote.directSavingsVsAggregator <= 0) return null;
-  return `You save ${formatINR(quote.directSavingsVsAggregator)} vs. aggregator apps — ₹0 platform fee & direct store prices`;
+  return tr('bill.directSavings', { amount: formatINR(quote.directSavingsVsAggregator) });
 }
 
 /**

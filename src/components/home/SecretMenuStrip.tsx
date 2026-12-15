@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Crown, Lock, Plus } from 'lucide-react-native';
 import type { LoyaltyTier, MenuItem } from '@/api/types';
 import { effectivePrice } from '@/domain/pricing';
-import { TIER_LABEL, canOrderSecret, ordersToUnlock, type TierProgress } from '@/domain/tiers';
+import { canOrderSecret, tierLabel, ordersToUnlock, type TierProgress } from '@/domain/tiers';
 import { useLocalised, useT } from '@/i18n';
 import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
@@ -49,10 +49,10 @@ export function SecretMenuStrip({
           const left = ordersToUnlock(need, progress);
           const hint =
             left === null || left === 0
-              ? `${TIER_LABEL[need]} ${t('menu.membersOnly').toLowerCase()}`
+              ? `${tierLabel(need, t)} ${t('menu.membersOnly').toLowerCase()}`
               : left === 1
-                ? t('menu.unlockAtOne', { tier: TIER_LABEL[need] })
-                : t('menu.unlockAt', { tier: TIER_LABEL[need], n: left });
+                ? t('menu.unlockAtOne', { tier: tierLabel(need, t) })
+                : t('menu.unlockAt', { tier: tierLabel(need, t), n: left });
           return (
             <View
               key={item.id}
@@ -68,7 +68,7 @@ export function SecretMenuStrip({
                 ) : null}
               </View>
               <Txt variant="micro" color={c.amber}>
-                {TIER_LABEL[need].toUpperCase()}
+                {tierLabel(need, t).toUpperCase()}
               </Txt>
               <Txt variant="bodyStrong" color={c.inverseInk} numberOfLines={2} style={{ fontSize: 13, lineHeight: 18 }}>
                 {L.name(item)}
@@ -85,7 +85,7 @@ export function SecretMenuStrip({
                     disabled={!item.isAvailable}
                     onPress={() => onAdd(item)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Add ${item.name}`}
+                    accessibilityLabel={t('common.addName', { name: item.name })}
                     style={[styles.add, { backgroundColor: c.amber }]}
                   >
                     <Plus size={14} color={c.ink} strokeWidth={2.6} />

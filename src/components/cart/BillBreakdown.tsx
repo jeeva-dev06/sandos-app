@@ -7,11 +7,12 @@ import { formatINR } from '@/lib/format';
 import { useColors } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
 import { Card, Divider, Txt } from '@/components/ui';
+import { useT } from '@/i18n';
 
 export function BillBreakdown({
   rows,
   taxBreakdown,
-  title = 'Bill details',
+  title,
   stale,
 }: {
   rows: BillRow[];
@@ -20,12 +21,13 @@ export function BillBreakdown({
   stale?: boolean;
 }) {
   const c = useColors();
+  const t = useT();
   const [showTaxBreakdown, setShowTaxBreakdown] = useState(false);
 
   return (
     <Card testID="bill-breakdown" style={{ gap: space.xs, opacity: stale ? 0.6 : 1 }}>
       <Txt variant="subheading" style={{ marginBottom: 4 }}>
-        {title}
+        {title ?? t('bill.title')}
       </Txt>
       {rows.map((r) => {
         if (r.kind === 'total') {
@@ -61,7 +63,7 @@ export function BillBreakdown({
                   color={r.kind === 'discount' || r.kind === 'free' ? c.veg : isTax ? c.inkMuted : c.ink}
                   tabular
                 >
-                  {r.kind === 'free' ? 'FREE' : r.kind === 'discount' ? `−${formatINR(r.amount)}` : formatINR(r.amount)}
+                  {r.kind === 'free' ? t('bill.free') : r.kind === 'discount' ? `−${formatINR(r.amount)}` : formatINR(r.amount)}
                 </Txt>
               </View>
             </View>
@@ -75,7 +77,7 @@ export function BillBreakdown({
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 }}
                 >
                   <Txt variant="caption" tone="accent">
-                    {showTaxBreakdown ? 'Hide Tax & SAC Breakdown' : 'Tax & SAC Breakdown'}
+                    {showTaxBreakdown ? t('bill.taxHide') : t('bill.taxShow')}
                   </Txt>
                   {showTaxBreakdown ? <ChevronUp size={14} color={c.accent} /> : <ChevronDown size={14} color={c.accent} />}
                 </TouchableOpacity>
@@ -85,7 +87,7 @@ export function BillBreakdown({
                     {taxBreakdown.map((slab, i) => (
                       <View key={`${slab.sacCode}-${i}`} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                         <Txt variant="caption" tone="muted">
-                          SAC {slab.sacCode} ({slab.gstRatePercent}% GST on {formatINR(slab.taxableAmount)})
+                          {t('bill.sacLine', { code: slab.sacCode, rate: slab.gstRatePercent, amount: formatINR(slab.taxableAmount) })}
                         </Txt>
                         <Txt variant="caption" tabular color={c.inkMuted}>
                           {formatINR(slab.cgst + slab.sgst)}

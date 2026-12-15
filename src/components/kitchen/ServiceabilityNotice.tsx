@@ -4,12 +4,14 @@ import type { ServiceabilityResult } from '@/api/types';
 import { useColors } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Txt } from '@/components/ui';
+import { tEn, type Tr } from '@/i18n/translate';
+import { useT } from '@/i18n';
 
-export function unserviceableReason(result: Pick<ServiceabilityResult, 'reason' | 'distanceKm'>, pincode?: string | null): string {
+export function unserviceableReason(result: Pick<ServiceabilityResult, 'reason' | 'distanceKm'>, pincode?: string | null, tr: Tr = tEn): string {
   const reason = (result.reason ?? '').trim();
   if (reason) return reason;
-  if (typeof result.distanceKm === 'number') return `You’re ${result.distanceKm.toFixed(1)} km away — beyond this kitchen’s delivery radius.`;
-  return pincode ? `We don’t deliver to ${pincode} from this kitchen yet.` : 'We don’t deliver here from this kitchen yet.';
+  if (typeof result.distanceKm === 'number') return tr('zone.tooFar', { km: result.distanceKm.toFixed(1) });
+  return pincode ? tr('zone.noPincode', { pincode }) : tr('zone.noHere');
 }
 
 /**
@@ -31,21 +33,22 @@ export function ServiceabilityNotice({
   testID?: string;
 }) {
   const c = useColors();
+  const t = useT();
   return (
     <View testID={testID} style={[styles.box, { backgroundColor: c.amberTint, borderColor: c.hairline }]}>
       <View style={styles.row}>
         <MapPinOff size={18} color={c.amber} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt variant="bodyStrong">Outside our delivery zone</Txt>
+          <Txt variant="bodyStrong">{t('zone.outside')}</Txt>
           <Txt variant="caption" tone="muted">
-            {unserviceableReason(result, pincode)}
+            {unserviceableReason(result, pincode, t)}
           </Txt>
         </View>
       </View>
       {pickupAvailable ? (
         <Button
           testID="switch-to-pickup"
-          label="Switch to Express Self-Pickup"
+          label={t('zone.switchPickup')}
           variant="secondary"
           size="sm"
           icon={<Store size={16} color={c.accent} />}
@@ -53,7 +56,7 @@ export function ServiceabilityNotice({
         />
       ) : (
         <Txt variant="caption" tone="amber">
-          Pickup is paused at this kitchen right now — try another branch.
+          {t('zone.pickupPaused')}
         </Txt>
       )}
     </View>

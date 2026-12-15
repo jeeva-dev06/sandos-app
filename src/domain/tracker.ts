@@ -1,4 +1,5 @@
 import type { CustomerOrder, FulfillmentType, OrderStatus } from '@/api/types';
+import { tEn, type StringKey, type Tr } from '@/i18n/translate';
 
 export interface TrackerStep {
   status: OrderStatus;
@@ -6,23 +7,25 @@ export interface TrackerStep {
   hint: string;
 }
 
-const DELIVERY_STEPS: TrackerStep[] = [
-  { status: 'NEW', label: 'Placed', hint: 'Sent straight to the Sandos kitchen' },
-  { status: 'PREPARING', label: 'Preparing', hint: 'Your food is on the line' },
-  { status: 'READY', label: 'Ready', hint: 'Packed hot and sealed' },
-  { status: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', hint: 'Your rider is on the way' },
-  { status: 'COMPLETED', label: 'Delivered', hint: 'Enjoy your meal' },
+type StepDef = { status: OrderStatus; label: StringKey; hint: StringKey };
+
+const DELIVERY_STEPS: StepDef[] = [
+  { status: 'NEW', label: 'step.placed', hint: 'step.hint.sent' },
+  { status: 'PREPARING', label: 'step.preparing', hint: 'step.hint.onLine' },
+  { status: 'READY', label: 'step.ready', hint: 'step.hint.packed' },
+  { status: 'OUT_FOR_DELIVERY', label: 'step.outForDelivery', hint: 'step.hint.riderOnWay' },
+  { status: 'COMPLETED', label: 'step.delivered', hint: 'step.hint.enjoy' },
 ];
 
-const PICKUP_STEPS: TrackerStep[] = [
-  { status: 'NEW', label: 'Placed', hint: 'Sent straight to the Sandos kitchen' },
-  { status: 'PREPARING', label: 'Preparing', hint: 'Your food is on the line' },
-  { status: 'READY', label: 'Ready for Pickup', hint: 'Show your token at the counter' },
-  { status: 'COMPLETED', label: 'Picked Up', hint: 'Enjoy your meal' },
+const PICKUP_STEPS: StepDef[] = [
+  { status: 'NEW', label: 'step.placed', hint: 'step.hint.sent' },
+  { status: 'PREPARING', label: 'step.preparing', hint: 'step.hint.onLine' },
+  { status: 'READY', label: 'step.readyPickup', hint: 'step.hint.showToken' },
+  { status: 'COMPLETED', label: 'step.pickedUp', hint: 'step.hint.enjoy' },
 ];
 
-export function trackerSteps(fulfillment: FulfillmentType): TrackerStep[] {
-  return fulfillment === 'DELIVERY' ? DELIVERY_STEPS : PICKUP_STEPS;
+export function trackerSteps(fulfillment: FulfillmentType, tr: Tr = tEn): TrackerStep[] {
+  return (fulfillment === 'DELIVERY' ? DELIVERY_STEPS : PICKUP_STEPS).map((s) => ({ status: s.status, label: tr(s.label), hint: tr(s.hint) }));
 }
 
 /** Index of the current step; -1 for cancelled orders. */
@@ -46,13 +49,14 @@ export const canRate = (order: Pick<CustomerOrder, 'status' | 'hasReview'>): boo
 
 export function statusHeadline(
   order: Pick<CustomerOrder, 'status' | 'fulfillmentType'> & Partial<Pick<CustomerOrder, 'kitchenQueue'>>,
+  tr: Tr = tEn,
 ): string {
-  if (order.status === 'CANCELLED') return 'Order cancelled';
+  if (order.status === 'CANCELLED') return tr('trk.cancelled');
   // v4.6.1: a scheduled / bulk order the kitchen holds for later is "Scheduled", never "Placed" → "Preparing" early.
-  if (order.status === 'NEW' && String(order.kitchenQueue ?? '').toUpperCase() === 'UPCOMING') return 'Scheduled';
+  if (order.status === 'NEW' && String(order.kitchenQueue ?? '').toUpperCase() === 'UPCOMING') return tr('step.scheduled');
   const idx = currentStepIndex(order);
-  const step = trackerSteps(order.fulfillmentType)[idx];
-  return step ? step.label : 'Placed';
+  const step = trackerSteps(order.fulfillmentType, tr)[idx];
+  return step ? step.label : tr('step.placed');
 }
 
 /** Applies a live status event to a cached order (never moves backwards except to CANCELLED). */

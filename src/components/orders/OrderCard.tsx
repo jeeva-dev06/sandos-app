@@ -40,7 +40,7 @@ export function OrderCard({
         haptic="tap"
         scaleTo={0.99}
         onPress={() => router.push({ pathname: '/tracker/[id]', params: { id: String(order.id) } })}
-        accessibilityLabel={`Order ${formatToken(order.tokenNumber)}, ${statusHeadline(order)}`}
+        accessibilityLabel={t('orders.cardA11y', { token: formatToken(order.tokenNumber), status: statusHeadline(order, t) })}
         style={styles.head}
       >
         <DishImage uri={thumbUrl} size={56} radius={radius.md} testID={`order-thumb-${order.id}`} />
@@ -51,7 +51,7 @@ export function OrderCard({
               {formatToken(order.tokenNumber)}
             </Txt>
             <Tag
-              label={statusHeadline(order).toUpperCase()}
+              label={statusHeadline(order, t).toUpperCase()}
               tone={cancelled ? 'danger' : active ? 'accent' : 'veg'}
             />
             {typeKey ? <Tag testID={`order-type-${order.id}`} label={t(typeKey).toUpperCase()} tone="accent" /> : null}
@@ -60,7 +60,7 @@ export function OrderCard({
             {summary}
           </Txt>
           <Txt variant="caption" tone="subtle" tabular>
-            {formatIstStamp(order.createdAtIst)} · {order.fulfillmentType === 'DELIVERY' ? 'Delivery' : 'Self-Pickup'}
+            {formatIstStamp(order.createdAtIst)} · {order.fulfillmentType === 'DELIVERY' ? t('orders.delivery') : t('orders.pickup')}
           </Txt>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -77,20 +77,20 @@ export function OrderCard({
             <Tap testID={`reorder-${order.id}`} onPress={() => onReorder(order)} style={styles.action} haptic="firm">
               <RotateCcw size={16} color={c.accent} />
               <Txt variant="label" tone="accent" style={{ fontSize: 13 }}>
-                Reorder
+                {t('trk.reorder')}
               </Txt>
             </Tap>
             <Tap testID={`receipt-${order.id}`} onPress={() => onReceipt(order)} style={styles.action}>
               <ReceiptText size={16} color={c.ink} />
               <Txt variant="label" style={{ fontSize: 13 }}>
-                Receipt
+                {t('orders.receipt')}
               </Txt>
             </Tap>
             {canRate(order) ? (
               <Tap testID={`rate-${order.id}`} onPress={() => onRate(order)} style={styles.action}>
                 <Star size={16} color={c.amber} />
                 <Txt variant="label" tone="amber" style={{ fontSize: 13 }}>
-                  Rate
+                  {t('orders.rate')}
                 </Txt>
               </Tap>
             ) : null}

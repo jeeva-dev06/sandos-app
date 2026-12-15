@@ -15,6 +15,7 @@ import {
 } from '@/api/types';
 import { availabilityOf, isOrderable } from './availability';
 import { parseIst } from './time';
+import { tEn, type StringKey, type Tr } from '@/i18n/translate';
 
 /* ── 3-minute grace add-on ───────────────────────────────────────────────── */
 
@@ -124,21 +125,21 @@ export function supportTargets(order: Pick<CustomerOrder, 'items'>): string[] {
   return [...new Set(names), WHOLE_ORDER];
 }
 
-const STATUS_LINE: Record<SupportStatus, string> = {
-  OPEN: 'Received — the kitchen is reviewing it',
-  RESOLVED_WALLET: 'Refunded to your Sandos Wallet',
-  RESOLVED_NOTE: 'Resolved',
-  REJECTED: 'Closed after review',
+const STATUS_LINE: Record<SupportStatus, StringKey> = {
+  OPEN: 'ticket.OPEN',
+  RESOLVED_WALLET: 'ticket.RESOLVED_WALLET',
+  RESOLVED_NOTE: 'ticket.RESOLVED_NOTE',
+  REJECTED: 'ticket.REJECTED',
 };
 
 /** "₹90.00 credited to your Sandos Wallet" for a wallet refund; else the kitchen's note, else a status line. */
-export function ticketLine(t: Pick<SupportTicket, 'status' | 'resolutionNote' | 'refundAmount'>): string {
+export function ticketLine(t: Pick<SupportTicket, 'status' | 'resolutionNote' | 'refundAmount'>, tr: Tr = tEn): string {
   if (t.status === 'RESOLVED_WALLET' && typeof t.refundAmount === 'number' && t.refundAmount > 0) {
-    return `₹${t.refundAmount.toFixed(2)} credited to your Sandos Wallet`;
+    return tr('ticket.credited', { amount: `₹${t.refundAmount.toFixed(2)}` });
   }
   const note = t.resolutionNote?.trim();
   if (note && t.status !== 'OPEN') return note;
-  return STATUS_LINE[t.status];
+  return tr(STATUS_LINE[t.status]);
 }
 
 /* ── Private dish feedback ───────────────────────────────────────────────── */

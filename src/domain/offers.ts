@@ -1,6 +1,7 @@
 import type { Offer, OfferEligibility } from '@/api/types';
 import { formatINR } from '@/lib/format';
 import { formatHour, isWithinHours, parseHHMM } from './time';
+import { tEn, type Tr } from '@/i18n/translate';
 
 /** Only promos valid on the app (ALL + APP channels) are ever shown. */
 export function visibleOffers(offers: Offer[]): Offer[] {
@@ -14,18 +15,19 @@ export function offerBadge(offer: Pick<Offer, 'channel'>): 'APP EXCLUSIVE' | nul
 }
 
 /** "40% OFF up to ₹100" / "FLAT ₹75 OFF" */
-export function offerHeadline(offer: Offer): string {
+export function offerHeadline(offer: Offer, tr: Tr = tEn): string {
   if (offer.discountType === 'PERCENT') {
-    const cap = offer.maxDiscount ? ` up to ${formatINR(offer.maxDiscount)}` : '';
-    return `${offer.discountValue}% OFF${cap}`;
+    return offer.maxDiscount
+      ? tr('offer.percentCap', { n: offer.discountValue, amount: formatINR(offer.maxDiscount) })
+      : tr('offer.percent', { n: offer.discountValue });
   }
-  return `FLAT ${formatINR(offer.discountValue)} OFF`;
+  return tr('offer.flat', { amount: formatINR(offer.discountValue) });
 }
 
-export function offerCondition(offer: Offer): string {
+export function offerCondition(offer: Offer, tr: Tr = tEn): string {
   const parts: string[] = [];
-  if (offer.minOrderAmount > 0) parts.push(`Above ${formatINR(offer.minOrderAmount)}`);
-  const hh = happyHourLabel(offer);
+  if (offer.minOrderAmount > 0) parts.push(tr('offer.above', { amount: formatINR(offer.minOrderAmount) }));
+  const hh = happyHourLabel(offer, tr);
   if (hh) parts.push(hh);
   return parts.join(' · ');
 }
@@ -36,11 +38,11 @@ export function hourOf(value: number | string | null | undefined): number | null
   return parseHHMM(value);
 }
 
-export function happyHourLabel(offer: Offer): string | null {
+export function happyHourLabel(offer: Offer, tr: Tr = tEn): string | null {
   const start = hourOf(offer.happyHourStart);
   const end = hourOf(offer.happyHourEnd);
   if (start === null || end === null) return null;
-  return `Happy hour ${formatHour(start)}–${formatHour(end)}`;
+  return tr('offer.happyHour', { from: formatHour(start), to: formatHour(end) });
 }
 
 export function isHappyHourLive(offer: Offer, istHour: number): boolean {
@@ -61,7 +63,7 @@ export interface WalletEntry {
  * Coupon wallet rows: eligible offers first (largest saving first), then
  * locked offers with the server's exact reason.
  */
-export function buildWallet(offers: Offer[], eligibility: OfferEligibility[] | undefined): WalletEntry[] {
+export function buildWallet(offers: Offer[], eligibility: OfferEligibility[] | undefined, tr: Tr = tEn): WalletEntry[] {
   const byCode = new Map((eligibility ?? []).map((e) => [e.code.toUpperCase(), e]));
   const rows = visibleOffers(offers).map<WalletEntry>((offer) => {
     const e = byCode.get(offer.code.toUpperCase());
@@ -70,7 +72,7 @@ export function buildWallet(offers: Offer[], eligibility: OfferEligibility[] | u
       offer,
       eligibility: e,
       eligible,
-      lockedReason: eligible ? null : e?.reason ?? (e ? 'Not applicable to this cart' : 'Add items to check eligibility'),
+      lockedReason: eligible ? null : e?.reason ?? (e ? tr('offer.notApplicable') : tr('offer.addItems')),
       badge: offerBadge(offer),
     };
   });

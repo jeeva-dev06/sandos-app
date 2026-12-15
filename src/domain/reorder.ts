@@ -2,6 +2,7 @@ import type { Category, CustomerOrder, MenuItem, OrderLineModifiers, SelectedMod
 import { availabilityOf, isOrderable } from './availability';
 import { itemCap, quantityOfItem, type CartLine, type CartLineDraft } from './cart';
 import { unitPriceWithModifiers } from './pricing';
+import { tEn, type Tr } from '@/i18n/translate';
 
 export interface ReorderPlan {
   drafts: CartLineDraft[];
@@ -18,6 +19,7 @@ export function planReorder(
   categories: Category[],
   currentLines: CartLine[],
   istHour: number,
+  tr: Tr = tEn,
 ): ReorderPlan {
   const byId = new Map(items.map((i) => [i.id, i]));
   const catById = new Map(categories.map((c) => [c.id, c]));
@@ -33,16 +35,16 @@ export function planReorder(
       // Combo dishes report their kiosk SKU in menuItemId; the numeric id is `id`.
       const comps = (line.comboItems ?? []).map((c) => ({ c, item: byId.get(c.id) }));
       const bad = comps.find(
-        ({ item }) => !item || !isOrderable(availabilityOf(item, catById.get(item.categoryId), istHour)),
+        ({ item }) => !item || !isOrderable(availabilityOf(item, catById.get(item.categoryId), istHour, tr)),
       );
       if (bad) {
-        skipped.push({ name: line.name, reason: `${bad.c.name} is unavailable` });
+        skipped.push({ name: line.name, reason: tr('reorder.comboUnavailable', { name: bad.c.name }) });
         continue;
       }
       let qty = line.quantity;
       for (const { c, item } of comps) qty = Math.min(qty, Math.floor(remaining(item as MenuItem) / c.quantity));
       if (qty <= 0) {
-        skipped.push({ name: line.name, reason: 'Out of stock' });
+        skipped.push({ name: line.name, reason: tr('reorder.outOfStock') });
         continue;
       }
       for (const { c, item } of comps) {
@@ -65,19 +67,19 @@ export function planReorder(
 
     const item = line.menuItemId != null ? byId.get(line.menuItemId) : undefined;
     if (!item) {
-      skipped.push({ name: line.name, reason: 'No longer on the menu' });
+      skipped.push({ name: line.name, reason: tr('reorder.offMenu') });
       continue;
     }
-    const avail = availabilityOf(item, catById.get(item.categoryId), istHour);
+    const avail = availabilityOf(item, catById.get(item.categoryId), istHour, tr);
     if (!isOrderable(avail)) {
-      skipped.push({ name: line.name, reason: avail.kind === 'later' ? avail.label : 'Sold out right now' });
+      skipped.push({ name: line.name, reason: avail.kind === 'later' ? avail.label : tr('reorder.soldOutNow') });
       continue;
     }
     // Map the stored option names back to live option ids; drop options that disappeared.
     const modifiers = rematchModifiers(item, line.modifiers);
     const qty = Math.min(line.quantity, remaining(item));
     if (qty <= 0) {
-      skipped.push({ name: line.name, reason: 'Out of stock' });
+      skipped.push({ name: line.name, reason: tr('reorder.outOfStock') });
       continue;
     }
     reserved.set(item.id, (reserved.get(item.id) ?? 0) + qty);

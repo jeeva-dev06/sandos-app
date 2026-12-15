@@ -1,5 +1,6 @@
 import type * as LocationNS from 'expo-location';
 import { lazyModule } from './native';
+import { tNow } from '@/i18n';
 
 type LocationModule = typeof LocationNS;
 
@@ -25,14 +26,14 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 /** Asks for foreground permission (once), reads one fix, and reverse-geocodes it. Never throws. */
 export async function currentGpsFix(): Promise<GpsResult> {
   const L = mod();
-  if (!L) return { ok: false, reason: 'unavailable', message: 'Location isn’t available in this build — type the address instead.' };
+  if (!L) return { ok: false, reason: 'unavailable', message: tNow('loc.unavailable') };
   try {
     const perm = await L.requestForegroundPermissionsAsync();
     if (perm.status !== 'granted') {
-      return { ok: false, reason: 'denied', message: 'Allow location access in Settings to drop a pin automatically.' };
+      return { ok: false, reason: 'denied', message: tNow('loc.denied') };
     }
     if (!(await L.hasServicesEnabledAsync())) {
-      return { ok: false, reason: 'off', message: 'Turn on location services, then try again.' };
+      return { ok: false, reason: 'off', message: tNow('loc.off') };
     }
     const pos = await L.getCurrentPositionAsync({ accuracy: L.Accuracy.High });
     const lat = round6(pos.coords.latitude);
@@ -52,7 +53,7 @@ export async function currentGpsFix(): Promise<GpsResult> {
     }
     return { ok: true, fix: { lat, lng, accuracy: pos.coords.accuracy ?? null, line1, city, pincode } };
   } catch {
-    return { ok: false, reason: 'failed', message: 'Couldn’t get a GPS fix. Step outside or near a window and try again.' };
+    return { ok: false, reason: 'failed', message: tNow('loc.failed') };
   }
 }
 

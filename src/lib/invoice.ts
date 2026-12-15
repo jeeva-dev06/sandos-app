@@ -10,6 +10,7 @@ import { absoluteUrl, refreshAccessToken } from '@/api/client';
 import { Endpoints } from '@/api/types';
 import { getAccessToken } from '@/auth/tokenStorage';
 import { lazyModule } from './native';
+import { tNow } from '@/i18n';
 
 type FsModule = typeof FileSystemNS;
 type SharingModule = typeof SharingNS;
@@ -41,7 +42,7 @@ export async function shareInvoicePdf(
   const F = fs();
   const S = sharing();
   if (!F || !S || !(await S.isAvailableAsync().catch(() => false))) {
-    return { ok: false, reason: 'unavailable', message: 'Sharing files isn’t available here — open the receipt instead.' };
+    return { ok: false, reason: 'unavailable', message: tNow('pdf.noShare') };
   }
   const url = absoluteUrl(invoicePdfPath(orderId, giftReceipt));
   const target = new F.File(F.Paths.cache, invoiceFileName(giftReceipt ? `${invoiceNumber}-gift` : invoiceNumber));
@@ -57,15 +58,15 @@ export async function shareInvoicePdf(
     } catch (e) {
       if (!/401/.test(String(e))) throw e;
       const fresh = await refreshAccessToken();
-      if (!fresh) return { ok: false, reason: 'auth', message: 'Please sign in again to download the invoice.' };
+      if (!fresh) return { ok: false, reason: 'auth', message: tNow('pdf.signIn') };
       file = await attempt(fresh);
     }
     await S.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: giftReceipt ? 'Gift receipt' : 'GST invoice' });
     return { ok: true };
   } catch (e) {
     if (/40[45]|501/.test(String(e))) {
-      return { ok: false, reason: 'missing', message: 'The GST PDF isn’t ready for this order yet — use the receipt for now.' };
+      return { ok: false, reason: 'missing', message: tNow('pdf.notReady') };
     }
-    return { ok: false, reason: 'failed', message: 'Couldn’t download the invoice. Check your connection and try again.' };
+    return { ok: false, reason: 'failed', message: tNow('pdf.failed') };
   }
 }

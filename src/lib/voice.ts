@@ -5,6 +5,7 @@
  */
 import type { ExpoSpeechRecognitionModuleType } from 'expo-speech-recognition/build/ExpoSpeechRecognitionModule.types';
 import { isExpoGoClient, lazyModule } from './native';
+import { tNow } from '@/i18n';
 
 type SpeechModule = Pick<ExpoSpeechRecognitionModuleType, 'start' | 'stop' | 'requestPermissionsAsync' | 'isRecognitionAvailable' | 'addListener'>;
 
@@ -24,14 +25,14 @@ export function voiceSupport(): VoiceSupport {
     return {
       ok: false,
       message: isExpoGoClient()
-        ? 'Voice search needs the Sandos app build — type your craving for now.'
-        : 'Voice search isn’t available on this device — type your craving instead.',
+        ? tNow('voice.needsBuild')
+        : tNow('voice.unavailableType'),
     };
   }
   try {
-    return m.isRecognitionAvailable() ? { ok: true } : { ok: false, message: 'Speech recognition is turned off on this device.' };
+    return m.isRecognitionAvailable() ? { ok: true } : { ok: false, message: tNow('voice.off') };
   } catch {
-    return { ok: false, message: 'Voice search isn’t available on this device.' };
+    return { ok: false, message: tNow('voice.unavailable') };
   }
 }
 
@@ -47,13 +48,13 @@ export async function startVoiceSearch(locale: 'en' | 'ta', h: VoiceHandlers): P
   const m = mod();
   if (!m) {
     const support = voiceSupport();
-    h.onError(support.ok ? 'Voice search isn’t available.' : support.message);
+    h.onError(support.ok ? tNow('voice.unavailableShort') : support.message);
     return () => undefined;
   }
   try {
     const perm = await m.requestPermissionsAsync();
     if (!perm.granted) {
-      h.onError('Allow microphone access to search by voice.');
+      h.onError(tNow('voice.allowMic'));
       return () => undefined;
     }
     const subs = [
@@ -63,7 +64,7 @@ export async function startVoiceSearch(locale: 'en' | 'ta', h: VoiceHandlers): P
         if (e.isFinal) h.onFinal(text);
         else h.onPartial(text);
       }),
-      m.addListener('error', () => h.onError('Didn’t catch that — try again.')),
+      m.addListener('error', () => h.onError(tNow('voice.didntCatch'))),
       m.addListener('end', () => {
         subs.forEach((s) => s.remove());
         h.onEnd();
@@ -78,7 +79,7 @@ export async function startVoiceSearch(locale: 'en' | 'ta', h: VoiceHandlers): P
       }
     };
   } catch {
-    h.onError('Voice search isn’t available right now.');
+    h.onError(tNow('voice.unavailableNow'));
     return () => undefined;
   }
 }
