@@ -229,11 +229,11 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
                 throw e
             } catch (e: Exception) {
                 if (mutable.value.quoteSeq != seq) return@launch
-                mutable.update { if (it.quoteSeq != seq) it else it.copy(quote = null, quoting = false, quoteError = e.userMessage(), quotedSeq = seq) }
+                mutable.update { if (it.quoteSeq != seq) it else it.copy(quote = null, quoting = false, quoteError = e.userMessage(deps.prefs.value.language), quotedSeq = seq) }
                 // A rejected flash drop or meal credit must not keep the whole bill from pricing.
                 val o = mutable.value.options
                 if (e.statusCode() in listOf(404, 409) && (o.flashDropId != null || o.useMealPack)) {
-                    deps.notice.value = e.userMessage()
+                    deps.notice.value = e.userMessage(deps.prefs.value.language)
                     setOptions { it.copy(flashDropId = null, useMealPack = false) }
                 }
             }
@@ -308,7 +308,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         mutable.update { it.copy(placing = true, pay = PayStep.Idle) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(placing = false) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
             // Today's Offer ended or changed between the quote and the order: re-price before a retry.
             if (first.claimDailyOfferId != null && e.statusCode() in listOf(409, 422)) requote()
         }) {
@@ -359,7 +359,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
      */
     private fun placeAndPay(onPaid: (Order) -> Unit) {
         if (!onlinePaymentAvailable(mutable.value.paymentsConfig)) {
-            deps.notice.value = "razorpay.unavailable"
+            deps.notice.value = com.sandos.app.i18n.tr(deps.prefs.value.language, "razorpay.unavailable")
             return
         }
         val body = orderBody() ?: return
@@ -507,7 +507,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         mutable.update {
             it.copy(
                 placing = false,
-                pay = PayStep.Interrupted(order, reason, if (signIn) null else e.userMessage()),
+                pay = PayStep.Interrupted(order, reason, if (signIn) null else e.userMessage(deps.prefs.value.language)),
                 resumeUpiAfterSignIn = it.resumeUpiAfterSignIn || signIn,
             )
         }
@@ -555,7 +555,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
             false
         }
     }
@@ -587,7 +587,7 @@ class CartViewModel(private val deps: Deps, private val quoteDelayMs: Long = 250
         mutable.update { it.copy(placing = true) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(placing = false) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             val order = deps.api.placeOrder(body).order
             deps.featurePrefs.update { cur ->

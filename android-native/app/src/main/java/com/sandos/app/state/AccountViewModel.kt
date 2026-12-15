@@ -45,7 +45,7 @@ class AccountViewModel(private val deps: Deps) : ViewModel() {
         mutable.update { it.copy(busy = true) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(busy = false) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             block()
             mutable.update { it.copy(busy = false) }
@@ -57,7 +57,7 @@ class AccountViewModel(private val deps: Deps) : ViewModel() {
             mutable.value = AccountState()
             return
         }
-        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage() }) {
+        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage(deps.prefs.value.language) }) {
             val me = deps.api.me()
             mutable.update { it.copy(me = me) }
             val addresses = deps.api.addresses().addresses
@@ -120,7 +120,7 @@ class AccountViewModel(private val deps: Deps) : ViewModel() {
         if (confirmText.trim() != "DELETE") return
         mutable.update { it.copy(busy = true, deleteBlocked = null) }
         viewModelScope.safely(deps, onError = { e ->
-            val message = e.userMessage()
+            val message = e.userMessage(deps.prefs.value.language)
             mutable.update { it.copy(busy = false, deleteBlocked = message.takeIf { e.statusCode() == 409 }) }
             if (e.statusCode() != 409) deps.notice.value = message
         }) {
@@ -158,7 +158,7 @@ class AccountViewModel(private val deps: Deps) : ViewModel() {
         mutable.update { it.copy(favorites = if (had) it.favorites - itemId else it.favorites + itemId) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(favorites = if (had) it.favorites + itemId else it.favorites - itemId) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             val body = FavoritesBody(listOf(itemId))
             if (had) deps.api.removeFavorites(body) else deps.api.addFavorites(body)

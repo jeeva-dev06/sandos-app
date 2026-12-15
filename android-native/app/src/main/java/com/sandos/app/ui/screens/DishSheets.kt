@@ -244,7 +244,7 @@ fun DishSheet(
             Text(rupees(displayPrice), style = numeric(18, FontWeight.ExtraBold))
             if (item.discountPercent > 0) {
                 Text(rupees(truePriceAmount(item.price, features.truePriceMode)), style = numeric(14, FontWeight.Medium), color = c.inkMuted, textDecoration = TextDecoration.LineThrough)
-                MicroBadge("${item.discountPercent.toInt()}% OFF", c.veg, c.vegTint)
+                MicroBadge(t("menu.percentOff", "n" to item.discountPercent.toInt()), c.veg, c.vegTint)
             }
             if (features.truePriceMode) {
                 MicroBadge(t("truePrice.badge"), c.accent, c.accentTint)

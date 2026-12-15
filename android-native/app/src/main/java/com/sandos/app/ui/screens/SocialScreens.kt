@@ -224,7 +224,7 @@ fun GroupScreen(app: AppModel) {
                         if (app.group.canRemove(line.id)) {
                             Spacer(Modifier.width(6.dp))
                             Icon(
-                                Icons.Rounded.Close, contentDescription = "Remove", tint = c.inkMuted,
+                                Icons.Rounded.Close, contentDescription = t("a11y.remove"), tint = c.inkMuted,
                                 modifier = Modifier.size(32.dp).clip(CircleShape).clickable { app.group.remove(line.id) }.padding(6.dp),
                             )
                         }

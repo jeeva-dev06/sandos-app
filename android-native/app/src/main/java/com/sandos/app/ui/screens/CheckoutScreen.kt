@@ -89,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sandos.app.data.Quote
+import com.sandos.app.domain.DIP_KEYS
 import com.sandos.app.domain.DIP_OPTIONS
 import com.sandos.app.domain.SCHEDULE_OFFSETS
 import com.sandos.app.domain.Schedule
@@ -452,7 +453,7 @@ fun CheckoutScreen(app: AppModel) {
             Text(t("checkout.dips"), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DIP_OPTIONS.forEach { dip ->
-                    Chip(dip, dip in o.dips, { app.cart.setOptions { it.copy(dips = if (dip in it.dips) it.dips - dip else it.dips + dip) } })
+                    Chip(DIP_KEYS[dip]?.let { t(it) } ?: dip, dip in o.dips, { app.cart.setOptions { it.copy(dips = if (dip in it.dips) it.dips - dip else it.dips + dip) } })
                 }
             }
         }

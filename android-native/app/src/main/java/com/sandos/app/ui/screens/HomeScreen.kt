@@ -818,6 +818,7 @@ private fun SearchBar(app: AppModel, query: String, items: List<MenuItem>, onVoi
     val focus = LocalFocusManager.current
     val hints = remember(items) { searchHints(items) }
     var hint by remember { mutableIntStateOf(0) }
+    val searchLabel = t("a11y.search")
     LaunchedEffect(hints) {
         while (true) {
             delay(2_800)
@@ -841,7 +842,7 @@ private fun SearchBar(app: AppModel, query: String, items: List<MenuItem>, onVoi
                     cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search" },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = searchLabel },
                 )
                 if (query.isEmpty()) {
                     AnimatedContent(
@@ -1232,7 +1233,7 @@ fun DishCard(
                     Text(rupees(shownPrice), style = numeric(17, FontWeight.ExtraBold), color = c.ink)
                     if (item.discountPercent > 0) {
                         Text(rupees(item.price), style = numeric(13, FontWeight.Medium), color = c.inkMuted, textDecoration = TextDecoration.LineThrough)
-                        MicroBadge("${item.discountPercent.toInt()}% OFF", c.veg, c.vegTint)
+                        MicroBadge(t("menu.percentOff", "n" to item.discountPercent.toInt()), c.veg, c.vegTint)
                     }
                 }
                 val caption = when {

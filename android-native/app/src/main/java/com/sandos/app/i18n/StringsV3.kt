@@ -84,7 +84,7 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
 
     // #11 Order for Family / Someone Else + WhatsApp share
     "checkout.someoneElse" to ("Order for family / someone else" to "குடும்பம் / பிறருக்காக ஆர்டர் செய்"),
-    "checkout.someoneElseHint" to ("Sends recipient info to rider & keeps Your Usual personal" to "ரைடருக்குப் பெறுநர் விவரம் அனுப்பி, உங்களின் Usual-ஐ பாதுகாக்கும்"),
+    "checkout.someoneElseHint" to ("Sends recipient info to rider & keeps Your Usual personal" to "ரைடருக்குப் பெறுநர் விவரம் அனுப்பி, உங்கள் வழக்கமான ஆர்டர்களைத் தனிப்பட்டதாக வைக்கும்"),
     "tracker.whatsappTitle" to ("Share Live Tracking" to "நேரலை டிராக்கிங்கைப் பகிர்"),
     "tracker.whatsappSub" to ("Send ETA & live link to family or recipient on WhatsApp" to "குடும்பம் அல்லது பெறுநருக்கு WhatsApp-ல் நேரலை இணைப்பை அனுப்புக"),
     "tracker.whatsappCta" to ("Send on WhatsApp" to "WhatsApp-ல் அனுப்பு"),
@@ -138,7 +138,7 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
     "appfn.noActiveOrder" to ("No active order in the kitchen right now" to "தற்போது செயலில் உள்ள ஆர்டர் இல்லை"),
 
     // #18 PiP
-    "pip.float" to ("Float Mini Tracker (PiP)" to "மினி டிராக்கர் மிதவை (PiP)"),
+    "pip.float" to ("Float Mini Tracker (PiP)" to "மினி டிராக்கர் மிதவை"),
     "pip.noOrder" to ("Tap to open Sandos" to "சாண்டோஸைத் திறக்க தட்டவும்"),
 
     // #19 Contact Picker
@@ -316,7 +316,7 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
 
     // #46 Curbside Bike/Car Pickup
     "curbside.title" to ("Curbside: Bring to My Bike / Car" to "பைக் / காருக்கு நேராக டெலிவரி"),
-    "curbside.hint" to ("Bike/Car colour & number (e.g. TN 09 Black Creta)" to "வாகன நிறம் & எண் (எ.கா. TN 09 Black Creta)"),
+    "curbside.hint" to ("Bike/Car colour & number (e.g. TN 09 Black Creta)" to "வாகன நிறம் & எண் (எ.கா. TN 09 கருப்பு கிரெட்டா)"),
     "curbside.arrivedBtn" to ("I'm in my Bike/Car" to "நான் பைக்/காரில் உள்ளேன்"),
     "curbside.badge" to ("Curbside: {vehicle}" to "வாகனம்: {vehicle}"),
 
@@ -333,7 +333,7 @@ val v3Strings: Map<String, Pair<String, String>> = mapOf(
     "weather.profileTitle" to ("Weather Shelf Preview" to "வானிலை மெனு முன்னோட்டம்"),
 
     // #48 Dine-In Open Running Tab
-    "tab.title" to ("Dine-In Open Running Tab" to "உணவக திறந்த பில் (Running Tab)"),
+    "tab.title" to ("Dine-In Open Running Tab" to "உணவக திறந்த பில்"),
     "tab.sub" to ("Table {table} · Current subtotal {amount} (+~{tax} GST)" to "டேபிள் {table} · தற்போதைய தொகை {amount} (+~{tax} GST)"),
     "tab.addMore" to ("Add More to Table" to "மேலும் உணவு சேர்"),
     "tab.sendCurrentCart" to ("Send Cart to Table Tab" to "கூடையை டேபிளில் சேர்"),

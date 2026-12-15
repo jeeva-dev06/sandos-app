@@ -1,5 +1,9 @@
 package com.sandos.app.ui.theme
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -21,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.sandos.app.R
 import com.sandos.app.i18n.plural
 import com.sandos.app.i18n.tr
+import java.util.Locale
 
 data class SandosColors(
     /** Screen background. */
@@ -165,5 +170,17 @@ fun SandosTheme(
         LocalDensity provides effectiveDensity,
     ) {
         MaterialTheme(colorScheme = scheme, typography = SandosType, content = content)
+    }
+}
+
+/**
+ * [this] with its resources in [language] ("ta" or "en"), so Material's own labels (read by TalkBack) follow the
+ * in-app language rather than the phone's. It stays a wrapper of the original context.
+ */
+fun Context.withAppLanguage(language: String): Context {
+    val config = Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(if (language == "ta") "ta" else "en")) }
+    val localized = createConfigurationContext(config).resources
+    return object : ContextWrapper(this) {
+        override fun getResources(): Resources = localized
     }
 }

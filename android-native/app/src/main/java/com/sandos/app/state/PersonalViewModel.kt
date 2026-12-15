@@ -73,7 +73,7 @@ class PersonalViewModel(private val deps: Deps) : ViewModel() {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        if (!e.quietOnLoad()) deps.notice.value = e.userMessage()
+        if (!e.quietOnLoad()) deps.notice.value = e.userMessage(deps.prefs.value.language)
         null
     }
 

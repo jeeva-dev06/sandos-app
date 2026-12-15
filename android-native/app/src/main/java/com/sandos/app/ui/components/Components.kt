@@ -61,6 +61,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,8 +96,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.sandos.app.ui.theme.LocalLanguage
 import com.sandos.app.ui.theme.colors
 import com.sandos.app.ui.theme.t
+import com.sandos.app.ui.theme.withAppLanguage
 
 /** Minimum tap target used everywhere. */
 val TAP = 48.dp
@@ -345,9 +348,10 @@ fun Segmented(
 @Composable
 fun VegMark(isVeg: Boolean, size: Dp = 14.dp) {
     val tint = if (isVeg) colors.veg else colors.nonVeg
+    val vegLabel = if (isVeg) t("a11y.veg") else t("a11y.nonVeg")
     Box(
         Modifier.size(size).border(1.5.dp, tint, RoundedCornerShape(3.dp)).background(colors.card, RoundedCornerShape(3.dp))
-            .semantics { contentDescription = if (isVeg) "Vegetarian" else "Non vegetarian" },
+            .semantics { contentDescription = vegLabel },
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.size(size * 0.43f).background(tint, CircleShape)) }
 }
@@ -610,6 +614,7 @@ fun Page(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = colors
+    val backLabel = t("common.back")
     Column(Modifier.fillMaxWidth().statusBarsPadding().imePadding()) {
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (onBack != null) 8.dp else 20.dp),
@@ -617,7 +622,7 @@ fun Page(
         ) {
             if (onBack != null) {
                 Box(
-                    Modifier.size(TAP).clip(CircleShape).clickable(onClick = onBack).semantics { contentDescription = "Back" },
+                    Modifier.size(TAP).clip(CircleShape).clickable(onClick = onBack).semantics { contentDescription = backLabel },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(c.card).border(1.dp, c.hairline, CircleShape), contentAlignment = Alignment.Center) {
@@ -671,7 +676,13 @@ fun Sheet(
         containerColor = c.canvas,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = if (header == null) {
-            { BottomSheetDefaults.DragHandle(color = c.hairline) }
+            {
+                // The sheet window brings the phone's locale; the handle's TalkBack label follows the app's language.
+                val context = LocalContext.current
+                val language = LocalLanguage.current
+                val localized = remember(context, language) { context.withAppLanguage(language) }
+                CompositionLocalProvider(LocalContext provides localized) { BottomSheetDefaults.DragHandle(color = c.hairline) }
+            }
         } else {
             null
         },

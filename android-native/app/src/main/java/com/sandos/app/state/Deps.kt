@@ -37,7 +37,7 @@ class Deps(
 }
 
 /** Launches [block], reporting failures as a notice instead of crashing. */
-fun CoroutineScope.safely(deps: Deps, onError: (Throwable) -> Unit = { deps.notice.value = it.userMessage() }, block: suspend () -> Unit) =
+fun CoroutineScope.safely(deps: Deps, onError: (Throwable) -> Unit = { deps.notice.value = it.userMessage(deps.prefs.value.language) }, block: suspend () -> Unit) =
     launch {
         try {
             block()

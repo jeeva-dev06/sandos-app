@@ -397,7 +397,7 @@ fun SandosRoot(
         val notice by deps.notice.collectAsState()
         LaunchedEffect(notice) {
             val text = notice ?: return@LaunchedEffect
-            snackbar.showSnackbar(text)
+            snackbar.showSnackbar(com.sandos.app.data.clientMessage(settings.language, text))
             deps.notice.value = null
         }
         val entry by nav.currentBackStackEntryAsState()

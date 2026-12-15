@@ -57,7 +57,7 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
 
     /** The boot gate never blocks browsing: an unreachable server simply leaves [MenuState.config] empty. */
     fun checkConfig() {
-        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage() }) {
+        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage(deps.prefs.value.language) }) {
             val config = deps.api.config("android", appVersion, deps.prefs.value.storeCode)
             mutable.update { it.copy(config = config) }
         }
@@ -72,7 +72,7 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
         }
         mutable.update { it.copy(loading = true, error = null) }
         loading = viewModelScope.safely(deps, onError = { e ->
-            mutable.update { it.copy(loading = false, error = e.userMessage()) }
+            mutable.update { it.copy(loading = false, error = e.userMessage(deps.prefs.value.language)) }
         }) {
             val stores = deps.api.stores().stores
             val saved = deps.prefs.value.storeCode
@@ -96,7 +96,7 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
         val preferred = deps.prefs.value.storeCode
         mutable.update { it.copy(loading = it.catalog == null, error = null) }
         loading = viewModelScope.safely(deps, onError = { e ->
-            mutable.update { it.copy(loading = false, error = e.userMessage()) }
+            mutable.update { it.copy(loading = false, error = e.userMessage(deps.prefs.value.language)) }
         }) {
             var shown: MenuSnapshot? = null
             if (mutable.value.catalog == null) {
@@ -136,7 +136,7 @@ class MenuViewModel(private val deps: Deps, private val appVersion: String) : Vi
      */
     fun refreshOffer() {
         val code = mutable.value.catalog?.store?.code ?: return
-        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage() }) {
+        viewModelScope.safely(deps, onError = { e -> if (!e.quietOnLoad()) deps.notice.value = e.userMessage(deps.prefs.value.language) }) {
             val offer = todaysOfferFrom(deps.api.todaysOffer(code))
             if (mutable.value.catalog?.store?.code != code) return@safely
             deps.todaysOffer.value = offer

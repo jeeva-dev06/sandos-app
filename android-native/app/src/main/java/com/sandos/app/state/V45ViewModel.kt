@@ -126,7 +126,7 @@ class V45ViewModel(private val deps: Deps, private val onMoneyMoved: () -> Unit 
                         empty(s).let { it.copy(errors = it.errors - key, unsupported = if (older) it.unsupported + key else it.unsupported - key) }
                     }
                 } else {
-                    mutable.update { it.copy(errors = it.errors + (key to e.userMessage())) }
+                    mutable.update { it.copy(errors = it.errors + (key to e.userMessage(deps.prefs.value.language))) }
                 }
             }
         }
@@ -189,7 +189,7 @@ class V45ViewModel(private val deps: Deps, private val onMoneyMoved: () -> Unit 
                 mutable.update { it.copy(busy = it.busy - key) }
                 throw e
             } catch (e: Exception) {
-                null to fail(key, e.userMessage(), e.statusCode())
+                null to fail(key, e.userMessage(deps.prefs.value.language), e.statusCode())
             }
             mutable.update { it.copy(busy = it.busy - key) }
             done(outcome.first, outcome.second)

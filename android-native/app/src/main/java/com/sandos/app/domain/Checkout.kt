@@ -150,6 +150,12 @@ object Validate {
 }
 
 val DIP_OPTIONS = listOf("Garlic mayo", "Peri-peri", "Smoky BBQ", "Mint chutney", "Cheese dip")
+
+/** The string key for a dip's label; the English value is what goes on the order and the kitchen ticket. */
+val DIP_KEYS = mapOf(
+    "Garlic mayo" to "dip.garlicMayo", "Peri-peri" to "dip.periPeri", "Smoky BBQ" to "dip.smokyBbq",
+    "Mint chutney" to "dip.mintChutney", "Cheese dip" to "dip.cheese",
+)
 val DELIVERY_PRESETS = listOf("LEAVE_AT_SECURITY", "LEAVE_AT_DOOR", "NO_BELL", "CALL_ON_ARRIVAL", "HAND_TO_ME", "PET_AT_HOME")
 
 fun paymentMethods(fulfillment: String): List<String> =

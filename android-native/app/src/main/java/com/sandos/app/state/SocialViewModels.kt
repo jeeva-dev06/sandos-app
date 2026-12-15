@@ -39,7 +39,7 @@ class GroupViewModel(private val deps: Deps) : ViewModel() {
         mutable.update { it.copy(busy = true) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(busy = false) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             block()
             mutable.update { it.copy(busy = false) }
@@ -136,7 +136,7 @@ class RewardsViewModel(private val deps: Deps) : ViewModel() {
         mutable.update { it.copy(busy = true) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(busy = false) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             block()
             mutable.update { it.copy(busy = false) }

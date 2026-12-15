@@ -399,9 +399,10 @@ fun WhatsAppLiveTrackCard(app: AppModel, order: Order) {
     val language = LocalLanguage.current
     val base = app.prefs.value.serverUrl ?: BuildConfig.DEFAULT_API_URL
     val url = order.shareTrackUrl?.let { ServerUrl.media(base, it) } ?: "$base/orders/${order.id}"
-    val pinPart = order.deliveryPin?.let { " | Delivery PIN: $it" }.orEmpty()
-    val etaPart = order.etaMins?.let { " (~$it mins)" }.orEmpty()
-    val msg = if (language == "ta") {
+    val ta = language == "ta"
+    val pinPart = order.deliveryPin?.let { if (ta) " | டெலிவரி PIN: $it" else " | Delivery PIN: $it" }.orEmpty()
+    val etaPart = order.etaMins?.let { if (ta) " (~$it நிமிடம்)" else " (~$it mins)" }.orEmpty()
+    val msg = if (ta) {
         "Sandos நேரலை டிராக்கிங் #${order.tokenNumber}$etaPart: $url$pinPart"
     } else {
         "Track your Sandos order #${order.tokenNumber}$etaPart live: $url$pinPart"

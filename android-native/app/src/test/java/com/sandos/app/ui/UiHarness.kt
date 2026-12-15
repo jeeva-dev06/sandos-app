@@ -60,6 +60,8 @@ val LANGUAGES = listOf("en", "ta")
 class FakeBackend {
     val server = MockWebServer()
     val requests = CopyOnWriteArrayList<Pair<String, String>>()
+    /** Every reply body this backend was given: what the server says is data, never UI copy. */
+    val served = CopyOnWriteArrayList<String>()
     private val replies = ConcurrentHashMap<String, MutableList<MockResponse>>()
 
     init {
@@ -87,15 +89,18 @@ class FakeBackend {
 
     /** Sets the reply for [key]; several bodies are served in order, the last one repeating. */
     fun reply(key: String, vararg bodies: String, code: Int = 200) {
+        served += bodies
         replies[key] = bodies.map { MockResponse().setResponseCode(code).setBody(it) }.toMutableList()
     }
 
     /** Several replies with their own status codes, served in order (the last repeats): a failure, then success. */
     fun replySequence(key: String, vararg replies: Pair<Int, String>) {
+        served += replies.map { it.second }
         this.replies[key] = replies.map { (code, body) -> MockResponse().setResponseCode(code).setBody(body) }.toMutableList()
     }
 
     fun replyError(key: String, code: Int, detail: String) {
+        served += detail
         replies[key] = mutableListOf(MockResponse().setResponseCode(code).setBody("""{"detail":"$detail"}"""))
     }
 

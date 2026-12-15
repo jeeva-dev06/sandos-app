@@ -175,6 +175,22 @@ fun errorDetail(raw: String?): String? {
     }
 }
 
+/**
+ * The message for an error in the customer's [language]: the server's own `detail` stays as sent, the app's
+ * fallbacks (offline, unknown failure) are translated.
+ */
+fun Throwable.userMessage(language: String): String = clientMessage(language, userMessage())
+
+private val GENERIC_WITH_CODE = Regex("^Something went wrong \\((\\d+)\\)$")
+
+/** Translates the app's own fallback error texts (and string keys) into [language]; anything else is server text. */
+fun clientMessage(language: String, text: String): String = when {
+    text in com.sandos.app.i18n.Strings.table -> com.sandos.app.i18n.tr(language, text)
+    text == "Can't reach Sandos. Check your connection." -> com.sandos.app.i18n.tr(language, "err.offline")
+    text == "Something went wrong" -> com.sandos.app.i18n.tr(language, "err.generic")
+    else -> GENERIC_WITH_CODE.matchEntire(text)?.let { com.sandos.app.i18n.tr(language, "err.genericCode", "code" to it.groupValues[1]) } ?: text
+}
+
 fun Throwable.userMessage(): String = when (this) {
     is ApiException -> message ?: "Something went wrong"
     is HttpException -> errorDetail(response()?.errorBody()?.string()) ?: "Something went wrong (${code()})"

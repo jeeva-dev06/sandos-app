@@ -590,7 +590,8 @@ class V33IntegrationsTest {
         cart.loadPaymentsConfig()
         until { cart.state.value.paymentsConfig != null }
         cart.place { }
-        assertEquals("razorpay.unavailable", deps.notice.value)
+        // The customer reads the sentence (in their language), never the string key.
+        assertEquals(Strings.table.getValue("razorpay.unavailable").first, deps.notice.value)
         assertEquals(0, count("POST /api/v1/app/orders"))
         assertEquals(1, cart.state.value.lines.size)
         assertTrue(Strings.table.containsKey("razorpay.unavailable"))

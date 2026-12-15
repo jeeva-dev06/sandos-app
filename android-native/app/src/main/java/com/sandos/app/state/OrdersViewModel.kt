@@ -61,7 +61,7 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
         mutable.update { it.copy(loading = true) }
         viewModelScope.safely(deps, onError = { e ->
             mutable.update { it.copy(loading = false) }
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             val reply = deps.api.orders()
             mutable.update { it.copy(orders = reply.orders, loading = false) }
@@ -110,7 +110,7 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (reportErrors || !e.quietOnLoad()) deps.notice.value = e.userMessage()
+            if (reportErrors || !e.quietOnLoad()) deps.notice.value = e.userMessage(deps.prefs.value.language)
         }
     }
 
@@ -171,7 +171,7 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
      */
     fun cancel(orderId: Int, reason: String? = null) {
         viewModelScope.safely(deps, onError = { e ->
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
             viewModelScope.launch { refresh(orderId, reportErrors = false) }
         }) {
             apply(deps.api.cancelOrder(orderId, CancelBody(reason)).order)
@@ -230,7 +230,7 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
         }
         viewModelScope.safely(deps, onError = { e ->
             onFinished()
-            deps.notice.value = e.userMessage()
+            deps.notice.value = e.userMessage(deps.prefs.value.language)
         }) {
             var count = 0
             var failed = 0
@@ -248,7 +248,7 @@ class OrdersViewModel(private val deps: Deps) : ViewModel() {
                             throw e
                         } catch (e: Exception) {
                             failed++
-                            lastError = e.userMessage()
+                            lastError = e.userMessage(deps.prefs.value.language)
                             return@forEach
                         }
                         val out = zip ?: java.util.zip.ZipOutputStream(targetZip.outputStream().buffered()).also { zip = it }
