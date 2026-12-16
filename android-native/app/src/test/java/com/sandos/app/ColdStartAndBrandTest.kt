@@ -142,6 +142,10 @@ class ColdStartAndBrandTest {
         assertTrue(ApiException(502, "x").isServerWaking())
         assertTrue(ApiException(504, "x").isServerWaking())
         assertTrue(SocketTimeoutException("timeout").isServerWaking())
+        assertTrue(SocketTimeoutException("Read timed out").isServerWaking())
+        // A connection that never opened is an unreachable host, reported at once.
+        assertFalse(SocketTimeoutException("failed to connect to /192.168.1.6 (port 8000) after 8000ms").isServerWaking())
+        assertFalse(SocketTimeoutException("connect timed out").isServerWaking())
         assertFalse(ApiException(500, "x").isServerWaking())
         assertFalse(ApiException(404, "x").isServerWaking())
         assertFalse(UnknownHostException("no dns").isServerWaking())

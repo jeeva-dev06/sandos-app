@@ -4,6 +4,7 @@
  * menu on its own; Try again still loads at once and an offline phone is reported straight away.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Linking } from 'react-native';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { ApiError, __resetRefreshState, api } from '@/api/client';
 import { clearTokens } from '@/auth/tokenStorage';
@@ -23,6 +24,9 @@ import {
 } from '@/lib/coldStart';
 import { __clearCatalogMemory } from '@/hooks/catalogCache';
 import { HomeScreen } from '@/screens/HomeScreen';
+import { telUrl } from '@/lib/links';
+import { useToast } from '@/store/toast';
+import LegalScreen from '../app/legal';
 import { usePrefs } from '@/store/prefs';
 import { useSession } from '@/store/session';
 import { isEnglish } from './helpers/audit';
@@ -221,5 +225,103 @@ describe('Home cold start', () => {
     expect(isEnglish(tamil)).toBe(false);
     expect(screen.getByText(tamil)).toBeTruthy();
     expect(screen.queryByText('Waking up kitchen server, retrying…')).toBeNull();
+  });
+});
+
+/* ── Legal & FSSAI screen (end to end) ────────────────────────────────────── */
+
+describe('Legal & FSSAI screen', () => {
+  const liveStore = { ...store, fssaiLicense: '12423008001942', supportPhone: '+91 98400-12345', supportEmail: 'care@sandos.in' };
+
+  function legalServer(over: { stores?: unknown[]; config?: Record<string, unknown> | null } = {}) {
+    return installFetch((url) => {
+      if (url.includes('/api/v1/app/stores')) return { body: { stores: over.stores ?? [liveStore] } };
+      if (url.includes('/api/v1/app/config')) return over.config === null ? { status: 500, body: {} } : { body: { maintenanceMode: false, forceUpdate: false, ...(over.config ?? {}) } };
+      if (url.includes('/api/v1/app/catalog')) return { body: catalog };
+      return undefined;
+    });
+  }
+
+  let open: jest.SpyInstance;
+  beforeEach(() => {
+    open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    useToast.setState({ message: null } as never);
+  });
+  afterEach(() => open.mockRestore());
+
+  test('shows the FSSAI card and opens the live store contact and server policy links', async () => {
+    legalServer({ config: { termsUrl: 'https://client.in/terms', privacyUrl: 'https://client.in/privacy', cancellationPolicyUrl: 'https://client.in/refund' } });
+    await renderWithProviders(<LegalScreen />, testQueryClient());
+    const card = await screen.findByTestId('legal-fssai');
+    expect(within(card).getByText('FSSAI License')).toBeTruthy();
+    expect(within(card).getByText('License No. 12423008001942')).toBeTruthy();
+    expect(within(card).getByText(liveStore.name)).toBeTruthy();
+    expect(screen.getByText('Call Support')).toBeTruthy();
+    expect(screen.getByText('Email Support')).toBeTruthy();
+
+    await act(async () => fireEvent.press(screen.getByTestId('legal-call')));
+    expect(open).toHaveBeenLastCalledWith('tel:+919840012345');
+    await act(async () => fireEvent.press(screen.getByTestId('legal-email')));
+    expect(open).toHaveBeenLastCalledWith('mailto:care@sandos.in');
+    await waitFor(() => expect(screen.getByTestId('legal-terms')).toBeTruthy());
+    await act(async () => fireEvent.press(screen.getByTestId('legal-terms')));
+    await waitFor(() => expect(open).toHaveBeenLastCalledWith('https://client.in/terms'));
+    await act(async () => fireEvent.press(screen.getByTestId('legal-privacy')));
+    expect(open).toHaveBeenLastCalledWith('https://client.in/privacy');
+    await act(async () => fireEvent.press(screen.getByTestId('legal-refund')));
+    expect(open).toHaveBeenLastCalledWith('https://client.in/refund');
+    expect(useToast.getState().message).toBeNull();
+  });
+
+  test('falls back to the brand contact and policy links when the server sends none', async () => {
+    legalServer({ stores: [{ ...store, fssaiLicense: null }], config: null });
+    await renderWithProviders(<LegalScreen />, testQueryClient());
+    await screen.findByTestId('legal-call');
+    await act(async () => fireEvent.press(screen.getByTestId('legal-call')));
+    expect(open).toHaveBeenLastCalledWith(`tel:${BrandConfig.support.phone}`);
+    await act(async () => fireEvent.press(screen.getByTestId('legal-email')));
+    expect(open).toHaveBeenLastCalledWith(`mailto:${BrandConfig.support.email}`);
+    await act(async () => fireEvent.press(screen.getByTestId('legal-terms')));
+    expect(open).toHaveBeenLastCalledWith(BrandConfig.legalUrls.terms);
+    await act(async () => fireEvent.press(screen.getByTestId('legal-privacy')));
+    expect(open).toHaveBeenLastCalledWith(BrandConfig.legalUrls.privacy);
+    await act(async () => fireEvent.press(screen.getByTestId('legal-refund')));
+    expect(open).toHaveBeenLastCalledWith(BrandConfig.legalUrls.refund);
+    expect(screen.queryByTestId('legal-fssai')).toBeNull();
+  });
+
+  test('an empty licence number hides the card instead of crashing', async () => {
+    legalServer({ stores: [{ ...store, fssaiLicense: '   ' }] });
+    await renderWithProviders(<LegalScreen />, testQueryClient());
+    await screen.findByTestId('legal-call');
+    await waitFor(() => expect(screen.queryByTestId('legal-fssai')).toBeNull());
+  });
+
+  test('with no saved branch it still shows the active branch licence', async () => {
+    usePrefs.setState({ storeCode: null });
+    legalServer();
+    await renderWithProviders(<LegalScreen />, testQueryClient());
+    expect(await screen.findByText('License No. 12423008001942')).toBeTruthy();
+  });
+
+  test('a phone that cannot open the link says so (in Tamil too)', async () => {
+    open.mockRejectedValue(new Error('no handler'));
+    await act(async () => usePrefs.setState({ locale: 'ta' }));
+    legalServer();
+    await renderWithProviders(<LegalScreen />, testQueryClient());
+    expect(await screen.findByText('FSSAI உரிமம்')).toBeTruthy();
+    expect(screen.getByText('உரிம எண் 12423008001942')).toBeTruthy();
+    expect(screen.getByText('ஆதரவை அழை')).toBeTruthy();
+    expect(screen.getByText('மின்னஞ்சல் அனுப்பு')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId('legal-call')));
+    await waitFor(() => expect(useToast.getState().message).toBe('இதை உங்கள் போனில் திறக்க முடியவில்லை.'));
+    for (const key of ['legal.fssaiTitle', 'legal.licenseNo', 'legal.call', 'legal.email', 'legal.openFailed'] as const) {
+      expect(/[A-Za-z]/.test(ta[key].replace('FSSAI', '').replace(/\{\w+\}/g, ''))).toBe(false);
+    }
+  });
+
+  test('support numbers are dialled without spaces or dashes', () => {
+    expect(telUrl('1800 123 4567')).toBe('tel:18001234567');
+    expect(telUrl('+91-98400 12345')).toBe('tel:+919840012345');
   });
 });

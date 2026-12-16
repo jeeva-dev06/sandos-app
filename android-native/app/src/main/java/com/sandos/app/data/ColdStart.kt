@@ -15,9 +15,16 @@ import java.net.UnknownHostException
  */
 fun Throwable.isServerWaking(): Boolean = when (statusCode()) {
     502, 503, 504 -> true
-    null -> this is InterruptedIOException && !isDeviceOffline()
+    null -> this is InterruptedIOException && !isDeviceOffline() && !isConnectTimeout()
     else -> false
 }
+
+/**
+ * A connection that could not even be opened (OkHttp: "failed to connect to … after 8000ms") means the host is
+ * unreachable, not asleep: the free tier's proxy always accepts the connection and only the reply is slow.
+ */
+private fun Throwable.isConnectTimeout(): Boolean =
+    message?.let { it.contains("failed to connect", ignoreCase = true) || it.contains("connect timed out", ignoreCase = true) } == true
 
 /** The phone itself has no route to the internet (no DNS, no connection): reported at once, never retried. */
 fun Throwable.isDeviceOffline(): Boolean =

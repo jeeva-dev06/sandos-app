@@ -32,6 +32,7 @@ import { SearchScreen } from '@/screens/SearchScreen';
 import { TrackerScreen } from '@/screens/TrackerScreen';
 import { WalletScreen } from '@/screens/WalletScreen';
 import DeleteAccountScreen from '../app/delete-account';
+import LegalScreen from '../app/legal';
 import NotFound from '../app/+not-found';
 import { useCart } from '@/store/cart';
 import { useGroupSeat } from '@/store/group';
@@ -280,6 +281,11 @@ const cases: Case[] = [
     ui: () => <AuthScreen reason="checkout" onDone={() => undefined} />,
   },
   { name: 'Delete account', ui: () => <DeleteAccountScreen /> },
+  {
+    name: 'Legal & FSSAI',
+    setup: (client) => client.setQueryData(queryKeys.stores, [{ ...store, fssaiLicense: '12423008001942', supportPhone: '1800 123 4567' }]),
+    ui: () => <LegalScreen />,
+  },
   { name: 'Not found', ui: () => <NotFound /> },
 ];
 

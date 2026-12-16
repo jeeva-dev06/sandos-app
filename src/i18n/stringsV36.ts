@@ -792,6 +792,12 @@ export const en36 = {
   'usual.ordered': 'ordered {n}×',
   /* ── Server cold start ── */
   'coldstart.waking': 'Waking up kitchen server, retrying…',
+  /* ── Legal & FSSAI ── */
+  'legal.fssaiTitle': 'FSSAI License',
+  'legal.licenseNo': 'License No. {n}',
+  'legal.call': 'Call Support',
+  'legal.email': 'Email Support',
+  'legal.openFailed': 'Couldn’t open this on your phone.',
 } as const;
 
 export const ta36: Record<keyof typeof en36, string> = {
@@ -1584,4 +1590,10 @@ export const ta36: Record<keyof typeof en36, string> = {
   'usual.ordered': '{n}× ஆர்டர் செய்தீர்கள்',
   /* ── Server cold start ── */
   'coldstart.waking': 'சமையலறை சர்வர் விழித்துக்கொண்டிருக்கிறது, மீண்டும் முயல்கிறோம்…',
+  /* ── Legal & FSSAI ── */
+  'legal.fssaiTitle': 'FSSAI உரிமம்',
+  'legal.licenseNo': 'உரிம எண் {n}',
+  'legal.call': 'ஆதரவை அழை',
+  'legal.email': 'மின்னஞ்சல் அனுப்பு',
+  'legal.openFailed': 'இதை உங்கள் போனில் திறக்க முடியவில்லை.',
 };
